@@ -1,1 +1,11 @@
+.gradle/
+.idea/
 .worktrees/
+build/
+**/.cxx/
+**/.externalNativeBuild/
+**/bin/
+**/obj/
+platforms/android/app/build/
+platforms/android/app/src/main/assets/game/
+fna.zip
