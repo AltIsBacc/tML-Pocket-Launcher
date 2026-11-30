@@ -1,20 +1,22 @@
 <div align="center">
 
-<img src="docs/branding/tml-pocket-launcher/current/pocket-launcher-192.png" width="112" alt="tML Pocket Launcher 像素齿轮与树木图标" />
+<h1><img src="docs/branding/tml-pocket-launcher/current/readme-banner.svg" width="100%" alt="tML Pocket Launcher" /></h1>
 
-# tML Pocket Launcher
+**在 Android 上玩模组版 Terraria。**
 
-**把 tModLoader 装进口袋。**
+<img src="docs/branding/tml-pocket-launcher/current/pocket-launcher-192.png" width="80" height="80" alt="启动器图标" />
 
-面向 Android 的 tModLoader 启动与管理工具：导入 Terraria PC 版资源，或从已安装的 Terraria PE 转换兼容资源，选择 tML 版本、管理模组并启动游戏。
+[简体中文](README.md) · [English](README.en.md)
 
-[官网下载](https://fireworksky.github.io/tML-Pocket-Launcher/index.html#install) · [Discord 社区](https://discord.gg/EzChN5tDW) · [English](README.en.md) · [安装使用](docs/getting-started.md) · [Terraria PE 支持](docs/terraria-pe.md) · [构建开发](docs/development.md) · [文档目录](docs/README.md) · [反馈问题](https://github.com/FireworkSky/tML-Pocket-Launcher/issues)
+![Android 9+ · ARM64](https://img.shields.io/badge/Android-9%2B%20ARM64-375b49?style=flat-square&logo=android&logoColor=white)
+![.NET 10](https://img.shields.io/badge/.NET-10-604982?style=flat-square&logo=dotnet&logoColor=white)
+![React + TypeScript](https://img.shields.io/badge/UI-React%20%2B%20TypeScript-385776?style=flat-square&logo=react&logoColor=white)
 
-![Platform](https://img.shields.io/badge/Android-9%2B%20%7C%20arm64-3DDC84?logo=android&logoColor=white)
-![Status](https://img.shields.io/badge/status-experimental-orange)
-![Runtime](https://img.shields.io/badge/runtime-.NET%2010-512BD4?logo=dotnet&logoColor=white)
-![UI](https://img.shields.io/badge/UI-React%20%2B%20TypeScript-3178C6?logo=typescript&logoColor=white)
-[![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
+[![GitHub Release](https://img.shields.io/github/v/release/FireworkSky/tML-Pocket-Launcher?style=flat-square&color=ac5437)](https://github.com/FireworkSky/tML-Pocket-Launcher/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/FireworkSky/tML-Pocket-Launcher?style=flat-square&color=9a673d)](https://github.com/FireworkSky/tML-Pocket-Launcher/stargazers)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-545465?style=flat-square)](LICENSE)
+
+[官网下载](https://fireworksky.github.io/tML-Pocket-Launcher/index.html#install) · [安装使用](docs/getting-started.md) · [Terraria PE 支持](docs/terraria-pe.md) · [构建开发](docs/development.md) · [文档目录](docs/README.md) · [社区与联系方式](#社区与联系方式)
 
 </div>
 
@@ -182,3 +184,11 @@ Android、C# 与 Web UI 源码分别归位；`build/`、`bin/`、`obj/` 和缓�
 感谢 [tModLoader](https://github.com/tModLoader/tModLoader)、[FNA](https://github.com/FNA-XNA/FNA)、Re-Logic、[RotatingArtDev](https://github.com/RotatingArtDev)、SteamKit、SDL、FNA3D、FAudio、MonoMod、MobileJoystick 作者 **yu**，以及 React、Animate UI、Inspira UI、Lucide 等依赖的贡献者。
 
 启动器和 README 使用用户选定的像素齿轮与树木图标。当前图标原图、各尺寸导出和 Android 裁切预览见 [`docs/branding/tml-pocket-launcher/current`](docs/branding/tml-pocket-launcher/current)；其他方案保留为历史设计。
+
+## 社区与联系方式
+
+- [加入 Discord 社区](https://discord.gg/EzChN5tDW)
+- [加入 QQ 群「tML Pocket Launcher 一群」](https://qm.qq.com/q/260HNI4rsU)
+- [加入腾讯频道「tMLPocketLauncher启动器」](https://pd.qq.com/s/dl5d1o946h)
+- [在 YouTube 关注 @tMLPocketLauncher](https://www.youtube.com/@tMLPocketLauncher)
+- [在 GitHub Issues 反馈问题](https://github.com/FireworkSky/tML-Pocket-Launcher/issues)

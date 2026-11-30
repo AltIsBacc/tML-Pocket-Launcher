@@ -1,12 +1,24 @@
-# tML Pocket Launcher
+<div align="center">
 
-<img src="docs/branding/tml-pocket-launcher/current/pocket-launcher-192.png" width="112" alt="tML Pocket Launcher pixel gear and tree icon" />
+<h1><img src="docs/branding/tml-pocket-launcher/current/readme-banner.svg" width="100%" alt="tML Pocket Launcher" /></h1>
 
-**An Android launcher for precompiled tModLoader releases.** Import desktop Terraria resources or convert resources from an installed Terraria PE package, select a tML release, manage mods and launch through SDL, FNA's native backends and Android CoreCLR.
+**Play modded Terraria on Android.**
 
-[Download](https://fireworksky.github.io/tML-Pocket-Launcher/en.html#install) · [Discord](https://discord.gg/EzChN5tDW) · [简体中文](README.md) · [Installation](docs/getting-started.md) · [Documentation](docs/README.md) · [Development](docs/development.md) · [Issues](https://github.com/FireworkSky/tML-Pocket-Launcher/issues)
+<img src="docs/branding/tml-pocket-launcher/current/pocket-launcher-192.png" width="80" height="80" alt="Launcher icon" />
 
-[![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
+[简体中文](README.md) · [English](README.en.md)
+
+![Android 9+ · ARM64](https://img.shields.io/badge/Android-9%2B%20ARM64-375b49?style=flat-square&logo=android&logoColor=white)
+![.NET 10](https://img.shields.io/badge/.NET-10-604982?style=flat-square&logo=dotnet&logoColor=white)
+![React + TypeScript](https://img.shields.io/badge/UI-React%20%2B%20TypeScript-385776?style=flat-square&logo=react&logoColor=white)
+
+[![GitHub Release](https://img.shields.io/github/v/release/FireworkSky/tML-Pocket-Launcher?style=flat-square&color=ac5437)](https://github.com/FireworkSky/tML-Pocket-Launcher/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/FireworkSky/tML-Pocket-Launcher?style=flat-square&color=9a673d)](https://github.com/FireworkSky/tML-Pocket-Launcher/stargazers)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-545465?style=flat-square)](LICENSE)
+
+[Download](https://fireworksky.github.io/tML-Pocket-Launcher/en.html#install) · [Quick start](#quick-start) · [Documentation](docs/README.md) · [Development](docs/development.md) · [Community and contact](#community-and-contact)
+
+</div>
 
 ## Status
 
@@ -91,3 +103,11 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [THIRD_P
 The original launcher code is licensed under the GNU General Public License v3.0 (`GPL-3.0-only`). [Full license](LICENSE)
 
 Third-party components are subject to their respective terms. The supplied MobileJoystick source has no separate license file. Terraria assets and third-party marks belong to their respective owners. [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Community and contact
+
+- [Join the Discord community](https://discord.gg/EzChN5tDW)
+- [Join the QQ group · tML Pocket Launcher 一群](https://qm.qq.com/q/260HNI4rsU)
+- [Join the QQ Channel · tMLPocketLauncher启动器](https://pd.qq.com/s/dl5d1o946h)
+- [Follow @tMLPocketLauncher on YouTube](https://www.youtube.com/@tMLPocketLauncher)
+- [Report a problem on GitHub Issues](https://github.com/FireworkSky/tML-Pocket-Launcher/issues)
