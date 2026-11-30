@@ -211,7 +211,15 @@ public sealed partial class MobileExternalUiSystem
 		foreach (var (ui, scale, _) in panels) {
 			object root = silkyRoot?.GetValue(ui);
 			if (root != null && silkyEnabled?.GetValue(root) is true && silkyInteractable?.GetValue(root) is true
-				&& silkyGetElement?.Invoke(root, [point / scale]) is object hit && !ReferenceEquals(root, hit)) return true;
+				&& silkyGetElement?.Invoke(root, [point / scale]) is object hit && !ReferenceEquals(root, hit)) {
+				if (silkyIgnoresMouse?.GetValue(hit) is true || silkyDisablesMouse?.GetValue(hit) is true) continue;
+				if (silkyBounds?.DeclaringType?.IsInstanceOfType(hit) == true && silkyBounds.GetValue(hit) is object box
+					&& silkyBoundsX?.GetValue(box) is float x && silkyBoundsY?.GetValue(box) is float y
+					&& silkyBoundsWidth?.GetValue(box) is float w && silkyBoundsHeight?.GetValue(box) is float h
+					&& CoversViewport(ScreenBounds(x, y, w, h, scale), new Rectangle(0, 0,
+						Terraria.GameInput.PlayerInput.RealScreenWidth, Terraria.GameInput.PlayerInput.RealScreenHeight))) continue;
+				return true;
+			}
 		}
 		return false;
 	}

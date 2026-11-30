@@ -92,7 +92,7 @@ public partial class MobileInventorySystem
 	{
 		if (TrashPlayer == null) { trashOpen = false; return; }
 		var button = TrashPart(0, 0);
-		if (!editorRendering) visibleElements.Add(button);
+		RecordHitArea(button);
 		InventoryButtonSurface(button, trashOpen ? "ToolSelected" : "Tool", Color.White * .86f);
 		Text(T("AutoTrashButton"), button, .75f);
 		Tooltip(button, T("AutoTrash"));
@@ -106,7 +106,7 @@ public partial class MobileInventorySystem
 	private void DrawTrashPanel(bool fresh)
 	{
 		if (!TrashPanelVisible || inventoryToolsOpen) return;
-		if (!editorRendering) visibleElements.Add(TrashPanelBounds);
+		RecordHitArea(TrashPanelBounds);
 		var player = TrashPlayer;
 		var recent = (List<Item>)recentTrash.GetValue(player);
 		var blocked = (List<Item>)blockedTrash.GetValue(player);

@@ -60,8 +60,7 @@ internal readonly struct MobileHotbarLayout
 		return Apply(new Rectangle(StartX + column * (SlotSize + Padding), StartY + row * (SlotSize + Padding), SlotSize, SlotSize));
 	}
 
-	public float EffectiveScale => Scale * (profile != null && profile.Has(MobileInterfaceRegion.Hotbar)
-		? profile.Get(MobileInterfaceRegion.Hotbar).Scale : 1f);
+	public float EffectiveScale => Scale * GetSlot(0).Width / SlotSize;
 
 	private Rectangle Apply(Rectangle rectangle)
 	{
@@ -73,7 +72,7 @@ internal readonly struct MobileHotbarLayout
 internal static class MobileJoystickLayout
 {
 	public static float GetControlScale(MobileJoystickConfig config)
-		=> GetControlScale(config, Main.screenWidth, Main.screenHeight);
+		=> GetControlScale(config, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
 
 	internal static float GetControlScale(MobileJoystickConfig config, int width, int height)
 	{
@@ -97,10 +96,19 @@ internal static class MobileJoystickLayout
 	internal static MobileHotbarLayout CreateHotbarLayout(MobileJoystickConfig config, int width, int height,
 		bool applyInterfaceLayout, MobileInterfaceLayoutProfile profileOverride, Rectangle? usableBoundsOverride)
 	{
-		float scale = GetControlScale(config, width, height);
+		bool horizontal = config?.HotbarOrientation == MobileHotbarOrientation.Horizontal;
+		float controlScale = GetControlScale(config, width, height);
+		float upperRange = Math.Clamp((Main.UIScaleWanted - 1.5f) * 2f, 0f, 1f);
+		float fit = Math.Min(width / (horizontal ? 590f : 166f), height / (horizontal ? 110f : 275f));
+		if (!horizontal) {
+			// Leave the lower control cluster clear when growing the five-row hotbar.
+			float availableHeight = height - 244f * controlScale;
+			fit = Math.Min(fit, Math.Max(controlScale, availableHeight / 275f));
+		}
+		float scale = Math.Min(controlScale * Math.Min(1f, MobileUiScale.Adjustment) * (1f + .15f * upperRange), fit);
 		int slotSize = Math.Max(16, (int)(50f * scale));
 		int padding = Math.Max(2, (int)(3f * scale));
-		int sideButtonSize = Math.Max(16, (int)(38f * scale));
+		int sideButtonSize = Math.Max(16, (int)(38f * Math.Min(controlScale, fit)));
 		int edge = Math.Max(4, (int)((config?.EdgePadding ?? 18) * scale * 0.5f));
 		int startX = Math.Max(edge, (int)(width * .047f)) + sideButtonSize + padding;
 		int startY = Math.Max(4, (int)(6f * scale));
@@ -117,6 +125,9 @@ internal static class MobileJoystickLayout
 			}
 		}
 
+		int columns = horizontal ? 10 : 2;
+		startX = Math.Clamp(startX, edge + sideButtonSize + padding,
+			Math.Max(edge + sideButtonSize + padding, width - edge - columns * (slotSize + padding) + padding));
 		return new MobileHotbarLayout(scale, slotSize, padding, startX, startY, sideButtonSize,
 			applyInterfaceLayout ? profileOverride ?? MobileMenuSystem.InterfaceLayoutDraft ?? config?.InterfaceLayout : null, width, height,
 			Math.Max(4, (int)((config?.EdgePadding ?? 18) * scale * .5f)), usableBoundsOverride,
@@ -149,6 +160,11 @@ internal static class MobileJoystickLayout
 		MobileJoystickConfig activeConfig = config ?? MobileJoystickConfig.Instance;
 		Vector2 move = new(leftInset + (activeConfig?.LeftStickOffsetX ?? 0f), centerY + (activeConfig?.LeftStickOffsetY ?? 0f));
 		Vector2 attack = new(width - rightInset + (activeConfig?.RightStickOffsetX ?? 0f), centerY + (activeConfig?.RightStickOffsetY ?? 0f));
+		// Clamp the default clusters after applying saved offsets, keeping their buttons reachable.
+		Vector2 margin = Vector2.Min(new Vector2(196f, 120f) * scale, new Vector2(width, height) * .5f);
+		Vector2 maxCenter = new Vector2(width, height) - margin;
+		move = Vector2.Clamp(move, margin, maxCenter);
+		attack = Vector2.Clamp(attack, margin, maxCenter);
 		float large = 32f * scale;
 		float medium = 25f * scale;
 		float small = 24f * scale;
@@ -253,11 +269,18 @@ internal static class MobileJoystickLayout
 	}
 
 	internal static Vector2 GetCustomControlCenter(MobileCustomControl control, int width, int height, float radius)
-		=> control.Launcher != null ? control.Launcher.Center(control, width, height)
-			: ClampCustomControlCenter(new(control.X * width, control.Y * height), radius, width, height);
+	{
+		if (control.Launcher == null) return ClampCustomControlCenter(new(control.X * width, control.Y * height), radius, width, height);
+		Vector2 size = control.Launcher.Dimensions(height, control.Size);
+		float angle = MathHelper.ToRadians(control.Launcher.Number("rotation"));
+		float cos = MathF.Abs(MathF.Cos(angle)), sin = MathF.Abs(MathF.Sin(angle));
+		Vector2 half = Vector2.Min(new Vector2(width, height) * .5f,
+			new Vector2(size.X * cos + size.Y * sin, size.Y * cos + size.X * sin) * .5f);
+		return Vector2.Clamp(control.Launcher.Center(control, width, height), half, new Vector2(width, height) - half);
+	}
 
 	internal static float GetCustomControlRadius(MobileCustomControl control, float scale, int height = 0)
-		=> control.Launcher != null ? Math.Max(control.Launcher.Number("width", .2f), control.Launcher.Number("height", .2f)) * (height > 0 ? height : Main.screenHeight) * control.Size / 2
+		=> control.Launcher != null ? Math.Max(control.Launcher.Number("width", .2f), control.Launcher.Number("height", .2f)) * (height > 0 ? height : PlayerInput.RealScreenHeight) * control.Size / 2
 			: (control.Kind == MobileCustomControlKind.Joystick ? 66f : 24f) * scale
 			* (control.Kind != MobileCustomControlKind.Joystick && control.Action == MobileControlAction.Inventory
 				? Math.Max(1f, control.Size) : control.Size);

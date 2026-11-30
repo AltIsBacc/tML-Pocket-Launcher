@@ -193,12 +193,38 @@ public partial class MobileInventorySystem
 		Main.spriteBatch.Draw(pixel, new Rectangle(r.X, r.Y, 2, r.Height), color); Main.spriteBatch.Draw(pixel, new Rectangle(r.Right - 2, r.Y, 2, r.Height), color);
 	}
 
+	private static string GetWorldChestName(Chest chest)
+	{
+		if (!string.IsNullOrWhiteSpace(chest.name)) return chest.name;
+		if (!WorldGen.InWorld(chest.x, chest.y)) return T("Chest");
+		Tile tile = Main.tile[chest.x, chest.y];
+		ushort type = tile.TileType;
+		int frame = tile.TileFrameX;
+		if (!tile.HasTile || frame < 0) return T("Chest");
+		if (type == TileID.Containers && frame / 36 < Lang.chestType.Length) return Lang.chestType[frame / 36].Value;
+		if (type == TileID.Containers2 && frame / 36 == 4) return Lang.GetItemNameValue(3988);
+		if (type == TileID.Containers2 && frame / 36 < Lang.chestType2.Length) return Lang.chestType2[frame / 36].Value;
+		if (type == TileID.Dressers && frame / 54 < Lang.dresserType.Length) return Lang.dresserType[frame / 54].Value;
+		if (TileID.Sets.BasicChest[type] || TileID.Sets.BasicDresser[type])
+			return TileLoader.DefaultContainerName(type, tile.TileFrameX, tile.TileFrameY);
+		return T("Chest");
+	}
+
 	private void DrawContainer()
 	{
-		Player p = Main.LocalPlayer; if (p.chest >= 0 && Main.chest[p.chest] == null) return;
-		ChestUI.GetContainerUsageInfo(out _, out Item[] items); int context = p.chest >= 0 ? 3 : p.chest == -5 ? 32 : 4;
-		for (int i = 0; i < Math.Min(40, items.Length); i++) Slot(items, context, i, layout.Container(i));
-		string name = p.chest >= 0 ? Main.chest[p.chest].name : p.chest switch { -2 => Lang.inter[32].Value, -3 => Lang.inter[33].Value, -4 => Lang.GetItemNameValue(3813), _ => Lang.GetItemNameValue(4076) };
+		Player p = Main.LocalPlayer;
+		if (p.chest < -5 || p.chest == -1 || p.chest >= Main.chest.Length || p.chest >= 0 && Main.chest[p.chest] == null) return;
+		ChestUI.GetContainerUsageInfo(out _, out Item[] items);
+		if (items == null) return;
+		int context = p.chest >= 0 ? ItemSlot.Context.ChestItem : p.chest == -5 ? ItemSlot.Context.VoidItem : ItemSlot.Context.BankItem;
+		// ItemSlot.Draw invokes mod item renderers, which can restart the batch
+		// with Main.UIScaleMatrix. Chest frames and touch bounds use screen pixels.
+		Begin();
+		for (int i = 0; i < Math.Min(40, items.Length); i++) {
+			Slot(items, context, i, layout.Container(i), hitBounds: layout.ContainerHit(i));
+			if (!items[i].IsAir) Begin();
+		}
+		string name = p.chest >= 0 ? GetWorldChestName(Main.chest[p.chest]) : p.chest switch { -2 => Lang.inter[32].Value, -3 => Lang.inter[33].Value, -4 => Lang.GetItemNameValue(3813), _ => Lang.GetItemNameValue(4076) };
 		Text(string.IsNullOrWhiteSpace(name) ? T("Chest") : name, layout.WithinRight(MobileInterfaceRegion.Container, 54, 4, 498, 28), .8f);
 		string[] icons = { "Loot", "Deposit", "QuickStack", "Restock", "Sort" };
 		string[] hints = { T("LootAll"), T("DepositAll"), T("QuickStack"), T("Restock"), T("SortContainer") };
@@ -209,6 +235,6 @@ public partial class MobileInventorySystem
 		}
 		if (p.chest >= 0 && TextButton(layout.ContainerOption, T("Rename"))) ChestUI.RenameChest();
 		if (p.chest == -5 && TextButton(layout.ContainerOption, T("Vacuum"), p.IsVoidVaultEnabled)) p.IsVoidVaultEnabled = !p.IsVoidVaultEnabled;
-		if (TextButton(layout.ContainerClose, "×")) { p.chest = -1; Recipe.FindRecipes(); }
+		if (TextButton(layout.ContainerClose, "脳")) { p.chest = -1; Recipe.FindRecipes(); }
 	}
 }

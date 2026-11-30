@@ -49,7 +49,14 @@ internal readonly struct MobileInventoryLayout
 		float screenScale = Math.Min(width / 1280f, height / 576f);
 		SideInset = (int)MathF.Ceiling(Math.Max(18, edgePadding < 0 ? MobileJoystickConfig.Instance?.EdgePadding ?? 18 : edgePadding) * screenScale);
 		TopInset = Math.Max(2, (int)(4 * screenScale));
-		Scale = Math.Min((width - 2 * SideInset) / 1280f, (height - 2 * TopInset) / 576f);
+		// Layout is drawn in physical pixels. A 48-unit slot is 48px at 100% UI scale.
+		// Keep room for the bag (670), a gutter (8) and the widest right panel (560).
+		float widthLimit = Math.Max(1, width - 2 * SideInset) / (670f + 8f + 560f);
+		// Reserve the bottom control band and a gap above its highest action button.
+		float controlScale = MobileJoystickLayout.GetControlScale(MobileJoystickConfig.Instance, width, height);
+		float panelHeight = Terraria.Main.InGuideCraftMenu ? 400f : 360f;
+		float heightLimit = Math.Max(1, height - 2 * TopInset - 244f * controlScale) / panelHeight;
+		Scale = Math.Min(MobileUiScale.Pixels(width, height), Math.Min(widthLimit, heightLimit));
 	}
 	public Rectangle At(float x, float y, float w = 48, float h = 48) => new(
 		SideInset + (int)MathF.Round(x * Scale), TopInset + (int)MathF.Round(y * Scale),
@@ -112,6 +119,17 @@ internal readonly struct MobileInventoryLayout
 	public InventoryElement ShopSlot(int slot) => Element(shopIds[slot], WithinRight(MobileInterfaceRegion.Shop, 54 + slot % 8 * 50, 4 + slot / 8 * 50));
 	public InventoryElement ShopBuy => Element("ShopBuy", WithinRight(MobileInterfaceRegion.Shop, 4, 260, 62, 62));
 	public InventoryElement ShopSell => Element("ShopSell", Within(MobileInterfaceRegion.InventoryActions, 8, 260, 62, 62));
+
+	// Fill the gutter between grid cells. Individually placed slots use their displayed bounds.
+	public Rectangle ContainerHit(int slot)
+	{
+		if (profile?.InventoryElements?.ContainsKey(containerIds[slot]) == true) return Container(slot);
+		int column = slot % 10, row = slot / 10;
+		Rectangle upperLeft = Right(54 + (9 - column) * 50, 35 + row * 50, 49, 1);
+		Rectangle lowerRight = Right(4 + (9 - column) * 50, 85 + row * 50, 49, 1);
+		return Apply(MobileInterfaceRegion.Container, new Rectangle(upperLeft.X, upperLeft.Y,
+			lowerRight.X - upperLeft.X, lowerRight.Y - upperLeft.Y));
+	}
 	public Rectangle ItemDetails(Rectangle anchor, float desiredWidth, float desiredHeight)
 	{
 		int padding = Math.Max(1, (int)(6 * Scale));

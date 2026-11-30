@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input.Touch;
 using Terraria;
 using Terraria.GameInput;
+using Terraria.ID;
 using Terraria.ModLoader;
 
 namespace MobileJoystick;
@@ -14,14 +15,96 @@ internal static class MobileWorldInteraction
 	private static int contactId = NoContact;
 	private static Vector2 target;
 	private static bool tilePending, syntheticWasDown, rightDown, rightPressed;
-	private static bool directToolPress, directToolStarted;
-	private static bool startedInInventory;
+	private static bool directToolPress, directToolStarted, rightOnlyContact, worldAltUse, suppressTouchMouseTail;
+	private static bool stickRightWasDown, suppressStickLeft;
+	private static bool DirectRight => rightOnlyContact && OwnsWorldPress || MobileInventorySystem.WorldRightUseHeld;
+	private static bool GuardLeft => DirectRight || suppressTouchMouseTail || suppressStickLeft || machinePressHandled;
+
+	private static void SuppressLeftTrigger()
+	{
+		Main.mouseLeft = PlayerInput.Triggers.Current.MouseLeft = false;
+		PlayerInput.Triggers.JustPressed.MouseLeft = false;
+	}
+
+	internal static void BeforeItemCheck(Player player)
+	{
+		if (player.whoAmI != Main.myPlayer || !GuardLeft) return;
+		SuppressLeftTrigger();
+		// Vanilla resolves right-click before ItemCheck and may already have armed an alternate use.
+		if (player.altFunctionUse == 0) player.controlUseItem = false;
+	}
 	private static double toolPressStart;
 	internal static bool DirectUseHeld => OwnsWorldPress && directToolPress;
 	internal static bool PrecisionHeld => DirectUseHeld && IsPrecisionItem(Main.LocalPlayer.HeldItem);
 	internal static Vector2 PrecisionPosition => target;
 	internal static bool ShowMagnifier => PrecisionHeld && MobilePrecisionMagnifier.IsLongPress(toolPressStart,
 		System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
+	internal static bool IsWorldChest(Point tile)
+	{
+		if (!WorldGen.InWorld(tile.X, tile.Y, 10)) return false;
+		Tile t = Main.tile[tile.X, tile.Y];
+		return t.HasTile && (TileID.Sets.BasicChest[t.TileType] || IsCalamityBatteryMachine(t.TileType));
+	}
+
+	private static bool IsCalamityBatteryMachine(ushort tileType) => TileLoader.GetTile(tileType)?.FullName is
+		"CalamityMod/ChargingStation" or "CalamityMod/PowerCellFactory";
+
+	private static int machineFinger = NoContact;
+	private static bool machinePressHandled;
+	private static bool trackpadDown;
+	private const int MachineTrackpadId = int.MaxValue;
+	private static bool TryTouchBatteryMachine(Player player, Point tile)
+	{
+		if (!WorldGen.InWorld(tile.X, tile.Y, 10)) return false;
+		Tile block = Main.tile[tile.X, tile.Y];
+		if (!block.HasTile || !IsCalamityBatteryMachine(block.TileType)) return false;
+		if (!player.dead && !player.CCed && !player.noBuilding && player.IsInTileInteractionRange(tile.X, tile.Y, Terraria.DataStructures.TileReachCheckSettings.Simple)) {
+			TileLoader.RightClick(tile.X, tile.Y);
+			if (Main.playerInventory) MobileInventorySystem.OpenedFromControl();
+		}
+		player.controlUseTile = player.controlUseItem = false;
+		player.releaseUseTile = Main.mouseRightRelease = false;
+		SuppressLeftTrigger();
+		return true;
+	}
+
+	// Poll after inventory and control ownership are established, before gameplay may pause.
+	private static bool UpdateBatteryMachinePress()
+	{
+		bool held = false;
+		Vector2 pointer = default;
+		bool padPressed = MobileTrackpad.Enabled && MobileTrackpad.ReadPointer(ref pointer);
+		bool padStart = padPressed && !trackpadDown;
+		trackpadDown = padPressed;
+		if (MobileTrackpad.Enabled) {
+			if (padStart && Accept(pointer)) { machineFinger = MachineTrackpadId; return true; }
+			held = machineFinger == MachineTrackpadId && padPressed;
+		}
+		else foreach (var contact in MobileJoystickInput.ActiveContacts) {
+			if (contact.Id == machineFinger) { held = !contact.IsReleased; continue; }
+			if (contact.State != TouchLocationState.Pressed || MobileJoystickInput.ContactBelongsToControl(contact)) continue;
+			if (!Accept(contact.Position)) continue;
+			machineFinger = contact.Id;
+			return true;
+		}
+		if (held) return true;
+		bool releasing = machineFinger != NoContact;
+		machineFinger = NoContact;
+		return releasing;
+
+		bool Accept(Vector2 p) {
+			if (p.X < 0 || p.Y < 0 || p.X >= PlayerInput.RealScreenWidth || p.Y >= PlayerInput.RealScreenHeight
+				|| MobileInventorySystem.BlocksControl(p) || MobileNativeInventorySlots.Contains(p)
+				|| MobileExternalUiSystem.BlocksInventory(p) || MobileChatSystem.BlocksControl(p)
+				|| MobileCalamityUiSystem.IsPowerCellSlot(p) || MobileInventorySystem.HasItemGesture) return false;
+			if (Main.mapStyle == 1 && MobileJoystickLayout.GetMinimapBounds(MobileJoystickConfig.Instance,
+				PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight).Contains(p.ToPoint())) return false;
+			if (!TryTouchBatteryMachine(Main.LocalPlayer, ToWorld(p).ToTileCoordinates())) return false;
+			MobileInventorySystem.ConsumeMachineWorldUse();
+			return true;
+		}
+	}
+
 	internal static bool IsPrecisionItem(Item item) => item is { IsAir: false }
 		&& (item.createTile > -1 || item.createWall > 0 || item.pick > 0 || item.axe > 0 || item.hammer > 0);
 	private static bool rawLeft, rawRight, rawLeftPressed, rawLeftReleased;
@@ -32,7 +115,10 @@ internal static class MobileWorldInteraction
 	{
 		MobileInteractionTarget.Reset();
 		contactId = NoContact;
-		directToolPress = directToolStarted = false;
+		machineFinger = NoContact;
+		machinePressHandled = trackpadDown = false;
+		rightOnlyContact = worldAltUse = directToolPress = directToolStarted = suppressTouchMouseTail = false;
+		stickRightWasDown = suppressStickLeft = false;
 		tilePending = rightDown = rightPressed = false;
 		if (syntheticWasDown && !rawRight) {
 			Main.mouseRight = false;
@@ -52,49 +138,69 @@ internal static class MobileWorldInteraction
 		bool wasDown = syntheticWasDown;
 		directToolStarted = false;
 		rightDown = rightPressed = false;
+		bool mobileBag = MobileJoystickInput.InventoryGameplayControls;
 		if (!MobileJoystickInput.CanUseWorldItem || MobileJoystickInput.WasActionPressed(MobileControlAction.Inventory)) {
 			Reset();
 			return;
 		}
 
+		machinePressHandled = UpdateBatteryMachinePress();
+		if (machinePressHandled) {
+			contactId = NoContact;
+			tilePending = directToolPress = rightDown = syntheticWasDown = false;
+			SuppressLeftTrigger();
+			Main.mouseRight = PlayerInput.Triggers.Current.MouseRight = false;
+			PlayerInput.Triggers.JustPressed.MouseRight = false;
+			return;
+		}
+
+		// Inventory owns direct world presses while its panels are open.
+		if (mobileBag) contactId = NoContact;
 		bool found = false;
 		foreach (MobileTouchContact contact in MobileJoystickInput.ActiveContacts) {
 			if (contact.Id != contactId) continue;
-			found = !contact.IsReleased && startedInInventory == Main.playerInventory;
+			found = !contact.IsReleased;
 			if (found && directToolPress) target = contact.Position;
 			break;
 		}
-		if (!found) { contactId = NoContact; tilePending = directToolPress = false; }
+		// SDL may still report its emulated left button on the touch release sample.
+		suppressTouchMouseTail = !mobileBag && !found && rawLeft && (rightOnlyContact || suppressTouchMouseTail);
+		if (!found) { contactId = NoContact; tilePending = rightOnlyContact = worldAltUse = directToolPress = false; }
 
 		bool startedContact = false;
-		if (!MobileTrackpad.Enabled && contactId == NoContact) foreach (MobileTouchContact contact in MobileJoystickInput.ActiveContacts) {
+		if (!mobileBag && !MobileTrackpad.Enabled && contactId == NoContact) foreach (MobileTouchContact contact in MobileJoystickInput.ActiveContacts) {
 			if (contact.State != TouchLocationState.Pressed || MobileJoystickInput.ContactBelongsToControl(contact)
 				|| contact.Position.X < 0 || contact.Position.Y < 0 || contact.Position.X >= PlayerInput.RealScreenWidth || contact.Position.Y >= PlayerInput.RealScreenHeight
-				|| MobileInventorySystem.OwnsContact(contact.Id) || MobileInventorySystem.BlocksControl(contact.Position)
-				|| OverUi(contact.Position)) continue;
-			bool nonTile = false, hasTile = false;
-			if (!Main.playerInventory) {
-				Vector2 world = ToWorld(contact.Position);
-				Point tile = world.ToTileCoordinates();
-				nonTile = HasChatTarget(world) || HasProjectileTarget(world);
-				hasTile = WorldGen.InWorld(tile.X, tile.Y, 10) && Main.tile[tile.X, tile.Y].HasTile;
-			}
-			if (!nonTile && !hasTile && Main.LocalPlayer.HeldItem.IsAir) continue;
+				|| MobileInventorySystem.OwnsContact(contact.Id) || MobileInventorySystem.BlocksControl(contact.Position) || OverUi(contact.Position)) continue;
+			Vector2 world = ToWorld(contact.Position);
+			Point tile = world.ToTileCoordinates();
+			bool nonTile = HasChatTarget(world) || HasProjectileTarget(world);
+			bool hasTile = WorldGen.InWorld(tile.X, tile.Y, 10) && Main.tile[tile.X, tile.Y].HasTile;
+			bool empty = !nonTile && !hasTile;
+			rightOnlyContact = MobileJoystickInput.AimRightClickMode;
+			worldAltUse = empty && rightOnlyContact;
+			if (empty && !rightOnlyContact && Main.LocalPlayer.HeldItem.IsAir) continue;
+			suppressTouchMouseTail = false;
 			contactId = contact.Id;
-			startedInInventory = Main.playerInventory;
 			startedContact = true;
 			target = contact.Position;
 			tilePending = !nonTile && hasTile;
 			// World use belongs to this finger, independent of the movement stick
 			// and the launcher's single primary-mouse contact. Interaction targets
 			// still get their existing native right-click pass first.
-			directToolPress = !nonTile && !hasTile;
+			directToolPress = empty && !rightOnlyContact;
 			directToolStarted = directToolPress;
 			toolPressStart = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 			break;
 		}
 
 		bool aimRight = MobileJoystickInput.AimRightClickHeld;
+		// MouseInfo is the sampled SDL mouse before other control passes clear the trigger.
+		bool sdlLeft = PlayerInput.MouseInfo.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed;
+		bool otherLeft = DirectUseHeld || MobileInventorySystem.WorldLeftUseHeld || MobileJoystickInput.AimAndUseMode
+			|| MobileJoystickInput.IsActionDown(MobileControlAction.UseItem);
+		suppressStickLeft = !otherLeft && (aimRight || stickRightWasDown || suppressStickLeft && sdlLeft);
+		stickRightWasDown = aimRight;
 		bool buttonRight = MobileJoystickInput.IsActionDown(MobileControlAction.Interact);
 		if (MobileCalamityMechInput.HasActiveMech) {
 			aimRight &= MobileJoystickInput.AttackJustPressed || MobileJoystickInput.WasActionPressed(MobileControlAction.AimModeToggle);
@@ -103,12 +209,17 @@ internal static class MobileWorldInteraction
 		bool explicitRight = aimRight || buttonRight
 			|| MobileJoystickInput.IsActionDown(MobileControlAction.SmartInteract)
 			|| (MobileJoystickInput.IsActionDown(MobileControlAction.SwapUseInteract)
-				&& (Main.HasSmartInteractTarget || Main.HoveringOverAnNPC));
+				&& (Main.HasSmartInteractTarget || Main.SmartInteractShowingGenuine || Main.SmartInteractShowingFake || Main.HoveringOverAnNPC));
 		if (DirectUseHeld) SetPointer(target);
-		rightDown = OwnsWorldPress && !directToolPress || (!Main.playerInventory && explicitRight && !MobileInventorySystem.BlocksWorldUse);
-		rightPressed = rightDown && (!wasDown || startedContact);
+		bool bagRight = mobileBag && MobileInventorySystem.WorldRightUseHeld;
+		rightDown = bagRight || OwnsWorldPress && !directToolPress || (!DirectUseHeld && !MobileInventorySystem.WorldUseHeld
+			&& explicitRight && (mobileBag || !MobileInventorySystem.BlocksWorldUse));
+		rightPressed = rightDown && (!wasDown || startedContact || aimRight && MobileJoystickInput.AttackJustPressed
+			|| bagRight && MobileInventorySystem.WorldRightUseStarted);
+		if (suppressTouchMouseTail || suppressStickLeft) SuppressLeftTrigger();
 		if (rightDown) {
-			if (OwnsWorldPress) SetPointer(target);
+			if (bagRight) SetPointer(MobileInventorySystem.WorldUsePosition);
+			else if (OwnsWorldPress) SetPointer(target);
 			else if (MobileJoystickInput.AimRightClickHeld) MobileJoystickPlayer.ApplyTouchAim();
 			else if (MobileJoystickInput.HasTouchAimPosition) SetPointer(MobileJoystickInput.TouchAimPosition);
 			else if (Main.HasSmartInteractTarget && Main.SmartInteractNPC >= 0)
@@ -136,6 +247,11 @@ internal static class MobileWorldInteraction
 
 	internal static void SetControls(Player player)
 	{
+		if (machinePressHandled) {
+			player.controlUseTile = player.controlUseItem = false;
+			SuppressLeftTrigger();
+			return;
+		}
 		if (DirectUseHeld) {
 			SetPointer(target);
 			Main.SmartCursorWanted_Mouse = player.controlSmart = false;
@@ -147,21 +263,35 @@ internal static class MobileWorldInteraction
 			Main.blockMouse = false;
 			return;
 		}
+		if (GuardLeft) {
+			SuppressLeftTrigger();
+			player.controlUseItem = false;
+		}
 		if (!rightDown) return;
 		// Native mouse snapshots can be restored between input polling and SetControls.
-		if (!OwnsWorldPress) {
+		if (MobileInventorySystem.WorldRightUseHeld) SetPointer(MobileInventorySystem.WorldUsePosition);
+		else if (OwnsWorldPress) SetPointer(target);
+		else if (!OwnsWorldPress) {
 			if (MobileJoystickInput.AimRightClickHeld) MobileJoystickPlayer.ApplyTouchAim();
 			else if (MobileJoystickInput.HasTouchAimPosition) SetPointer(MobileJoystickInput.TouchAimPosition);
 		}
 		player.controlUseItem = false;
-		player.controlUseTile = !OwnsWorldPress || tilePending;
-		if (rightPressed) player.releaseUseTile = true;
+		player.controlUseTile = !OwnsWorldPress || tilePending || worldAltUse;
+		if (DirectRight) SuppressLeftTrigger();
+		if (rightPressed) {
+			player.releaseUseTile = true;
+			if (DirectRight || MobileJoystickInput.AimRightClickHeld) player.releaseUseItem = true;
+		}
 		player.mouseInterface = false;
 		Main.blockMouse = false;
 	}
 
 	internal static void LookForInteractions(On_Player.orig_LookForTileInteractions orig, Player player)
 	{
+		if (player.whoAmI == Main.myPlayer && MobileInventorySystem.WorldChestHeld) {
+			LookForInventoryChest(orig, player);
+			return;
+		}
 		bool directTile = tilePending && OwnsWorldPress;
 		bool aimed = MobileInteractionTarget.HasAim;
 		if (player.whoAmI != Main.myPlayer || !directTile && !aimed) { orig(player); return; }
@@ -175,7 +305,8 @@ internal static class MobileWorldInteraction
 		// ItemCheck must still receive the native smart-cursor target afterwards.
 		Point toolTarget = new(Player.tileTargetX, Player.tileTargetY);
 		Main.SmartInteractShowingGenuine = false;
-		Vector2 pointer = directTile ? target : rightDown && !MobileJoystickInput.AimRightClickHeld
+		Vector2 pointer = MobileInventorySystem.WorldRightUseHeld ? MobileInventorySystem.WorldUsePosition
+			: OwnsWorldPress ? target : rightDown && !MobileJoystickInput.AimRightClickHeld
 			? MobileJoystickInput.TouchAimPosition : MobileJoystickPlayer.GetTouchAimPointer();
 		SetPointer(pointer);
 		Point tile = ToWorld(pointer).ToTileCoordinates();
@@ -204,6 +335,15 @@ internal static class MobileWorldInteraction
 			if (Main.playerInventory) MobileInventorySystem.OpenedFromControl();
 			return;
 		}
+		if (rightOnlyContact) {
+			// Vanilla has finished tile dispatch. Keep this same press available to the
+			// later alternate-item check, even when SDL still reports left as held.
+			worldAltUse = true;
+			player.controlUseTile = true;
+			player.controlUseItem = false;
+			SuppressLeftTrigger();
+			return;
+		}
 		// An unhandled block tap uses the held item, even when the primary
 		// mouse belongs to a movement finger. Keep handled chests/doors as UI.
 		if (!player.HeldItem.IsAir) directToolPress = directToolStarted = true;
@@ -217,6 +357,28 @@ internal static class MobileWorldInteraction
 		player.controlUseTile = rawRight;
 		player.controlUseItem = rawLeft && !player.noItems && !player.CCed;
 		if (DirectUseHeld) SetControls(player);
+	}
+
+	private static void LookForInventoryChest(On_Player.orig_LookForTileInteractions orig, Player player)
+	{
+		// Keep one native interaction per physical press, including in multiplayer while awaiting a reply.
+		bool pressed = MobileInventorySystem.TryTakeWorldChestPress(out Point tile) && IsWorldChest(tile);
+		bool smart = Main.SmartInteractShowingGenuine;
+		Point previous = new(Player.tileTargetX, Player.tileTargetY);
+		try {
+			Main.SmartInteractShowingGenuine = false;
+			Player.tileTargetX = tile.X;
+			Player.tileTargetY = tile.Y;
+			player.controlUseItem = false;
+			player.controlUseTile = player.releaseUseTile = pressed;
+			orig(player);
+		}
+		finally {
+			Main.SmartInteractShowingGenuine = smart;
+			Player.tileTargetX = previous.X;
+			Player.tileTargetY = previous.Y;
+			player.controlUseTile = false;
+		}
 	}
 
 	private static bool OverUi(Vector2 point)
@@ -237,7 +399,7 @@ internal static class MobileWorldInteraction
 		if (!MobileInteractionTarget.HasAim) { orig(main, mouseRectangle); return; }
 		// NPC hover runs later, during drawing. Native smart interaction can still
 		// refer to another NPC; keep preview and right-click dispatch on the crosshair.
-		Vector2 point = MobileJoystickInput.TouchAimPosition;
+		Vector2 point = OwnsWorldPress && rightDown ? target : MobileJoystickInput.TouchAimPosition;
 		SetPointer(point);
 		Point world = ToWorld(point).ToPoint();
 		bool smart = Main.SmartInteractShowingGenuine;

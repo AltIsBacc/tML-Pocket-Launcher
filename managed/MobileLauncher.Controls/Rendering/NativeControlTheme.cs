@@ -36,7 +36,10 @@ internal static class NativeControlTheme
 			&& MobileJoystickInput.AimRightClickMode;
 		Item rightClickItem = showRightClickItem ? MobileJoystickInput.GetHeldItem() : null;
 		bool hasRightClickItem = rightClickItem is { IsAir: false };
-		DefaultControlTextures.TryDrawDefault(batch, "JoystickPad", center, radius * 2f, color);
+		if (!DefaultControlTextures.TryDrawDefault(batch, "JoystickPad", center, radius * 2f, color) && role == MobileJoystickRole.Move) {
+			DrawMask(batch, "Disc", center, radius * 2f, color * .28f);
+			Outline(batch, center, radius, 2f, color * .7f);
+		}
 		Vector2 knob = center + offset * radius * .46f;
 		if (role == MobileJoystickRole.Grapple && defaultKnob) {
 			MobileControlArtwork.DrawActionIcon(batch, MobileControlAction.Grapple, knob, radius, pressed || selected ? Color.White : color);
@@ -49,8 +52,9 @@ internal static class NativeControlTheme
 		};
 		bool customKnob = DefaultControlTextures.TryDraw(batch, knobTexture, knob, radius,
 			pressed || selected ? Color.White : color);
-		if (!customKnob && defaultKnob) DefaultControlTextures.TryDrawDefault(batch, knobTexture, knob, radius,
+		if (!customKnob && defaultKnob) customKnob = DefaultControlTextures.TryDrawDefault(batch, knobTexture, knob, radius,
 			pressed || selected ? Color.White : color);
+		if (!customKnob && role == MobileJoystickRole.Move) DrawMask(batch, "Disc", knob, radius, color * .78f);
 		if (role == MobileJoystickRole.Aim) {
 			if (hasRightClickItem) MobileJoystickSystem.DrawItemIcon(batch, rightClickItem, knob, radius * .65f, color);
 			if (MobileJoystickInput.AimAndUseMode && defaultKnob)
@@ -108,7 +112,10 @@ internal static class NativeControlTheme
 	}
 
 	internal static void Reticle(SpriteBatch batch, Vector2 center, float size, Color color)
-		=> DefaultControlTextures.TryDrawDefault(batch, "AimReticle", center, size, color);
+	{
+		if (!DefaultControlTextures.TryDrawDefault(batch, "AimReticle", center, size, color))
+			Outline(batch, center, size * .5f, Math.Max(1f, size * .07f), color);
+	}
 
 	internal static string RadialCenterTexture => "PhoneTealCircle";
 	internal static string RadialBaseTexture => "PhonePurpleCircle";

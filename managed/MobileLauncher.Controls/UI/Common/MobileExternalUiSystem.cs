@@ -34,8 +34,9 @@ public sealed partial class MobileExternalUiSystem : MobileSystem
 	private static UIElement BrowserElement(Vector2 point)
 	{
 		UIElement root = RecipeBrowserRoot;
-		UIElement element = root?.GetElementAt(point / Main.UIScale);
-		return element == root ? null : element;
+		if (root == null || browserVisible?.GetValue(root) is not true) return null;
+		UIElement element = root.GetElementAt(point / Main.UIScale);
+		return element == null || element == root || IsViewportContainer(element, root) ? null : element;
 	}
 
 	internal static bool BlocksInventory(Vector2 point) => MobileInventorySystem.FargoNativeHit(point) || BrowserElement(point) != null || HitsForeignInterface(point);

@@ -9,16 +9,22 @@ namespace MobileJoystick;
 
 public class MobileJoystickPlayer
 {
+	internal static bool CursorUseApplied { get; private set; }
+
 	public static void SetControls(Player player)
 	{
-		if (player.whoAmI == Main.myPlayer && MobileJoystickConfig.Instance?.EnableMobileControls == true
+		if (player.whoAmI != Main.myPlayer) return;
+		CursorUseApplied = false;
+		if (MobileJoystickConfig.Instance?.EnableMobileControls == true
 			&& (Main.mapFullscreen || player.talkNPC >= 0
-				|| Main.ingameOptionsWindow || Main.inFancyUI || Main.playerInventory && !MobileInventorySystem.Active)) {
+				|| Main.ingameOptionsWindow || Main.inFancyUI || Main.playerInventory && !MobileJoystickInput.InventoryGameplayControls)) {
 			player.controlUseItem = player.controlUseTile = player.controlHook = player.controlMount = false;
 			player.controlLeft = player.controlRight = player.controlUp = player.controlDown = player.controlJump = false;
 			return;
 		}
-		if (player.whoAmI != Main.myPlayer || !MobileJoystickInput.EnabledThisFrame) {
+		bool mobileBag = Main.playerInventory && MobileInventorySystem.Active;
+		if (!MobileJoystickInput.EnabledThisFrame) {
+			if (mobileBag) CursorUseApplied = MobileInventorySystem.ApplyCursorUse(player);
 			return;
 		}
 
@@ -60,14 +66,6 @@ public class MobileJoystickPlayer
 			if (MobileJoystickInput.WasActionPressed(MobileControlAction.Jump)) player.releaseJump = true;
 			player.controlJump = true;
 		}
-		if (MobileJoystickInput.IsActionDown(MobileControlAction.SwapUseInteract)) {
-			bool hasInteractionTarget = Main.SmartInteractShowingGenuine || Main.SmartInteractShowingFake || Main.HoveringOverAnNPC;
-			if (hasInteractionTarget) player.controlUseTile = true;
-			else {
-				ApplyTouchAim();
-				player.controlUseItem = true;
-			}
-		}
 
 		// Vanilla sees the fallback mouse press too. Preserve independent keyboard use.
 		if ((MobileJoystickInput.HasAnyControlTouch || MobileJoystickInput.HasExternalUiTouch) && !KeyboardUseItemHeld()) {
@@ -76,6 +74,8 @@ public class MobileJoystickPlayer
 		if (Main.playerInventory) player.controlUseItem = player.controlUseTile = false;
 
 		bool canUseWorldItem = MobileJoystickInput.CanUseWorldItem;
+		bool swapUse = MobileJoystickInput.IsActionDown(MobileControlAction.SwapUseInteract);
+		if (canUseWorldItem && swapUse && MobileWorldInteraction.UsesRightTrigger) player.controlUseTile = true;
 		if (MobileInventorySystem.ConsumeSelectedUse() && Main.mouseItem.IsAir) {
 			// This is an explicit UI action; vanilla's previous UI hover must not
 			// discard its one-update press through delayUseItem.
@@ -94,8 +94,11 @@ public class MobileJoystickPlayer
 			// A movement touch can leave vanilla's UI delay latched. An explicit
 			// tool-use contact must clear it regardless of which stick was first.
 			player.delayUseItem = false;
-			if (MobileJoystickInput.AttackJustPressed || MobileJoystickInput.WasActionPressed(MobileControlAction.UseItem)
-				|| MobileJoystickInput.WasActionPressed(MobileControlAction.AimModeToggle)) player.releaseUseItem = true;
+			if (mobileBag && player.ItemTimeIsZero && player.itemAnimation == 0
+				|| MobileJoystickInput.AttackJustPressed || MobileJoystickInput.WasActionPressed(MobileControlAction.UseItem)
+				|| MobileJoystickInput.WasActionPressed(MobileControlAction.SwapUseInteract)
+				|| MobileJoystickInput.WasActionPressed(MobileControlAction.AimModeToggle)
+				|| player.ItemTimeIsZero && player.itemAnimation == 0) player.releaseUseItem = true;
 			ApplyTouchAim();
 			player.controlUseItem = true;
 			player.mouseInterface = false;
@@ -121,6 +124,8 @@ public class MobileJoystickPlayer
 		MobileWorldInteraction.SetControls(player);
 		if (MobileCalamityUiSystem.Dragging && !MobileJoystickInput.AttackHeld && !MobileJoystickInput.IsActionDown(MobileControlAction.UseItem))
 			player.controlUseItem = player.controlUseTile = false;
+		// A direct world finger owns the final aim; movement, jumping and hook input have already been applied.
+		if (mobileBag) CursorUseApplied = MobileInventorySystem.ApplyCursorUse(player);
 	}
 
 	private static bool KeyboardUseItemHeld()

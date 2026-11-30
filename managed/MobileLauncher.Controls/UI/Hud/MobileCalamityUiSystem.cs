@@ -14,7 +14,7 @@ namespace MobileJoystick;
 
 // Optional adapter: Calamity owns appearance and saved positions; touch owns its
 // pointer capture so a second joystick finger cannot steal a meter drag.
-public sealed class MobileCalamityUiSystem : MobileSystem
+public sealed partial class MobileCalamityUiSystem : MobileSystem
 {
 	internal const string DifficultyAdapterId = "CalamityMod.Difficulty";
 	private const MobileInterfaceRegion DifficultyRegion = MobileInterfaceRegion.CalamityDifficulty;
@@ -68,6 +68,7 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 		if (calamity.Code.GetType("CalamityMod.CalamityUtils")?.GetMethod("IsEnchanted", Flags, null, new[] { typeof(Item) }, null)
 			is { IsStatic: true } isEnchanted && isEnchanted.ReturnType == typeof(bool))
 			isCalamityEnchanted = isEnchanted.CreateDelegate<Func<Item, bool>>();
+		RegisterCharger(calamity);
 		RegisterDifficultyLayout(calamity.Code);
 		configType = calamity.Code.GetType("CalamityMod.CalamityClientConfig");
 		config = configType?.GetProperty("Instance", Flags)?.GetValue(null) ?? configType?.GetField("Instance", Flags)?.GetValue(null);
@@ -232,11 +233,13 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 		captured = null; finger = -1; moved = false;
 		if (savePosition) Save();
 	}
-	public override void OnWorldUnload() { Reset(); contactThisFrame = -1; }
+	public override void OnWorldUnload() { Reset(); contactThisFrame = -1; consumedComputerClick = false; }
 	public override void Unload() {
 		Reset(); foreach (var hook in hooks) hook.Dispose(); hooks.Clear(); meters.Clear();
 		DifficultyAvailable = drewDifficulty = false;
 		isCalamityEnchanted = null;
+		charger = factory = null; pluggedItem = null; syncPluggedItem = null; powerCellIcon = null;
+		computerApi = null; powerCellType = 0; consumedComputerClick = false;
 		config = null; configType = null; save = null; contactThisFrame = -1; layoutEditing = false;
 	}
 }

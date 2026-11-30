@@ -637,6 +637,7 @@ UI: {
 	Advanced: 高级
 	Aim: 瞄准
 	AimAndUse: 瞄准并使用
+	MouseLeftClick: 左键
 	MouseRightClick: 右键
 	AimDistance: 瞄准距离
 	AimMode: 瞄准模式

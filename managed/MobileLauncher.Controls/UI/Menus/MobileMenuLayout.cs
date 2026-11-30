@@ -12,7 +12,8 @@ internal readonly struct MobileMenuLayout
 	public MobileMenuLayout(int width, int height, bool settings, int pauseRows = 6, bool editing = false)
 	{
 		Settings = settings;
-		Scale = Math.Min(width / 1280f, height / 576f);
+		float fit = Math.Min(width / 560f, height / 560f);
+		Scale = Math.Min(MobileUiScale.Pixels(width, height), fit);
 		int w = (int)((settings ? 536 : 336) * Scale);
 		int h = (int)((settings ? 480 : 20 + 60 * Math.Clamp(pauseRows, 6, 8)) * Scale);
 		Panel = new Rectangle((width - w) / 2, (height - h) / 2 + (settings ? (int)(10 * Scale) : 0), w, h);

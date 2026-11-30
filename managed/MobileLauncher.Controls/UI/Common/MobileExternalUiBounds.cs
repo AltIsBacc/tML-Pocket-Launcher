@@ -61,7 +61,7 @@ public sealed partial class MobileExternalUiSystem
 			if (child.IgnoresMouseInteraction) continue;
 			CalculatedStyle style = child.GetDimensions();
 			Rectangle bounds = ScreenBounds(style.X, style.Y, style.Width, style.Height, scale);
-			if (bounds.Contains(screen)) {
+			if (CoversViewport(bounds, screen)) {
 				CollectTerrariaChildren(result, child, name, scale, screen);
 				continue;
 			}
@@ -79,11 +79,15 @@ public sealed partial class MobileExternalUiSystem
 				|| silkyBoundsWidth?.GetValue(box) is not float width || silkyBoundsHeight?.GetValue(box) is not float height)
 				continue;
 			Rectangle bounds = ScreenBounds(x, y, width, height, scale);
-			if (bounds.Contains(screen) || silkyIgnoresMouse?.GetValue(child) is true)
+			if (CoversViewport(bounds, screen) || silkyIgnoresMouse?.GetValue(child) is true)
 				CollectSilkyChildren(result, child, name, scale, screen);
 			else AddBounds(result, name, bounds, screen);
 		}
 	}
+
+	private static bool CoversViewport(Rectangle bounds, Rectangle screen) =>
+		bounds.Left <= screen.Left + 2 && bounds.Top <= screen.Top + 2
+		&& bounds.Right >= screen.Right - 2 && bounds.Bottom >= screen.Bottom - 2;
 
 	private static Rectangle ScreenBounds(float x, float y, float width, float height, float scale)
 		=> new((int)MathF.Floor(x * scale), (int)MathF.Floor(y * scale),
