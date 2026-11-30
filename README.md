@@ -185,6 +185,44 @@ Android、C# 与 Web UI 源码分别归位；`build/`、`bin/`、`obj/` 和缓�
 
 启动器和 README 使用用户选定的像素齿轮与树木图标。当前图标原图、各尺寸导出和 Android 裁切预览见 [`docs/branding/tml-pocket-launcher/current`](docs/branding/tml-pocket-launcher/current)；其他方案保留为历史设计。
 
+## 主要第三方组件与授权
+
+下表列出启动器使用的主要组件和素材。Android 适配分支、随包声明和其他依赖见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+### 游戏运行与资源读取
+
+| 库或素材 | 版权署名 | 许可证 | 官方链接 |
+| --- | --- | --- | --- |
+| SDL 3.2.31 | Sam Lantinga | Zlib | [RotatingArtDev/SDL](https://github.com/RotatingArtDev/SDL/tree/8cddfc209463f76072304c0425024fed47c69361) |
+| FNA3D | Ethan Lee | Zlib | [FNA-XNA/FNA3D](https://github.com/FNA-XNA/FNA3D) |
+| FAudio | Ethan Lee, Luigi Auriemma, MonoGame Team | Zlib | [FNA-XNA/FAudio](https://github.com/FNA-XNA/FAudio) |
+| Theorafile | Ethan Lee (Theorafile), Ryan C. Gordon (TheoraPlay) | Zlib | [FNA-XNA/Theorafile](https://github.com/FNA-XNA/Theorafile) |
+| libogg / libtheora / libvorbis | Xiph.Org Foundation | BSD-3-Clause | [Xiph.Org](https://xiph.org/) |
+| SteamKit2 3.5.0 | Ryan Stecker & SteamRE Team | LGPL-2.1¹ | [SteamRE/SteamKit](https://github.com/SteamRE/SteamKit/tree/3.5.0) |
+| Apache Commons Compress 1.28.0 | The Apache Software Foundation | Apache-2.0 | [Apache Commons](https://commons.apache.org/proper/commons-compress/) |
+
+¹ SteamKit2 的 [NuGet 包元数据](https://www.nuget.org/packages/SteamKit2/3.5.0) 标注 `LGPL-2.1-only`，随包的[许可证正文](ui/launcher/public/steamkit-license.txt)写明可使用 2.1 或更高版本。
+
+### 启动器界面
+
+| 库或素材 | 版权署名 | 许可证 | 官方链接 |
+| --- | --- | --- | --- |
+| React / React DOM | Meta Platforms, Inc. and affiliates | MIT | [facebook/react](https://github.com/facebook/react) |
+| Motion | Motion B.V. | MIT | [Motion](https://motion.dev/) |
+| Radix UI | WorkOS | MIT | [Radix UI](https://www.radix-ui.com/) |
+| Animate UI 2.4.5 | Elliot Sutton | MIT + Commons Clause | [Animate UI](https://animate-ui.com/docs) |
+| Inspira UI · LiquidGlass | rahulv.dev | MIT | [unovue/inspira-ui](https://github.com/unovue/inspira-ui) |
+| core-js | Denis Pushkarev, CoreJS Company | MIT | [zloirock/core-js](https://github.com/zloirock/core-js) |
+
+### 触控布局与美术素材
+
+| 库或素材 | 版权署名 | 许可证 | 官方链接 |
+| --- | --- | --- | --- |
+| RAL Control Packs | RotatingArtDev | MIT | [RotatingArtDev/RAL-ControlPacks](https://github.com/RotatingArtDev/RAL-ControlPacks/tree/6d3979f1bb426867c7d669c73bb307625426b5ee) |
+| Pixelarticons 2.4.2 | Gerrit Halfmann | MIT | [halfmage/pixelarticons](https://github.com/halfmage/pixelarticons) |
+| Lucide / Feather | Lucide Icons and Contributors (Lucide), Cole Bemis (Feather) | ISC (Lucide), MIT (Feather) | [Lucide](https://lucide.dev/license) |
+| 16×16 RPG items | Jetrel | CC0-1.0 | [OpenGameArt](https://opengameart.org/content/16x16-rpg-items) |
+
 ## 社区与联系方式
 
 - [加入 Discord 社区](https://discord.gg/EzChN5tDW)

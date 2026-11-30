@@ -104,6 +104,44 @@ The original launcher code is licensed under the GNU General Public License v3.0
 
 Third-party components are subject to their respective terms. The supplied MobileJoystick source has no separate license file. Terraria assets and third-party marks belong to their respective owners. [Third-party notices](THIRD_PARTY_NOTICES.md)
 
+## Third-party components and licenses
+
+The tables list the main components and artwork used by the launcher. See the [third-party notices](THIRD_PARTY_NOTICES.md) for Android forks, bundled notices and additional dependencies.
+
+### Runtime and resource loading
+
+| Library or asset | Copyright / attribution | License | Official link |
+| --- | --- | --- | --- |
+| SDL 3.2.31 | Sam Lantinga | Zlib | [RotatingArtDev/SDL](https://github.com/RotatingArtDev/SDL/tree/8cddfc209463f76072304c0425024fed47c69361) |
+| FNA3D | Ethan Lee | Zlib | [FNA-XNA/FNA3D](https://github.com/FNA-XNA/FNA3D) |
+| FAudio | Ethan Lee, Luigi Auriemma, MonoGame Team | Zlib | [FNA-XNA/FAudio](https://github.com/FNA-XNA/FAudio) |
+| Theorafile | Ethan Lee (Theorafile), Ryan C. Gordon (TheoraPlay) | Zlib | [FNA-XNA/Theorafile](https://github.com/FNA-XNA/Theorafile) |
+| libogg / libtheora / libvorbis | Xiph.Org Foundation | BSD-3-Clause | [Xiph.Org](https://xiph.org/) |
+| SteamKit2 3.5.0 | Ryan Stecker & SteamRE Team | LGPL-2.1¹ | [SteamRE/SteamKit](https://github.com/SteamRE/SteamKit/tree/3.5.0) |
+| Apache Commons Compress 1.28.0 | The Apache Software Foundation | Apache-2.0 | [Apache Commons](https://commons.apache.org/proper/commons-compress/) |
+
+¹ SteamKit2’s [NuGet metadata](https://www.nuget.org/packages/SteamKit2/3.5.0) declares `LGPL-2.1-only`. Its [bundled license text](ui/launcher/public/steamkit-license.txt) permits version 2.1 or later.
+
+### Launcher interface
+
+| Library or asset | Copyright / attribution | License | Official link |
+| --- | --- | --- | --- |
+| React / React DOM | Meta Platforms, Inc. and affiliates | MIT | [facebook/react](https://github.com/facebook/react) |
+| Motion | Motion B.V. | MIT | [Motion](https://motion.dev/) |
+| Radix UI | WorkOS | MIT | [Radix UI](https://www.radix-ui.com/) |
+| Animate UI 2.4.5 | Elliot Sutton | MIT + Commons Clause | [Animate UI](https://animate-ui.com/docs) |
+| Inspira UI · LiquidGlass | rahulv.dev | MIT | [unovue/inspira-ui](https://github.com/unovue/inspira-ui) |
+| core-js | Denis Pushkarev, CoreJS Company | MIT | [zloirock/core-js](https://github.com/zloirock/core-js) |
+
+### Control layouts and artwork
+
+| Library or asset | Copyright / attribution | License | Official link |
+| --- | --- | --- | --- |
+| RAL Control Packs | RotatingArtDev | MIT | [RotatingArtDev/RAL-ControlPacks](https://github.com/RotatingArtDev/RAL-ControlPacks/tree/6d3979f1bb426867c7d669c73bb307625426b5ee) |
+| Pixelarticons 2.4.2 | Gerrit Halfmann | MIT | [halfmage/pixelarticons](https://github.com/halfmage/pixelarticons) |
+| Lucide / Feather | Lucide Icons and Contributors (Lucide), Cole Bemis (Feather) | ISC (Lucide), MIT (Feather) | [Lucide](https://lucide.dev/license) |
+| 16×16 RPG items | Jetrel | CC0-1.0 | [OpenGameArt](https://opengameart.org/content/16x16-rpg-items) |
+
 ## Community and contact
 
 - [Join the Discord community](https://discord.gg/EzChN5tDW)
