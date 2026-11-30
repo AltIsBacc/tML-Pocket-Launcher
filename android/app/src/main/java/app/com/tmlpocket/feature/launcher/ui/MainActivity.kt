@@ -55,6 +55,7 @@ import app.com.tmlpocket.feature.launcher.LauncherDiagnostics
 import app.com.tmlpocket.feature.launcher.MobileControlsSettings
 import app.com.tmlpocket.feature.mods.ModRepository.Companion.strings
 import app.com.tmlpocket.feature.stores.GogLoginActivity
+import app.com.tmlpocket.feature.releases.LauncherRelease
 import org.json.JSONObject
 
 /** Hosts the approved offline UI; privileged operations only accept our main origin. */
@@ -70,6 +71,7 @@ class MainActivity : Activity() {
     private var launchPending = false
     private var returningFromGame = false
     private val crashWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val updateWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var crashCheckPending = false
     private var pendingCrash: GameCrashReports.Report? = null
     private var crashUiReady = false
@@ -228,6 +230,7 @@ class MainActivity : Activity() {
         imageChooserCallback?.onReceiveValue(null)
         imageChooserCallback = null
         crashWorker.shutdown()
+        updateWorker.shutdownNow()
         channel = null
         if (::web.isInitialized) {
             web.stopLoading()
@@ -673,6 +676,10 @@ class MainActivity : Activity() {
             "terraria.mobile.openStore" -> {
                 openTerrariaStore()
                 respond(id, Result.success(true))
+            }
+            "launcher.update" -> updateWorker.execute {
+                val result = runCatching { LauncherRelease.latest() }
+                runOnUiThread { if (!isDestroyed && !isFinishing) respond(id, result) }
             }
             "openExternal" -> {
                 openExternal(params.getString("url"))
