@@ -21,6 +21,8 @@ public class MobileJoystickConfig
 	[JsonExtensionData]
 	private IDictionary<string, Newtonsoft.Json.Linq.JToken> Extra { get; set; }
 
+	internal string ActiveLayoutPackId => Extra?.TryGetValue("LauncherActiveLayoutPack", out var id) == true ? id.ToString() : null;
+
 	internal static void Load()
 	{
 		string legacy = Path.Combine(Main.SavePath, "ModConfigs", "MobileJoystick_MobileJoystickConfig.json");

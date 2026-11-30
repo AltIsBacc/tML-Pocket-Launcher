@@ -42,7 +42,7 @@ export function NativeReleaseCatalog() {
   const [more, setMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<Error | string>();
-  const failureMessage = failure instanceof Error ? failure.message : failure && t(failure);
+  const failureMessage = failure instanceof Error ? t(failure.message) : failure && t(failure);
   const [channel, setChannel] = useState('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('latest');

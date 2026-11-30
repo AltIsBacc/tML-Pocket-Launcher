@@ -47,9 +47,9 @@ export function SteamLoginPage() {
   const probeText =
     probe &&
     [
-      probeRoute?.groups ? t('Steam 连接可用 · {route}', probeRoute.groups) : t(probe.message),
+      probeRoute?.groups ? t('Steam 连接可用 · {route}', { route: t(probeRoute.groups.route) }) : t(probe.message),
       ...probe.attempts.map(({ route, ok, reason }) =>
-        t('{route}：{result}', { route, result: ok ? t('已连接') : String(reason) }),
+        t('{route}：{result}', { route: t(route), result: ok ? t('已连接') : t(reason || '网络连接失败') }),
       ),
     ].join('\n');
   return (
@@ -84,7 +84,7 @@ export function SteamLoginPage() {
         </div>
         {(error || connectionError) && (
           <p className="steam-error" role="alert">
-            {error || connectionError}
+            {t(error || connectionError)}
           </p>
         )}
         {phase === 'loading' ? (
@@ -192,7 +192,7 @@ export function SteamLoginPage() {
             </label>
             {phase === 'error' && (
               <p className="steam-error" role="alert">
-                {account?.message}
+                {account?.message && t(account.message)}
               </p>
             )}
             <Button

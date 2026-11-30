@@ -121,7 +121,7 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 			drewDifficulty = Main.playerInventory;
 		})));
 		DifficultyAvailable = true;
-		ExternalUiLayoutRegistry.Register(DifficultyAdapterId, MobileSettingsCatalog.Text("CalamityDifficulty"),
+		ExternalUiLayoutRegistry.Register(DifficultyAdapterId, "CalamityDifficulty",
 			() => UseMobileDifficulty && drewDifficulty, () => DifficultyBounds, center => SetDifficultyLayout(center, DifficultyProfile?.Get(DifficultyRegion).Scale ?? 1f),
 			() => DifficultyProfile?.Get(DifficultyRegion).Scale ?? 1f, scale => SetDifficultyLayout(DifficultyBounds.Center.ToVector2(), scale),
 			() => { }, SetLayoutEditing, () => MobileMenuSystem.InterfaceLayoutDraft?.Reset(DifficultyRegion));
@@ -145,14 +145,14 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 			PropertyInfo scale = FindScaleProperty(meter);
 			Func<float> getScale = scale == null ? null : () => Convert.ToSingle(scale.GetValue(config));
 			Action<float> setScale = scale == null ? null : value => scale.SetValue(config, Convert.ChangeType(value, scale.PropertyType));
-			string displayName = meter.Prefix switch {
-				"RageMeter" => "Calamity · Rage",
-				"AdrenalineMeter" => "Calamity · Adrenaline",
-				"StealthMeter" => "Calamity · Stealth",
-				"FlightBar" => MobileSettingsCatalog.Text("CalamityFlightBar"),
-				_ => "Calamity · Charge"
+			string nameKey = meter.Prefix switch {
+				"RageMeter" => "CalamityRage",
+				"AdrenalineMeter" => "CalamityAdrenaline",
+				"StealthMeter" => "CalamityStealth",
+				"FlightBar" => "CalamityFlightBar",
+				_ => "CalamityCharge"
 			};
-			ExternalUiLayoutRegistry.Register("CalamityMod." + meter.Prefix, displayName,
+			ExternalUiLayoutRegistry.Register("CalamityMod." + meter.Prefix, nameKey,
 				() => meter.Visible() && (!layoutEditing || drawnMeters.Contains(meter.Ui)), () => Bounds(meter), center => SetCenter(meter, center), getScale, setScale, Save, SetLayoutEditing);
 		}
 	}

@@ -56,7 +56,7 @@ public sealed partial class MobileExternalUiSystem
 
 		Action reset = position.GetCustomAttribute<DefaultValueAttribute>()?.Value is Vector2 defaults
 			? () => SetOffset(defaults) : null;
-		ExternalUiLayoutRegistry.Register("BossChecklist.LogButton", MobileSettingsCatalog.Text("BossChecklistLogButton"),
+		ExternalUiLayoutRegistry.Register("BossChecklist.LogButton", "BossChecklistLogButton",
 			() => (MobileMenuSystem.EditingInterfaceLayout ? MobileMenuSystem.DrawingEditorInventory && DrewRoot(root) : Main.playerInventory) && button.Parent == root, Bounds, Move, null, null,
 			() => { if (Config() is object config) save.Invoke(null, [config]); },
 			_ => dragging?.SetValue(button, false), reset);

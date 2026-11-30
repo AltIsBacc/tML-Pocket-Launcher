@@ -561,6 +561,35 @@ UI: {
 	FargoMode: 模式切换
 	FargoAttributes: 属性
 	FargoSkillMenu: 主动技能
+	ControlCircle: 圆形
+	ControlRectangle: 矩形
+	StickCapSize: 摇杆帽
+	DefaultLayoutName: 默认布局
+	CalamityLayoutName: 灾厄实用简洁布局
+	PlayerLayoutName: 玩家自创
+	FieldLabel: "{0}："
+	LauncherControl: "启动器控件操作"
+	MapAlphaCycle: "循环地图样式"
+	CalamityRage: "灾厄 · 怒气"
+	CalamityAdrenaline: "灾厄 · 肾上腺素"
+	CalamityStealth: "灾厄 · 潜行"
+	CalamityCharge: "灾厄 · 充能"
+	PackArchiveTooLarge: "控制布局包 ZIP 过大"
+	PackTooManyFiles: "控制布局包文件过多"
+	PackInvalidPath: "控制布局包路径无效"
+	PackExtractedSize: "控制布局包解压大小超限"
+	PackDuplicateFile: "控制布局包文件名重复"
+	PackManifestCount: "控制布局包需包含唯一的 manifest.json"
+	PackMissingFile: "控制布局包文件缺失或过大：{0}"
+	PackInvalidLength: "控制布局包文件长度无效"
+	PackTrailingJson: "JSON 末尾含有多余内容"
+	PackJsonSize: "控件包 JSON 过大"
+	PackUnsupportedVersion: "不支持的布局版本：{0}"
+	PackControlCount: "布局需包含 1 至 256 个控件"
+	PackInvalidControl: "控件数据无效"
+	PackInvalidPosition: "控件坐标无效"
+	PackNoSupportedControls: "此布局没有受支持的控件"
+	PackOversizedFile: "文件过大：{0}"
 	AutoTrashButton: 自动丢弃
 	AutoTrash: 拖到最近丢弃栏可自动丢弃该类物品，点按可取回。
 	AutoTrashRecent: 最近丢弃

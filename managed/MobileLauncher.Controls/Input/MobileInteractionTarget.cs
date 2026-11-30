@@ -11,6 +11,11 @@ internal static class MobileInteractionTarget
 {
 	private static Point tilePoint;
 	private static int tileType = -1, itemType;
+	private static ulong aimUpdate;
+	private static Point aimPoint;
+	private static Rectangle aimReach;
+	private static bool aimCached;
+	private static NPC aimedNpc;
 	internal static bool HasAim => MobileJoystickInput.EnabledThisFrame && MobileJoystickInput.HasTouchAimPosition
 		&& !Main.gameMenu && !Main.playerInventory && !Main.mapFullscreen && Main.LocalPlayer.talkNPC < 0
 		&& !MobileChatSystem.IsOpen && !Main.ingameOptionsWindow && !Main.inFancyUI;
@@ -50,11 +55,27 @@ internal static class MobileInteractionTarget
 		if (player.dead || player.ownedProjectileCounts[ProjectileID.WireKite] > 0) return null;
 		Rectangle reach = new((int)(player.Center.X - Player.tileRangeX * 16),
 			(int)(player.Center.Y - Player.tileRangeY * 16), Player.tileRangeX * 32, Player.tileRangeY * 32);
+		Point point = world.ToPoint();
+		// NPC pre-draw, the reticle and the interaction button all ask for the same
+		// target. Cache misses too: in combat there is usually nobody to talk to.
+		if (aimCached && aimUpdate == Main.GameUpdateCount && point == aimPoint && reach == aimReach &&
+			(aimedNpc == null || aimedNpc.active))
+			return aimedNpc;
+		aimedNpc = FindNpcAt(point, reach);
+		aimUpdate = Main.GameUpdateCount;
+		aimPoint = point;
+		aimReach = reach;
+		aimCached = true;
+		return aimedNpc;
+	}
+
+	private static NPC FindNpcAt(Point point, Rectangle reach)
+	{
 		foreach (NPC npc in Main.ActiveNPCs) {
+			if (!reach.Intersects(npc.Hitbox)) continue;
 			if (!npc.ShowNameOnHover || npc.shimmerTransparency != 0f && !npc.CanApplyHunterPotionEffects()) continue;
 			bool canChat = NPCLoader.CanChat(npc) ?? (npc.townNPC || npc.type is 105 or 106 or 123 or 354 or 376 or 579 or 453 or 589);
-			if (!canChat || !reach.Intersects(npc.Hitbox)) continue;
-			if (NpcHoverBounds(npc).Contains(world.ToPoint()) && NPCLoader.PreHoverInteract(npc, true)) return npc;
+			if (canChat && NpcHoverBounds(npc).Contains(point) && NPCLoader.PreHoverInteract(npc, true)) return npc;
 		}
 		return null;
 	}
@@ -82,5 +103,5 @@ internal static class MobileInteractionTarget
 		return tile.TileType switch { TileID.Switches => ItemID.Switch, TileID.Lever => ItemID.Lever, _ => 0 };
 	}
 
-	internal static void Reset() { tileType = -1; itemType = 0; }
+	internal static void Reset() { tileType = -1; itemType = 0; aimCached = false; aimedNpc = null; }
 }

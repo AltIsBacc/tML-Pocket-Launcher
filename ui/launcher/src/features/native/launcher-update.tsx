@@ -53,7 +53,7 @@ export function LauncherUpdateProvider({ children }: { children: ReactNode }) {
         openDialog({ title: t('已是最新版本'), description: 'tML Pocket Launcher · ' + version });
       }
     } catch (error) {
-      if (manualRequest.current) openDialog({ title: t('检查更新失败'), description: (error as Error).message });
+      if (manualRequest.current) openDialog({ title: t('检查更新失败'), description: t((error as Error).message) });
     } finally {
       running.current = false;
       manualRequest.current = false;
@@ -87,7 +87,7 @@ export function LauncherUpdateProvider({ children }: { children: ReactNode }) {
       actions: <>
         <Button onClick={() => closeDialog()}>{t('忽略此版本')}</Button>
         <Button variant="primary"
-          onClick={() => void nativeRequest('openExternal', { url: 'https://fireworksky.github.io/tML-Pocket-Launcher/en.html' }).catch((error: Error) => notify(error.message))}>
+          onClick={() => void nativeRequest('openExternal', { url: 'https://fireworksky.github.io/tML-Pocket-Launcher/en.html' }).catch((error: Error) => notify(t(error.message)))}>
           {t('前往下载')}
         </Button>
       </>,

@@ -12,9 +12,14 @@ export function ButtonSurface({ data, width, height }: {
   return (
     <svg className="controls-button-surface" aria-hidden="true"
       viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
-      fill={rgb(data.bgColor ?? 0xff2a2a2a)} fillOpacity={Number(data.opacity ?? 0.35)}
-      stroke={rgb(data.strokeColor ?? 0xffaaaaaa)} strokeOpacity={Number(data.borderOpacity ?? 0.5)}
-      strokeWidth={stroke} strokeLinejoin="round">
+      style={{
+        fill: rgb(data.bgColor ?? 0xff2a2a2a),
+        fillOpacity: Number(data.opacity ?? 0.35),
+        stroke: rgb(data.strokeColor ?? 0xffaaaaaa),
+        strokeOpacity: Number(data.borderOpacity ?? 0.5),
+        strokeWidth: stroke,
+        strokeLinejoin: 'round',
+      }}>
       {data.shape === 'CIRCLE' ? (
         <circle cx={width / 2} cy={height / 2} r={(Math.min(width, height) - stroke) / 2} />
       ) : data.shape === 'POLYGON' && points && points.length >= 3 ? (

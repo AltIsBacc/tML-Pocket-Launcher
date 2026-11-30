@@ -39,7 +39,7 @@ internal static class LauncherControlPackSettings
 		});
 		items.Add(new MobileSetting {
 			LabelText = () => T("PackTarget"), Kind = MobileSettingKind.Choice,
-			ChoiceTexts = () => Enumerable.Range(0, MobileCustomControls.PresetCount).Select(i => (i + 1) + ": " + MobileJoystickConfig.Instance.CustomPresets.ElementAtOrDefault(i)?.Name).ToArray(),
+			ChoiceTexts = () => Enumerable.Range(0, MobileCustomControls.PresetCount).Select(i => (i + 1) + ": " + MobileMenuSystem.CustomPresetLabel(i, MobileJoystickConfig.Instance.CustomPresets.ElementAtOrDefault(i)?.Name ?? "Custom " + (i + 1))).ToArray(),
 			Read = () => target, Write = value => target = Math.Clamp((int)value, 0, MobileCustomControls.PresetCount - 1)
 		});
 		void Preview() {

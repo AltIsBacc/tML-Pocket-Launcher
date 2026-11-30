@@ -1,4 +1,11 @@
 const english: Record<string, string> = {
+  创意工坊: 'Workshop',
+  界面: 'Interface',
+  装备配置: 'Equipment loadout',
+  搜索: 'Search',
+  钱币: 'Coins',
+  弹药: 'Ammo',
+  键盘: 'Keyboard',
   '显示制作分类': 'Show crafting categories',
   '背包格 {number}': 'Inventory slot {number}',
   '装备格 {number}': 'Equipment slot {number}',

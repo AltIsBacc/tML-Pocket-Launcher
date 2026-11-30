@@ -1,4 +1,11 @@
 <resources>
+    <string name="runtime_coreclr_failure">CoreCLR 启动失败（退出码 %1$d）：%2$s%3$s</string>
+    <string name="runtime_no_diagnostic">没有可用的原生诊断信息</string>
+    <string name="xiaomi_compat_failed">。已使用小米兼容模式，CoreCLR 初始化仍失败。请导出本次日志。</string>
+    <string name="xiaomi_compat_store">。请完全退出并重新打开启动器，再进入商店以使用小米兼容模式。</string>
+    <string name="xiaomi_compat_game">。再次启动游戏时将使用小米兼容模式。</string>
+    <string name="game_exit_before_first_frame">游戏运行时在显示首帧前退出：%1$s</string>
+    <string name="game_exit_to_switch_layout">请先退出正在运行的游戏，再切换实例或布局包</string>
     <string name="mobile_signature_mismatch">已安装的 Terraria 签名与 Google Play 版不匹配。</string>
     <string name="launch_ready">准备出发</string>
     <string name="launch_subtitle">你的世界，即将继续。</string>

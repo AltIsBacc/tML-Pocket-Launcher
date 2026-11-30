@@ -1,4 +1,5 @@
 #include "android_bridge.hpp"
+#include "cpu_scheduling.hpp"
 
 #include <atomic>
 #include <deque>
@@ -390,6 +391,8 @@ extern "C" void tml_pocket_bridge_report_frame_rate(int fps) {
 }
 
 extern "C" int tml_pocket_bridge_hide_startup_status() {
+    // Called synchronously by the game loop after its first presented frame.
+    mobile_launcher::configure_game_thread_scheduling();
     JNIEnv* env = mobile_launcher_get_env();
     if (env == nullptr) return -1;
     const int result = call_int(env, "hideStartupStatus", "()I", nullptr);

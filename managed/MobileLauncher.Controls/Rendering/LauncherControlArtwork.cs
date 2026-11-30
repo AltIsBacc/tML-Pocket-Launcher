@@ -55,6 +55,54 @@ internal static class LauncherControlArtwork
 			return Color.White * RalControlStyle.Coverage(RalControlStyle.Distance(control.Data, uv, dimensions), footprint);
 		});
 	}
+	internal static void DrawSurface(SpriteBatch batch, MobileLauncherControl style, Vector2 center, float radius, Color color, bool pressed)
+	{
+		Vector2 size = new(radius * 2);
+		Sprite(batch, SurfaceFor(style, size, pressed: pressed).Texture, center, size, 0, color);
+	}
+
+	internal static void DrawStyledStick(SpriteBatch batch, MobileLauncherControl style, Vector2 center, float radius, Vector2 offset, Color color, bool pressed)
+		=> NativeControlTheme.RalJoystick(batch, center, radius, offset, color, pressed, style.Number("stickKnobSize", .36f),
+			ColorValue(style.Data, "bgColor", 0xff2a2a2a), ColorValue(style.Data, "strokeColor", 0xffaaaaaa),
+			style.Number("opacity", .35f), style.Number("borderOpacity", .5f), style.Number("stickOpacity", .75f),
+			strokeWidth: style.Number("strokeWidth", 1.5f), baseRatio: 1f);
+
+	internal static void DrawStyledButton(SpriteBatch batch, MobileControlButton button, Color color, bool pressed, bool live = false)
+	{
+		var style = button.Appearance;
+		Vector2 center = button.Center;
+		float radius = button.Radius;
+		var grapple = MobileJoystickInput.ActiveGrapple;
+		if (live && button.Action == MobileControlAction.Grapple && grapple.Active && grapple.Button.Id == button.Id) {
+			DrawSurface(batch, style, center, radius * 1.3f, color, false);
+			center += grapple.KnobOffset * radius;
+			pressed = true;
+		}
+		if (live && button.Action == MobileControlAction.Interact && MobileJoystickInput.InteractHeld
+			&& MobileJoystickInput.InteractButton.Equals(button) && !MobileInteractionArtwork.HasTarget) {
+			DrawSurface(batch, style, center, radius * 1.4f, color, true);
+			center += MobileJoystickInput.InteractKnobOffset * radius * .64f;
+			radius *= .7f;
+		}
+		DrawSurface(batch, style, center, radius, color, pressed);
+		switch (button.Action) {
+			case MobileControlAction.Interact:
+				if (MobileInteractionArtwork.DrawTarget(batch, center, radius * 1.35f, color)) break;
+				goto case MobileControlAction.Grapple;
+			case MobileControlAction.Grapple:
+				MobileControlArtwork.DrawActionIcon(batch, button.Action, center, radius * 1.35f, color);
+				break;
+			case MobileControlAction.QuickPotions:
+				MobileControlArtwork.DrawPotionIcons(batch, center, radius, color);
+				break;
+			default:
+				string label = button.Name ?? MobileMenuSystem.ActionLabel(button.Action);
+				Label(batch, label, center, new Vector2(radius * 1.75f),
+					RalControlStyle.Paint(ColorValue(style.Data, "textColor", 0xffffffff), style.Number("textOpacity", .9f)) * (color.A / 255f));
+				break;
+		}
+	}
+
 	internal static void Draw(SpriteBatch batch, MobileControlButton button, Color color, bool selected = false)
 	{
 		MobileLauncherControl data = button.Launcher;

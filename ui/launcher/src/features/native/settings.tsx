@@ -7,7 +7,7 @@ import { useTranslation } from '../../i18n';
 
 export function NativeRuntimeSettings() {
   const { t } = useTranslation();
-  const { showInfo, nativeState, notify } = useGameActions();
+  const { nativeState, showInfo, notify } = useGameActions();
   const [childLimit, setChildLimit] = useState('unknown');
   useEffect(() => {
     let mounted = true;
@@ -21,6 +21,53 @@ export function NativeRuntimeSettings() {
       window.removeEventListener('launcher:files-resume', refresh);
     };
   }, []);
+  return (
+    <section className="settings-section">
+      <h2>{t('游戏与运行')}</h2>
+      <div className="panel">
+        <SettingRow
+          title={t('启动前校验')}
+          description={t('检查实际资源、模组依赖和补丁目标版本。')}
+        >
+          <Badge tone="green">{t('始终启用')}</Badge>
+        </SettingRow>
+        <SettingRow title={t('CPU 调度')} description={t('按实例保存，下次启动游戏时生效。无法识别性能核时沿用系统调度。')}>
+          <Select
+            label={t('CPU 调度')}
+            value={nativeState?.preferences.cpuScheduling ?? 'system'}
+            options={[
+              ['system', t('系统默认')],
+              ['performance', t('游戏主线程优先使用性能核（实验）')],
+            ]}
+            onChange={(cpuScheduling) => void nativeRequest('settings.save', { preferences: { cpuScheduling } })
+              .catch((error: Error) => notify(t(error.message)))}
+          />
+        </SettingRow>
+        {childLimit !== 'unsupported' && (
+          <SettingRow title={t('停止限制子进程')} description={[
+            t('在系统开发者选项中打开「停止限制子进程」，并保持开发者选项开启，以减少子进程被系统结束的情况。'),
+            t(childLimit === 'unrestricted' ? '已停止限制。' : childLimit === 'restricted' ? '系统仍在限制子进程。' : '请在系统设置中确认开关状态。'),
+          ].join(' ')}>
+            <Button variant="ghost" onClick={() => void nativeRequest<boolean>('system.developerOptions')
+              .then((direct) => { if (!direct) notify(t('请在系统设置中搜索开发者选项。')); })
+              .catch((error: Error) => notify(t(error.message)))}>
+              {t('打开开发者选项')}
+            </Button>
+          </SettingRow>
+        )}
+        <SettingRow title={t('启动参数')} description={t('每行一个参数，在下一次启动生效。')}>
+          <Button variant="ghost" onClick={() => showInfo('launch-args')}>
+            {t('编辑参数')}
+          </Button>
+        </SettingRow>
+      </div>
+    </section>
+  );
+}
+
+export function NativeRenderingSettings() {
+  const { t } = useTranslation();
+  const { nativeState, notify } = useGameActions();
   const rendererOptions = nativeState?.renderers?.length
     ? nativeState.renderers
     : [
@@ -51,21 +98,15 @@ export function NativeRuntimeSettings() {
     : 'native';
   return (
     <section className="settings-section">
-      <h2>{t('游戏与运行')}</h2>
+      <h2>{t('游戏渲染')}</h2>
       <div className="panel">
-        <SettingRow
-          title={t('启动前校验')}
-          description={t('检查实际资源、模组依赖和补丁目标版本。')}
-        >
-          <Badge tone="green">{t('始终启用')}</Badge>
-        </SettingRow>
         <SettingRow title={t('渲染模式')} description={t('选择 SDL2/FNA3D 图形后端。')}>
           <Select
             label={t('渲染器')}
             value={rendererSelection}
             options={rendererOptions.map((renderer) => [
               renderer.identity,
-              renderer.identity === 'native'
+              !renderer.packageName
                 ? t(renderer.displayName)
                 : `${renderer.displayName} · ${renderer.packageName}${renderer.packageVersion ? ` ${renderer.packageVersion}` : ''}`,
             ])}
@@ -76,6 +117,20 @@ export function NativeRuntimeSettings() {
             }
           />
         </SettingRow>
+        {rendererSelection === 'native' && (
+          <SettingRow title={t('GLES 离屏渲染优化（实验）')} description={t('允许 GPU 跳过读取即将重绘的临时画面。下次启动游戏时生效。')}>
+            <Switch label={t('GLES 离屏渲染优化（实验）')} checked={nativeState?.preferences.glesDiscardTargets === true}
+              onChange={(glesDiscardTargets) => void nativeRequest('settings.save', { preferences: { glesDiscardTargets } })
+                .catch((error: Error) => notify(t(error.message)))} />
+          </SettingRow>
+        )}
+        {rendererSelection === 'vulkan' && (
+          <SettingRow title={t('Vulkan 性能日志')} description={t('每 120 帧记录上传量、跳过的空提交和等待耗时。下次启动游戏时生效。')}>
+            <Switch label={t('Vulkan 性能日志')} checked={nativeState?.preferences.vulkanDiagnostics === true}
+              onChange={(vulkanDiagnostics) => void nativeRequest('settings.save', { preferences: { vulkanDiagnostics } })
+                .catch((error: Error) => notify(t(error.message)))} />
+          </SettingRow>
+        )}
         <SettingRow
           title={t('内部渲染分辨率')}
           description={t('降低分辨率可减轻绘制负担，画面会变软，视野也可能缩小。下次启动生效。')}
@@ -104,27 +159,11 @@ export function NativeRuntimeSettings() {
               .catch((error: Error) => notify(t(error.message)))}
           />
         </SettingRow>
-        {childLimit !== 'unsupported' && (
-          <SettingRow title={t('停止限制子进程')} description={[
-            t('在系统开发者选项中打开「停止限制子进程」，并保持开发者选项开启，以减少子进程被系统结束的情况。'),
-            t(childLimit === 'unrestricted' ? '已停止限制。' : childLimit === 'restricted' ? '系统仍在限制子进程。' : '请在系统设置中确认开关状态。'),
-          ].join(' ')}>
-            <Button variant="ghost" onClick={() => void nativeRequest<boolean>('system.developerOptions')
-              .then((direct) => { if (!direct) notify(t('请在系统设置中搜索开发者选项。')); })
-              .catch((error: Error) => notify(t(error.message)))}>
-              {t('打开开发者选项')}
-            </Button>
-          </SettingRow>
-        )}
-        <SettingRow title={t('启动参数')} description={t('每行一个参数，在下一次启动生效。')}>
-          <Button variant="ghost" onClick={() => showInfo('launch-args')}>
-            {t('编辑参数')}
-          </Button>
-        </SettingRow>
       </div>
     </section>
   );
 }
+
 export function NativeControlsSettings() {
   const { t } = useTranslation();
   return (

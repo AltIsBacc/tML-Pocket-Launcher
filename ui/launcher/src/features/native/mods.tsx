@@ -69,7 +69,7 @@ function InstalledMods() {
       }
       if (mounted.current) notify(t('检查完成：{updates} 个可更新，{unknown} 个无法确认。', { updates, unknown }));
     } catch (error) {
-      if (mounted.current) notify(error instanceof Error ? error.message : t('检查更新失败'));
+      if (mounted.current) notify(error instanceof Error ? t(error.message) : t('检查更新失败'));
     } finally {
       if (mounted.current) setChecking(false);
     }
@@ -107,7 +107,7 @@ function InstalledMods() {
   }, [filteredMods, nativeState?.busy]);
   const run = (method: string, params: object = {}) =>
     void nativeRequest(method, params).catch((error: Error) =>
-      openDialog({ title: t('操作未完成'), description: error.message }),
+      openDialog({ title: t('操作未完成'), description: t(error.message) }),
     );
   const setEnabled = async (ids: string[], enabled: boolean) => {
     try {
@@ -125,7 +125,7 @@ function InstalledMods() {
         )} />,
       });
     } catch (error) {
-      openDialog({ title: t('操作未完成'), description: (error as Error).message });
+      openDialog({ title: t('操作未完成'), description: t((error as Error).message) });
     }
   };
   const confirmDelete = (id: string, title: string) =>
@@ -259,7 +259,7 @@ function InstalledMods() {
                   <p>
                     {mod.author || mod.id} · {(mod.size / 1048576).toFixed(1)} MB
                   </p>
-                  {mod.error && <p>{mod.error}</p>}
+                  {mod.error && <p>{t(mod.error)}</p>}
                   {matches[iconKey(mod)] === null && <p>{t('未找到可确认的工坊版本')}</p>}
                   {matches[iconKey(mod)]?.update === false && <p>{t('已是最新兼容版本')}</p>}
                 </div>

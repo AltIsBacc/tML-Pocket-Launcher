@@ -1152,7 +1152,7 @@ public partial class MobileMenuSystem : MobileSystem
 			Rectangle option = EditorAt(62, 112 + i * 38, 230, 36);
 			DrawEditorSurface(sb, option, i == selectedCustomPreset && defaultCustomPreview == null);
 			string optionName = config?.CustomPresets != null && i < config.CustomPresets.Count ? config.CustomPresets[i].Name : "Custom " + (i + 1);
-			Label(sb, CustomPresetLabel(optionName), option, .72f, true);
+			Label(sb, CustomPresetLabel(i, optionName), option, .72f, true);
 			if (Hit(option)) { selectedCustomPreset = i; defaultCustomPreview = null; presetPickerOpen = false; }
 		}
 		if (released && !consumed) { presetPickerOpen = false; consumed = true; }
@@ -1275,6 +1275,12 @@ public partial class MobileMenuSystem : MobileSystem
 				continue;
 			}
 			if (CustomControlTextures.Draw(sb, control.CustomTexture, center, new Vector2(radius * 2), color * opacity)) continue;
+			if (control.Appearance is { } appearance) {
+				if (control.Kind == MobileCustomControlKind.Joystick)
+					LauncherControlArtwork.DrawStyledStick(sb, appearance, center, radius, PreviewStickOffset(center, radius), color * opacity, held);
+				else LauncherControlArtwork.DrawStyledButton(sb, new(control.Action, "", center, radius, control.Id, appearance: appearance, name: control.Name), color * opacity, held);
+				continue;
+			}
 			if (control.Kind == MobileCustomControlKind.Joystick) {
                 NativeControlTheme.Stick(sb, control.JoystickRole, center, radius,
                     PreviewStickOffset(center, radius), color * opacity, held, selected, control.TextureName);
@@ -1370,6 +1376,7 @@ public partial class MobileMenuSystem : MobileSystem
 		int width = (int)(440 * s);
 		int rowsHeight = control.Launcher != null ? (control.Launcher.Type == "button" ? 156 : 108)
 			: control.Kind == MobileCustomControlKind.RadialMenu ? 284 : control.Kind == MobileCustomControlKind.Joystick ? 156 : 204;
+		if (control.Appearance != null && control.Launcher == null) rowsHeight += 48;
 		int height = (int)(rowsHeight * s);
 		float radius = CustomControlRadius(control) * (control.Kind == MobileCustomControlKind.RadialMenu ? 2.8f : 1f);
 		Vector2 center = MobileJoystickLayout.GetCustomControlCenter(control, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight, radius);
@@ -1455,7 +1462,7 @@ public partial class MobileMenuSystem : MobileSystem
 			if (Hit(off) && control.Multitouch) { control.Multitouch = false; RecordCustomEdit(); }
 			if (Hit(on) && !control.Multitouch) { control.Multitouch = true; RecordCustomEdit(); }
 			if (Hit(action)) OpenBindingPicker(-1);
-			DrawCustomDeleteRow(sb, panel, 154, 42);
+			DrawCustomDeleteRow(sb, panel, DrawAppearanceRow(sb, control, panel, 154), 42);
 		}
 		else if (control.Kind == MobileCustomControlKind.Joystick) {
 			Rectangle role = PropertyAt(panel, 10, 58, 420, 42);
@@ -1466,7 +1473,7 @@ public partial class MobileMenuSystem : MobileSystem
                 control.JoystickRole = (MobileJoystickRole)(((int)control.JoystickRole + 1) % Enum.GetValues<MobileJoystickRole>().Length);
                 RecordCustomEdit();
 			}
-			DrawCustomDeleteRow(sb, panel, 106, 42);
+			DrawCustomDeleteRow(sb, panel, DrawAppearanceRow(sb, control, panel, 106), 42);
 		}
 		else {
 			for (int i = 0; i < 4; i++) {
@@ -1487,6 +1494,37 @@ public partial class MobileMenuSystem : MobileSystem
 			}
 			else DrawCustomDeleteRow(sb, panel, 234, 42);
 		}
+	}
+
+	private int DrawAppearanceRow(SpriteBatch sb, MobileCustomControl control, Rectangle panel, int y)
+	{
+		if (control.Appearance == null) return y;
+		bool stick = control.Kind == MobileCustomControlKind.Joystick;
+		var shape = PropertyAt(panel, 10, y, 207, 42);
+		var opacity = PropertyAt(panel, 223, y, 207, 42);
+		var style = control.Appearance;
+		bool round = style.String("shape") == "CIRCLE";
+		float alpha = style.Number("opacity", .35f);
+		DrawEditorSurface(sb, shape, true);
+		Label(sb, stick ? T("StickCapSize") + " " + style.Number("stickKnobSize", .36f).ToString("P0")
+			: T(round ? "ControlCircle" : "ControlRectangle"), shape, .65f, true);
+		DrawEditorSurface(sb, opacity, true);
+		Label(sb, T("Opacity") + " " + alpha.ToString("P0"), opacity, .65f, true);
+		bool changeShape = Hit(shape);
+		if (changeShape || Hit(opacity)) {
+			// Each surface is cached by style identity. Replace the style when its paint changes.
+			var changed = style.Clone();
+			if (!changeShape) changed.Data["opacity"] = alpha >= .99f ? 0f : Math.Min(1f, alpha + .1f);
+			else if (stick) {
+				float size = style.Number("stickKnobSize", .36f);
+				changed.Data["stickKnobSize"] = size >= .9f ? .2f : Math.Min(1f, size + .1f);
+			}
+			else changed.Data["shape"] = round ? "RECTANGLE" : "CIRCLE";
+			control.CustomTexture = null;
+			control.Appearance = changed;
+			RecordCustomEdit();
+		}
+		return y + 48;
 	}
 
 	private void DrawPropertyRow(SpriteBatch sb, Rectangle panel, int y, int height, string text)
@@ -1859,7 +1897,7 @@ public partial class MobileMenuSystem : MobileSystem
 			sb.Draw(icon, new Rectangle(option.X + (int)(8 * layout.Scale), option.Center.Y - (int)(14 * layout.Scale), (int)(28 * layout.Scale), (int)(28 * layout.Scale)), Color.White);
 			MobileJoystickConfig config = MobileJoystickConfig.Instance;
 			string name = config?.CustomPresets != null && i < config.CustomPresets.Count ? config.CustomPresets[i].Name : "Custom " + (i + 1);
-			Label(sb, CustomPresetLabel(name), new Rectangle(option.X + (int)(40 * layout.Scale), option.Y, option.Width - (int)(44 * layout.Scale), option.Height), .68f, true);
+			Label(sb, CustomPresetLabel(i, name), new Rectangle(option.X + (int)(40 * layout.Scale), option.Y, option.Width - (int)(44 * layout.Scale), option.Height), .68f, true);
 			if (!Hit(option)) continue;
 			if (i != selectedCustomPreset && editorDraft != null) {
 				MobileCustomPreset copy = MobileCustomControls.Clone(editorDraft);
@@ -1910,6 +1948,9 @@ public partial class MobileMenuSystem : MobileSystem
 		MobileControlAction.Map => T("Map"),
 		MobileControlAction.MapStyle => T("MapStyle"),
 		MobileControlAction.Chat => T("Chat"),
+		MobileControlAction.ModKeybind => T("ModKeybind"),
+		MobileControlAction.LauncherControl => T("LauncherControl"),
+		MobileControlAction.MapAlphaCycle => T("MapAlphaCycle"),
 		MobileControlAction.KeyboardKey => T("FullKeyboard"),
 		MobileControlAction.RadialMenu => T("RadialMenuAction"),
 		_ => action.ToString()
@@ -1960,7 +2001,7 @@ public partial class MobileMenuSystem : MobileSystem
 
 	private string CustomEditorPresetLabel(MobileCustomPreset preset)
 		=> defaultCustomPreview != null ? MobileSettingsCatalog.Text("MobileDefaultPresetTarget", selectedCustomPreset + 1)
-			: CustomPresetLabel(preset?.Name ?? "Custom " + (selectedCustomPreset + 1));
+			: CustomPresetLabel(selectedCustomPreset, preset?.Name ?? "Custom " + (selectedCustomPreset + 1));
 
 	private void OpenCustomOverview()
 	{
@@ -2041,10 +2082,19 @@ public partial class MobileMenuSystem : MobileSystem
 	private bool EditorPressed(Rectangle bounds)
 		=> !editorInputBlocked && down && !waitForRelease && !scrolling && bounds.Contains(pressPosition.ToPoint()) && bounds.Contains(pointer.ToPoint());
 
-	private static string CustomPresetLabel(string name)
+	internal static string CustomPresetLabel(int slot, string name)
 	{
 		for (int i = 1; i <= MobileCustomControls.PresetCount; i++)
 			if (name == "Custom " + i) return MobileSettingsCatalog.Text("CustomPresetName", i);
+		// The launcher assigns stable IDs to shipped packs. Imported copies get their own IDs.
+		if (slot == 0) {
+			return (MobileJoystickConfig.Instance?.ActiveLayoutPackId, name) switch {
+				("8b8f1128-28f4-3589-bcc0-03eb263eb309", "默认布局") => T("DefaultLayoutName"),
+				("5455188a-9162-3731-801d-a71107b44bf9", "灾厄实用简洁布局") => T("CalamityLayoutName"),
+				("1bd16ab0-b88d-3a75-919f-cb0646ea8329", "玩家自创") => T("PlayerLayoutName"),
+				_ => name
+			};
+		}
 		return name;
 	}
 

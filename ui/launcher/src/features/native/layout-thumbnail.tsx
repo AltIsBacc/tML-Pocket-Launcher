@@ -37,7 +37,7 @@ export function LayoutThumbnail({
 
   if (!profile || !textures) return null;
   const { controls, customControls, builtInMode } = previewLayout(profile, viewport);
-  if (!textures.JoystickPad && controls.some((entry) => !entry.Launcher && !entry.CustomTexture)) {
+  if (!textures.JoystickPad && controls.some((entry) => !entry.Appearance && !entry.Launcher && !entry.CustomTexture)) {
     return <span role="status">{t('控件预览加载失败')}</span>;
   }
   return (
@@ -60,7 +60,7 @@ export function LayoutThumbnail({
               width: width * 100 + '%',
               height: height * 100 + '%',
               borderRadius:
-                entry.CustomTexture ? 0 : !data || data.shape === 'CIRCLE' || data.type !== 'button' ? '50%' : '3px',
+                entry.CustomTexture || entry.Appearance ? 0 : !data || data.shape === 'CIRCLE' || data.type !== 'button' ? '50%' : '3px',
               rotate: Number(data?.rotation ?? 0) + 'deg',
               opacity: showGameBackground ? (profile.Opacity ?? 0.78) : 1,
             }}

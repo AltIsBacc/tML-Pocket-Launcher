@@ -306,7 +306,7 @@ function MobileTerrariaInspection() {
       active = false;
     };
   }, [inspectionAttempt]);
-  if (error) return <p role="alert">{t('安装包检查失败。{error}', { error })}</p>;
+  if (error) return <p role="alert">{t('安装包检查失败。{error}', { error: t(error) })}</p>;
   if (!result) return <p role="status">{t('正在检查本机安装包…')}</p>;
   if (result.status === 'not-installed') {
     return (
@@ -413,7 +413,7 @@ function MobileTerrariaInspection() {
           {t('转换资源')}
         </Button>
       )}
-      {conversionError && <p role="alert">{conversionError}</p>}
+      {conversionError && <p role="alert">{t(conversionError)}</p>}
     </div>
   );
 }

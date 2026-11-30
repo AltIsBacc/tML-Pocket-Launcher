@@ -67,9 +67,11 @@ async function readControlPng(file: File) {
 export function ControlTexturePicker({
   onChange,
   label = '控件贴图',
+  preview,
 }: {
   onChange: (texture: string) => void;
   label?: string;
+  preview?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
@@ -77,6 +79,7 @@ export function ControlTexturePicker({
   return (
     <div className="controls-field">
       <span>{t(label)}</span>
+      {preview && <span className="controls-current-face">{preview}</span>}
       <small>{t('PNG，最大 256 × 256 像素、128 KiB')}</small>
       <div className="controls-editor-actions">
         <Button onClick={() => input.current?.click()}>{t('选择 PNG')}</Button>
@@ -170,23 +173,24 @@ function ControlColor({ label, value, onChange }: {
 }) {
   const { t } = useTranslation();
   const hex = '#' + (value & 0xffffff).toString(16).padStart(6, '0');
-  const [draft, setDraft] = useState<string>();
+  const [open, setOpen] = useState(false);
+  function selectColor(next: string) {
+    if (!/^#[\da-f]{6}$/i.test(next) || next.toLowerCase() === hex) return;
+    onChange(0xff000000 | parseInt(next.slice(1), 16));
+  }
   return (
     <div className="controls-color">
       <button type="button" className="controls-color-trigger" aria-label={label}
-        aria-expanded={draft !== undefined} onClick={() => setDraft(draft === undefined ? hex : undefined)}>
+        aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="controls-color-chip" style={{ backgroundColor: hex }} />
         <span>{label}</span><code>{hex.toUpperCase()}</code>
       </button>
-      {draft !== undefined && (
+      {open && (
         <div className="controls-color-picker">
-          <HexColorPicker color={draft} onChange={setDraft} />
+          <HexColorPicker color={hex} onChange={selectColor} />
           <div className="controls-color-footer">
-            <HexColorInput aria-label={label + ' HEX'} color={draft} onChange={setDraft} prefixed />
-            <Button onClick={() => {
-              onChange((value & 0xff000000) | parseInt(draft.slice(1), 16));
-              setDraft(undefined);
-            }}>{t('确定')}</Button>
+            <HexColorInput aria-label={label + ' HEX'} color={hex} onChange={selectColor} prefixed />
+            <Button onClick={() => setOpen(false)}>{t('确定')}</Button>
           </div>
         </div>
       )}
@@ -198,7 +202,9 @@ export function ControlBindings({
   data,
   edit,
   actions,
+  styledStick = false,
 }: {
+  styledStick?: boolean;
   data: ControlData;
   edit: (changes: Partial<ControlData>) => void;
   actions: readonly (readonly [string, string])[];
@@ -253,9 +259,16 @@ export function ControlBindings({
       }}
     />
   );
-  const color = (key: string, label: string, fallback: number) => (
+  const color = (key: 'bgColor' | 'strokeColor' | 'textColor', label: string, fallback: number) => (
     <ControlColor label={t(label)} value={Number(data[key] ?? fallback)}
-      onChange={(value) => edit({ [key]: value })} />
+      onChange={(value) => {
+        const alpha = { bgColor: 'opacity', strokeColor: 'borderOpacity', textColor: 'textOpacity' }[key];
+        edit({
+          [key]: value,
+          ...(data[alpha] === 0 && { [alpha]: 1 }),
+          ...(key === 'strokeColor' && data.strokeWidth === 0 && { strokeWidth: 1.5 }),
+        });
+      }} />
   );
   const directions = [
     ['上', 'KEYBOARD_W'],
@@ -379,6 +392,16 @@ export function ControlBindings({
           {toggle('isToggle', '点按切换按下状态')}
         </>
       )}
+      {styledStick && <details className="controls-details">
+        <summary>{t('按钮外观')}</summary>
+        {range('stickKnobSize', '摇杆帽大小', .36, .05, 1, .01)}
+        {range('stickOpacity', '摇杆帽不透明度', .75, 0, 1, .01)}
+        {range('opacity', '背景不透明度', .35, 0, 1, .01)}
+        {range('borderOpacity', '边框不透明度', .5, 0, 1, .01)}
+        {range('strokeWidth', '边框宽度', 1.5, 0, 12, .5)}
+        {color('bgColor', '背景颜色', 0xff2a2a2a)}
+        {color('strokeColor', '边框颜色', 0xffaaaaaa)}
+      </details>}
       {type === 'joystick' && (
         <>
           {data.mode !== 'MOUSE' &&

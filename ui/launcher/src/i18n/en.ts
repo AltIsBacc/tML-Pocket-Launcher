@@ -5,8 +5,10 @@ import editors from './en-editors';
 import library from './en-library';
 import settings from './en-settings';
 import stores from './en-stores';
+import nativeMessages from './en-native';
 
 const english: Record<string, string> = {
+  ...nativeMessages,
   ...controlPacks,
   ...demo,
   ...editors,

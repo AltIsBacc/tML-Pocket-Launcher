@@ -24,8 +24,10 @@ import { useNativeFileBrowser } from './native/files';
 import { NativePatchesPage } from './native/pages';
 import { LauncherNoticeContent } from './launcher-notice';
 import { useLauncherUpdate } from './native/launcher-update';
+import './about.css';
 import {
   NativeRuntimeSettings,
+  NativeRenderingSettings,
   NativeControlsSettings,
   NativeStorageSettings,
 } from './native/settings';
@@ -44,10 +46,22 @@ const settingsTabs: TabItem<SettingsTab>[] = [
     content: <Runtime />,
   },
   {
+    value: 'rendering',
+    label: '游戏渲染',
+    id: 'settings-tab-rendering',
+    content: <Rendering />,
+  },
+  {
     value: 'controls',
     label: '触控与输入',
     id: 'settings-tab-controls',
     content: <Controls />,
+  },
+  {
+    value: 'patches',
+    label: '补丁管理',
+    id: 'settings-tab-patches',
+    content: <NativePatchesPage />,
   },
   {
     value: 'storage',
@@ -66,18 +80,7 @@ const settingsTabs: TabItem<SettingsTab>[] = [
 export function SettingsPage() {
   const { t } = useTranslation();
   const { state, update, nativeMode } = useWorkspaceActions();
-  const items: TabItem<SettingsTab>[] = nativeMode
-    ? [
-        ...settingsTabs.slice(0, 3),
-        {
-          value: 'patches',
-          label: '补丁管理',
-          id: 'settings-tab-patches',
-          content: <NativePatchesPage />,
-        },
-        ...settingsTabs.slice(3),
-      ]
-    : settingsTabs;
+  const items = settingsTabs.filter((item) => nativeMode || item.value !== 'patches');
   return (
     <WorkspaceTabs
       value={state.settingsTab}
@@ -478,6 +481,25 @@ function Runtime() {
           label={t('启动前校验')}
           action="setting-validation"
         />
+        <SettingRow title={t('启动参数')} description={t('高级选项，启动时应用。')}>
+          <Button variant="ghost" symbol="chevron" onClick={() => showInfo('launch-args')}>
+            {t('编辑参数')}
+          </Button>
+        </SettingRow>
+      </div>
+      <ContextNote>{t('设置项在正式接入运行时后生效；不提供无效的内存上限滑块。')}</ContextNote>
+    </section>
+  );
+}
+
+function Rendering() {
+  const { t } = useTranslation();
+  const { nativeMode } = useWorkspaceActions();
+  if (nativeMode) return <NativeRenderingSettings />;
+  return (
+    <section className="settings-section">
+      <h2>{t('游戏渲染')}</h2>
+      <div className="panel">
         <SettingRow title={t('渲染模式')} description={t('只展示当前设备可用的渲染选项。')}>
           <Select
             label={t('渲染模式')}
@@ -488,13 +510,7 @@ function Runtime() {
             ]}
           />
         </SettingRow>
-        <SettingRow title={t('启动参数')} description={t('高级选项，启动时应用。')}>
-          <Button variant="ghost" symbol="chevron" onClick={() => showInfo('launch-args')}>
-            {t('编辑参数')}
-          </Button>
-        </SettingRow>
       </div>
-      <ContextNote>{t('设置项在正式接入运行时后生效；不提供无效的内存上限滑块。')}</ContextNote>
     </section>
   );
 }
@@ -586,7 +602,7 @@ function About() {
     <section className="settings-section">
       <h2>{t('关于启动器')}</h2>
       <div className="panel">
-        <div className="resource-row">
+        <div className="about-brand">
           <span className="resource-icon">
             <img src="/pocket-launcher.png" alt="" />
           </span>
@@ -620,13 +636,21 @@ function About() {
       </div>
       <h2>{t('社区交流')}</h2>
       <div className="panel">
-        <SettingRow title={t('QQ 群')} description={t('在「tML Pocket Launcher 一群」聊模组搭配、分享触控布局，或请群友一起排查安装问题。')}>
-          <AboutLink href={projectCommunity.qqInvite} label={t('加入 QQ 群')} />
-        </SettingRow>
-        <SettingRow title="Discord" description={t('来和其他玩家交流游玩体验。分享设备型号、模组版本和截图，方便大家比较同一模组在不同手机上的表现。')}>
-          <AboutLink href={projectCommunity.discordInvite} label={t('加入 Discord')} />
-        </SettingRow>
-        <SettingRow title={t('报告问题或提出建议')} description={t('遇到能重复出现的问题，可以在 GitHub Issues 留下操作步骤和诊断日志，并在同一条记录里跟进进展。')}>
+        <div className="about-communities">
+          {[
+            ['chat', t('QQ 群'), t('tML Pocket Launcher 一群'), projectCommunity.qqInvite],
+            ['game', 'Discord', t('加入 Discord'), projectCommunity.discordInvite],
+            ['channel', t('腾讯频道'), t('tMLPocketLauncher启动器'), projectCommunity.qqChannel],
+            ['video', 'YouTube', '@tMLPocketLauncher', projectCommunity.youtube],
+          ].map(([icon, title, label, href]) => (
+            <a key={icon} className="about-community" href={href}>
+              <Icon className={'community-icon icon-' + icon} name={icon} />
+              <span><strong>{title}</strong><small>{label}</small></span>
+              <Icon className="community-arrow" name="chevron" />
+            </a>
+          ))}
+        </div>
+        <SettingRow symbol="info" title={t('报告问题或提出建议')} description={t('遇到能重复出现的问题，可以在 GitHub Issues 留下操作步骤和诊断日志，并在同一条记录里跟进进展。')}>
           <AboutLink href={projectUrl + '/issues'} label={t('查看 GitHub Issues')} />
         </SettingRow>
       </div>

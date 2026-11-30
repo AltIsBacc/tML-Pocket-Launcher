@@ -17,6 +17,7 @@ type Pack = Partial<PackDetails> & {
   createdAt: number;
   sizeBytes: number;
   skippedControls?: number;
+  bundled?: boolean;
 };
 type PackList = { packs: Pack[]; activeId?: string; selectedId?: string };
 type Action = 'save' | 'import' | 'apply' | 'delete' | 'export' | 'copy';
@@ -219,14 +220,17 @@ function Library() {
     setSelectedId(packs[next].id);
   }
   const author = selected?.author || t('未署名');
+  const displayName = (pack: Pack) => pack.bundled ? t(pack.name) : pack.name;
   const version = selected?.layoutVersion || t('未注明');
-  const description = selected?.description || t('暂无布局说明。');
+  const description = selected?.description
+    ? (selected.bundled ? t(selected.description) : selected.description)
+    : t('暂无布局说明。');
   const warning = selected?.skippedControls
     ? t('此布局包中有 {count} 个控件暂不支持，导入时已跳过。', { count: selected.skippedControls })
     : '';
   const info = selected
     ? [
-        selected.name,
+        displayName(selected),
         t('作者') + ' · ' + author,
         t('版本') + ' · ' + version,
         description,
@@ -266,7 +270,7 @@ function Library() {
               aria-pressed={pack.id === selected?.id}
               onClick={() => select(start + offset)}
             >
-              <span>{pack.name}</span>
+              <span>{displayName(pack)}</span>
               {pack.id === activeId && <Icon name="check" />}
             </button>
           ))}
@@ -341,7 +345,7 @@ function Library() {
         ) : (
           <div className="pack-summary">
             <div className="pack-line">
-              <h2 title={selected.name}>{selected.name}</h2>
+              <h2 title={displayName(selected)}>{displayName(selected)}</h2>
               {activeId === selected.id && <small className="pack-applied">{t('已应用')}</small>}
             </div>
             <div className="pack-preview-settings">
@@ -446,6 +450,7 @@ function Library() {
           showGameBackground={showGameBackground}
           onBackgroundChange={changeGameBackground}
           packId={editing.id}
+          bundledName={selected?.bundled ? selected.name : undefined}
           active={editing.active}
           onClose={() => {
             setEditing(undefined);

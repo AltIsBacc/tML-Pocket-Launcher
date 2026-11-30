@@ -55,6 +55,7 @@ object GameRuntime {
         setEnvironment("TML_DRAWN_CONTROL_ART", TouchDrawings.load(context).prepareGame(context, prepared.controlArtDirectory).absolutePath)
         setEnvironment("TML_ANDROID_CACHE", context.cacheDir.absolutePath)
         val preferences = LauncherSettings(context).read()
+        setEnvironment("TML_CPU_SCHEDULING", preferences.optString("cpuScheduling", "system"))
         // CoreCLR parses this setting as a hexadecimal byte count before creating managed threads.
         setEnvironment("DOTNET_Thread_DefaultStackSize", THREAD_STACK_BYTES.toString(16))
         configureXiaomiStartup(context, forStore = false)
@@ -65,7 +66,7 @@ object GameRuntime {
         setEnvironment("FNA3D_OPENGL_FORCE_ES3", "1")
         setEnvironment("FNA3D_FORCE_DRIVER", "OpenGL")
         setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
-        applyRendererSelection(context)
+        applyRendererSelection(context, preferences)
         setEnvironment("SDL_TOUCH_MOUSE_EVENTS", "0")
         setEnvironment("SDL_MOUSE_TOUCH_EVENTS", "0")
         setEnvironment("SDL_AUDIODRIVER", "aaudio")
@@ -87,9 +88,9 @@ object GameRuntime {
                 prepared.runtimeRoot,
             )
         if (result != 0) {
-            val detail = NativeCoreClr.nativeLastError().ifBlank { "no native diagnostic" }
+            val detail = NativeCoreClr.nativeLastError().ifBlank { strings.getString(R.string.runtime_no_diagnostic) }
             val hint = recordStartupFailure(context, result, forStore = false)
-            error("CoreCLR launch failed with exit code $result: $detail$hint")
+            error(strings.getString(R.string.runtime_coreclr_failure, result, detail, hint))
         }
     }
 
@@ -120,12 +121,13 @@ object GameRuntime {
 
     internal fun recordStartupFailure(context: Context, code: Int, forStore: Boolean): String {
         if (code != -2147450743 || !isXiaomi()) return "" // hostfxr CoreClrInitFailure
+        val strings = LauncherSettings(context).localizedContext()
         val prefs = compatPrefs(context, forStore)
         if (prefs.getString("fingerprint", null) == Build.FINGERPRINT)
-            return "。已使用小米兼容模式，CoreCLR 初始化仍失败。请导出本次日志。"
+            return strings.getString(R.string.xiaomi_compat_failed)
         if (!prefs.edit().putString("fingerprint", Build.FINGERPRINT).commit()) return ""
-        return if (forStore) "。请完全退出并重新打开启动器，再进入商店以使用小米兼容模式。"
-            else "。再次启动游戏时将使用小米兼容模式。"
+        return if (forStore) strings.getString(R.string.xiaomi_compat_store)
+            else strings.getString(R.string.xiaomi_compat_game)
     }
 
     internal fun configureXiaomiStartup(context: Context, forStore: Boolean) {
@@ -137,23 +139,18 @@ object GameRuntime {
         Log.i(TAG, "Xiaomi CoreCLR startup profile enabled (store=$forStore, model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT}, managed thread stack=1 MiB)")
     }
 
-    private fun applyRendererSelection(context: Context) {
-        val identity = LauncherSettings(context).read().optString("rendererPlugin", "native")
-        if (identity == "native") return
+    private fun applyRendererSelection(context: Context, preferences: org.json.JSONObject) {
+        val identity = preferences.optString("rendererPlugin", "native")
+        if (identity == "native") {
+            setEnvironment("TML_GLES_DISCARD_TARGETS", if (preferences.optBoolean("glesDiscardTargets")) "1" else "0")
+            return
+        }
         if (identity == RendererSelection.VULKAN) {
-            if (context.packageManager.hasSystemFeature("android.hardware.vulkan.level", 1)) {
-                setEnvironment("FNA3D_FORCE_DRIVER", "Vulkan")
-                setEnvironment("SDL_GPU_DRIVER", "vulkan")
-                Log.i(TAG, "Using SDL_GPU with the Vulkan backend")
-            } else {
-                Log.w(TAG, "Vulkan is unavailable on this device; using native OpenGL ES 3")
-                val strings = LauncherSettings(context).localizedContext()
-                AndroidBridge.setStartupStatus(
-                    strings.getString(R.string.launch_system_renderer),
-                    strings.getString(R.string.launch_vulkan_unavailable),
-                    -1,
-                )
-            }
+            setEnvironment("FNA3D_FORCE_DRIVER", "Vulkan")
+            setEnvironment("SDL_GPU_DRIVER", "vulkan")
+            setEnvironment("TML_VULKAN_GLES_FALLBACK", "1")
+            setEnvironment("TML_VULKAN_DIAGNOSTICS", if (preferences.optBoolean("vulkanDiagnostics")) "1" else "0")
+            Log.i(TAG, "Requesting SDL_GPU Vulkan with driver capability checks and GLES fallback")
             return
         }
         try {

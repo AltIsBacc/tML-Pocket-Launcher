@@ -20,7 +20,7 @@ export function useNativeActions(launcher: LauncherContextValue) {
   const run = (method: string, params: object = {}) => {
     closeDialog(false);
     void nativeRequest(method, params).catch((error: Error) =>
-      notice(t('操作未完成'), error.message),
+      notice(t('操作未完成'), t(error.message)),
     );
   };
   const tasks = () => openWorkspace('downloads');
@@ -38,7 +38,7 @@ export function useNativeActions(launcher: LauncherContextValue) {
           body: (
             <pre className="native-log" role="alert" tabIndex={0}>
               {failure instanceof Error && failure.message.trim()
-                ? failure.message
+                ? t(failure.message)
                 : t('操作失败，未提供错误详情。')}
             </pre>
           ),
@@ -168,7 +168,7 @@ export function useNativeActions(launcher: LauncherContextValue) {
           body: <NativeEnvironment />,
         });
       })
-      .catch((error: Error) => notice(t('检查失败'), error.message));
+      .catch((error: Error) => notice(t('检查失败'), t(error.message)));
   };
   const showInfo = (id: string) => {
     if (id === 'logs')
@@ -277,7 +277,7 @@ function NativeLogs() {
       <Button
         onClick={() =>
           void nativeRequest('share', { text: text ?? '正在读取…' }).catch((error: Error) =>
-            notify(error.message),
+            notify(t(error.message)),
           )
         }
       >
@@ -409,7 +409,7 @@ function NativeArguments() {
               notify(t('启动参数已保存。'));
               closeDialog();
             })
-            .catch((error: Error) => notify(error.message))
+            .catch((error: Error) => notify(t(error.message)))
         }
       >
         {t('保存')}

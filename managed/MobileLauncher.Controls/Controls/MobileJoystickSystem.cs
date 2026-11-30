@@ -174,6 +174,10 @@ public partial class MobileJoystickSystem : MobileSystem
             Vector2 offset = !active ? Vector2.Zero : moving ? MobileJoystickInput.JoystickVector : MobileJoystickInput.AttackKnobOffset;
 			if (CustomControlTextures.Draw(spriteBatch, stick.CustomTexture, stick.Center + offset * stick.Radius * .46f,
 				new Vector2(stick.Radius * 2), active ? Color.White : color)) continue;
+			if (stick.Appearance != null) {
+				LauncherControlArtwork.DrawStyledStick(spriteBatch, stick.Appearance, stick.Center, stick.Radius, offset, color, active);
+				continue;
+			}
 			NativeControlTheme.Stick(spriteBatch, stick.Role, stick.Center, stick.Radius, offset, color, active, textureName: stick.TextureName);
             if (moving && config.JoystickUpJumps)
                 NativeControlTheme.Legacy(spriteBatch, "MoveJumpHint", stick.Center - new Vector2(0, stick.Radius * .76f), 25f * layout.Scale, color);
@@ -193,6 +197,10 @@ public partial class MobileJoystickSystem : MobileSystem
 				_ => MobileJoystickInput.IsActionDown(button.Action)
 			};
 			if (CustomControlTextures.Draw(spriteBatch, button.CustomTexture, button.Center, new Vector2(button.Radius * 2), active ? Color.White : color)) continue;
+			if (button.Appearance != null) {
+				LauncherControlArtwork.DrawStyledButton(spriteBatch, button, color, active, live: true);
+				continue;
+			}
 			if (MobileHudArtwork.DrawToolbar(button, MobileJoystickInput.IsActionDown(button.Action))) continue;
 			if (button.Action == MobileControlAction.KeyboardKey) {
 				DrawTexture(spriteBatch, button.TextureName, button.Center, button.Radius * 2f, active ? Color.White : color);

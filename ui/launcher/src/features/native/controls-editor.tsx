@@ -26,6 +26,7 @@ type Control = {
   Action?: number | string;
   TextureName?: string;
   CustomTexture?: string;
+  Appearance?: { Data: ControlData };
   Name?: string;
   X: number;
   Y: number;
@@ -82,6 +83,8 @@ const layoutKeys = [
   'EdgePadding',
 ] as const satisfies readonly (keyof Profile)[];
 
+const appearanceFields = new Set(['shape', 'polygonPoints', 'bgColor', 'textColor', 'strokeColor',
+  'opacity', 'borderOpacity', 'textOpacity', 'strokeWidth', 'cornerRadius', 'stickOpacity', 'stickKnobSize']);
 const defaultControlMode = 1;
 const defaultControlScale = 1.8;
 const gameControlScale = (profile: Profile, { width, height }: Viewport) =>
@@ -271,6 +274,14 @@ function Artwork({
   ) : null;
 }
 
+function PotionArtwork({ textures }: { textures: ControlArtworkMap }) {
+  return <>
+    <Artwork name="Items/Item_28" textures={textures} size={20 / 64} y={-0.25} />
+    <Artwork name="Items/Item_110" textures={textures} size={20 / 64} x={0.25} />
+    <Artwork name="Items/Item_2349" textures={textures} size={20 / 64} y={0.25} />
+  </>;
+}
+
 function ControlArtwork({
   control,
   mode,
@@ -418,9 +429,7 @@ function ControlArtwork({
       return (
         <>
           <Artwork name="PhoneTealCircle" textures={textures} />
-          <Artwork name="Items/Item_28" textures={textures} size={20 / 64} y={-0.25} />
-          <Artwork name="Items/Item_110" textures={textures} size={20 / 64} x={0.25} />
-          <Artwork name="Items/Item_2349" textures={textures} size={20 / 64} y={0.25} />
+          <PotionArtwork textures={textures} />
         </>
       );
     const background = [0, 7, 8, 9].includes(action)
@@ -548,7 +557,25 @@ export function ControlFace({ entry, textures, builtIn, mode, jumpHint, width, h
   entry: Control; textures: ControlArtworkMap; builtIn: boolean; mode: number;
   jumpHint: boolean; width: number; height: number;
 }) {
+  const { t } = useTranslation();
   const data = entry.Launcher?.Data;
+  const style = entry.Appearance?.Data;
+  if (style && !data && !entry.CustomTexture) {
+    const action = ACTIONS[enumIndex(entry.Action, ACTIONS)];
+    const rgb = (value: unknown, fallback: number) => '#' + (Number(value ?? fallback) & 0xffffff).toString(16).padStart(6, '0');
+    return <span className="controls-data-face">
+      <ButtonSurface data={style} width={width} height={height} />
+      {isStick(entry)
+        ? <span className="controls-data-knob" style={{
+            width: Number(style.stickKnobSize ?? .36) * 100 + '%', background: rgb(style.bgColor, 0xff808080),
+            borderColor: rgb(style.strokeColor, 0xffaaaaaa), opacity: Number(style.stickOpacity ?? .75),
+          }} />
+        : action === 'QuickPotions' ? <PotionArtwork textures={textures} />
+        : action === 'Grapple' || action === 'Interact'
+          ? <Artwork name={action === 'Grapple' ? 'PhoneEmptyGrappleGlyph' : 'PhoneInteractGlyph'} textures={textures} size={.675} />
+          : <span className="controls-data-label" style={{color: rgb(style.textColor, 0xffffffff), opacity: Number(style.textOpacity ?? .9)}}>{controlLabel(entry, t)}</span>}
+    </span>;
+  }
   return <>
     {data?.type === 'button' && (!entry.CustomTexture || data.paintOverTexture === true) && <ButtonSurface data={data} width={width} height={height} />}
     <ControlArtwork control={entry} mode={mode === 1 ? 'Advanced' : 'Simple'} data={data}
@@ -710,16 +737,17 @@ export function previewLayout(profile: Profile, viewport: Viewport) {
   const controls = mode === 2 && preset?.UseMobileLayoutPositions
     ? positioned.map((slot) => {
         const skin = preset.Controls.find((entry) => entry.Id === slot.Id);
-        return skin ? { ...slot, CustomTexture: skin.CustomTexture } : slot;
+        return skin ? { ...slot, Appearance: skin.Appearance, CustomTexture: skin.CustomTexture, Name: skin.Name } : slot;
       })
     : positioned;
   return { mode, presetIndex, preset, customControls, builtInMode, controls };
 }
 
-export function ControlsEditor({ packId, active, showGameBackground, onBackgroundChange, onClose }: {
+export function ControlsEditor({ packId, bundledName, active, showGameBackground, onBackgroundChange, onClose }: {
   showGameBackground: boolean;
   onBackgroundChange: (show: boolean) => void;
   packId?: string;
+  bundledName?: string;
   active: boolean;
   onClose: () => void;
 }) {
@@ -919,10 +947,11 @@ export function ControlsEditor({ packId, active, showGameBackground, onBackgroun
     };
     const controlData: ControlData | undefined = savedData ?? (control && bounds && {
       type: isStick(control) ? 'joystick' : enumIndex(control.Kind, ['Joystick', 'Button', 'RadialMenu']) === 2 ? 'radialmenu' : 'button',
-      name: control.Name || controlLabel(control, t),
+      ...control.Appearance?.Data,
+      name: control.Name ?? controlLabel(control, t),
       width: (bounds.width * viewport.width) / (viewport.height * control.Size),
       height: bounds.height / control.Size,
-      shape: 'CIRCLE',
+      shape: control.Appearance?.Data.shape ?? 'CIRCLE',
       keycode: nativeBinding(control.Action, control.KeyboardKey, control.ModKeybind),
       sectorCount: 4,
       sectors: Array.from({ length: 4 }, (_, i) => ({
@@ -932,6 +961,14 @@ export function ControlsEditor({ packId, active, showGameBackground, onBackgroun
     });
     const updateProperties = (changes: Partial<ControlData>) => {
       if (!control || !bounds || !controlData) return;
+      if (!savedData && control.Appearance && changes.name !== undefined) {
+        editControl(control.Id, { Name: changes.name });
+        return;
+      }
+      if (!savedData && control.Appearance && Object.keys(changes).every(key => appearanceFields.has(key))) {
+        editControl(control.Id, { Appearance: { Data: { ...control.Appearance.Data, ...changes } }, CustomTexture: undefined });
+        return;
+      }
       if (!savedData && isStick(control) && changes.name !== undefined) {
         editControl(control.Id, { Name: changes.name });
         return;
@@ -996,10 +1033,10 @@ export function ControlsEditor({ packId, active, showGameBackground, onBackgroun
                     const data = entry.Launcher?.Data;
                     const label = controlLabel(entry, t);
                     const circle =
-                      !data ||
-                      data.shape === 'CIRCLE' ||
-                      data.type === 'joystick' ||
-                      data.type === 'radialmenu';
+                      (!data && (!entry.Appearance || entry.Appearance.Data.shape === 'CIRCLE')) ||
+                      data?.shape === 'CIRCLE' ||
+                      data?.type === 'joystick' ||
+                      data?.type === 'radialmenu';
                     const color = (value: unknown, fallback: number) =>
                       '#' +
                       (Number(value ?? fallback) >>> 0).toString(16).padStart(8, '0').slice(-6);
@@ -1028,7 +1065,7 @@ export function ControlsEditor({ packId, active, showGameBackground, onBackgroun
                                 ? 1
                                 : (profile.Opacity ?? 0.78),
                           rotate: data ? `${Number(data.rotation ?? 0)}deg` : undefined,
-                          borderRadius: circle ? '50%' : Number(data?.cornerRadius ?? 4),
+                          borderRadius: circle ? '50%' : Number(data?.cornerRadius ?? entry.Appearance?.Data.cornerRadius ?? 4),
                           ...(data?.type === 'button' ? {
                             background: 'transparent',
                             border: 0,
@@ -1222,14 +1259,11 @@ export function ControlsEditor({ packId, active, showGameBackground, onBackgroun
                         }}
                         options={[
                           ['', t('选择预设'), true],
-                          ...[0, 1, 2, 3].map(
-                            (index) =>
-                              [
-                                String(index),
-                                profile.CustomPresets?.[index]?.Name ||
-                                  t('预设 {number}', { number: index + 1 }),
-                              ] as const,
-                          ),
+                          ...[0, 1, 2, 3].map((index) => {
+                            const name = profile.CustomPresets?.[index]?.Name;
+                            const label = name && index === 0 && name === bundledName ? t(name) : name;
+                            return [String(index), label || t('预设 {number}', { number: index + 1 })] as const;
+                          }),
                         ]}
                       />
                       {mode === 2 && (
@@ -1260,6 +1294,7 @@ export function ControlsEditor({ packId, active, showGameBackground, onBackgroun
                         <ControlBindings
                           key={`bindings-${control.Id}`}
                           data={controlData}
+                          styledStick={!!control.Appearance && isStick(control) && !savedData}
                           actions={controlData.type === 'button' ? [
                             ...KEY_BINDINGS,
                             ...[19, 20, 31].map((i) => [`ACTION_${ACTIONS[i]}`, ACTION_LABELS[i]] as const),
@@ -1277,6 +1312,9 @@ export function ControlsEditor({ packId, active, showGameBackground, onBackgroun
                       />
                       <ControlTexturePicker
                         key={'texture-' + control.Id}
+                        preview={controlTextures && bounds && <ControlFace entry={control} textures={controlTextures}
+                          builtIn={!customControls} mode={builtInMode} jumpHint={false}
+                          width={bounds.width * viewport.width} height={bounds.height * viewport.height} />}
                         onChange={(CustomTexture) => editControl(control.Id, { CustomTexture, ...(savedData && { Launcher: { Data: { ...savedData, paintOverTexture: false } } }) })}
                       />
                       <Range

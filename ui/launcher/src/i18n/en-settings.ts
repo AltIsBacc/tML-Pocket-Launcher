@@ -1,4 +1,8 @@
 const settings: Record<string, string> = {
+  'tML Pocket Launcher 一群': 'tML Pocket Launcher Group 1',
+  腾讯频道: 'QQ Channel',
+  tMLPocketLauncher启动器: 'tML Pocket Launcher',
+  无法识别发布版本号: 'Could not read the release version number.',
   外观: 'Appearance',
   游戏加载动画: 'Game loading animation',
   '默认像素篝火，可选择自己的 GIF 或 WebP 动图。': 'Pixel campfire by default. Choose your own GIF or WebP animation.',
@@ -8,6 +12,7 @@ const settings: Record<string, string> = {
   '请选择 GIF 或 WebP 图片': 'Choose a GIF or WebP image',
   无法读取图片: 'Could not read the image',
   游戏与运行: 'Game & Runtime',
+  游戏渲染: 'Game Rendering',
   解锁高刷新率: 'Unlock high refresh rate',
   '下次启动游戏时请求屏幕支持的最高刷新率。配合 120 FPS 补丁使用，实际帧率取决于系统设置和游戏负载。':
     'Request the highest supported display refresh rate on the next launch. Use with the 120 FPS patch. Actual frame rate depends on system settings and game workload.',

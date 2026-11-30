@@ -561,6 +561,35 @@ UI: {
 	FargoMode: Mode
 	FargoAttributes: Effects
 	FargoSkillMenu: Active Skills
+	ControlCircle: Circle
+	ControlRectangle: Rectangle
+	StickCapSize: Stick cap
+	DefaultLayoutName: Default layout
+	CalamityLayoutName: Compact Calamity layout
+	PlayerLayoutName: Player-made layout
+	FieldLabel: "{0}:"
+	LauncherControl: "Launcher control"
+	MapAlphaCycle: "Cycle map style"
+	CalamityRage: "Calamity · Rage"
+	CalamityAdrenaline: "Calamity · Adrenaline"
+	CalamityStealth: "Calamity · Stealth"
+	CalamityCharge: "Calamity · Charge"
+	PackArchiveTooLarge: "The layout pack ZIP is too large."
+	PackTooManyFiles: "The layout pack contains too many files."
+	PackInvalidPath: "Invalid path in the layout pack."
+	PackExtractedSize: "The extracted layout pack exceeds the size limit."
+	PackDuplicateFile: "Duplicate file name in the layout pack."
+	PackManifestCount: "The layout pack must contain exactly one manifest.json."
+	PackMissingFile: "Missing or oversized layout pack file: {0}"
+	PackInvalidLength: "Invalid layout pack file length."
+	PackTrailingJson: "Trailing JSON data"
+	PackJsonSize: "Control pack JSON is too large"
+	PackUnsupportedVersion: "Unsupported layout version: {0}"
+	PackControlCount: "Expected 1–256 controls"
+	PackInvalidControl: "Invalid control"
+	PackInvalidPosition: "Invalid control position"
+	PackNoSupportedControls: "The layout contains no supported controls"
+	PackOversizedFile: "File too large: {0}"
 	AutoTrashButton: Auto Trash
 	AutoTrash: Drag to a recent slot to auto-trash. Tap to recover.
 	AutoTrashRecent: Recent trash
