@@ -1,6 +1,6 @@
 import { Badge, Button, Icon } from '../../components/ui';
 import { useTranslation } from '../../i18n';
-import type { NativeMod } from '../../native/models';
+import type { NativeMod, NativeModDependency } from '../../native/models';
 import { useLauncher } from '../../state/launcher';
 
 const STATUS_LABELS = {
@@ -12,15 +12,19 @@ const STATUS_LABELS = {
 
 export function ModDependencies({ mod }: { mod: NativeMod }) {
   const { t } = useTranslation();
-  const { openWorkspace } = useLauncher();
   if (mod.error) return <p>{mod.error}</p>;
   if (!mod.dependencies)
     return <p>{mod.deps.length ? mod.deps.join(t('、')) : t('没有声明依赖。')}</p>;
   if (!mod.dependencies.length) return <p>{t('没有声明依赖。')}</p>;
+  return <DependencyList dependencies={mod.dependencies} />;
+}
 
+export function DependencyList({ dependencies }: { dependencies: NativeModDependency[] }) {
+  const { t } = useTranslation();
+  const { openWorkspace } = useLauncher();
   return (
     <ul className="mod-dependency-list" aria-label={t('模组依赖状态')}>
-      {mod.dependencies.map((dependency) => (
+      {dependencies.map((dependency) => (
         <li
           key={JSON.stringify([dependency.name, dependency.requiredVersion, dependency.optional])}
         >

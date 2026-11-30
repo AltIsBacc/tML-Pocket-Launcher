@@ -10,6 +10,9 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 class ModRepository(val userData: File) {
+    class MissingDependencies(val versions: Map<String, String>) :
+        IllegalStateException("缺少依赖模组：" + versions.keys.joinToString("、"))
+
     private val root = File(userData, "Mods")
     private val enabledFile = File(root, "enabled.json")
     private val packsFile = File(userData, "launcher-mod-packs.json")
@@ -152,13 +155,21 @@ class ModRepository(val userData: File) {
         val selected = if (replace) mutableSetOf() else enabled().toMutableSet()
         if (value) {
             val validated = mutableSetOf<String>()
+            val missing = linkedMapOf<String, String>()
             fun enable(id: String, visiting: MutableSet<String>) {
                 if (id in validated) return
                 require(visiting.add(id)) { "模组存在循环依赖：$id" }
-                val mod = mods[id] ?: error("缺少依赖模组：$id")
+                val mod = mods.getValue(id)
                 mod.dependencies.forEach { reference ->
                     val (dependency, requiredVersion) = dependencyReference(reference)
-                    val installed = mods[dependency] ?: error("缺少依赖模组：$reference")
+                    val installed = mods[dependency]
+                    if (installed == null) {
+                        val previous = missing[dependency]
+                        if (previous == null || versionAtLeast(requiredVersion, previous)) {
+                            missing[dependency] = requiredVersion
+                        }
+                        return@forEach
+                    }
                     require(
                         requiredVersion.isEmpty() ||
                             versionAtLeast(installed.version, requiredVersion)
@@ -172,6 +183,7 @@ class ModRepository(val userData: File) {
                 validated.add(id)
             }
             ids.forEach { enable(it, mutableSetOf()) }
+            if (missing.isNotEmpty()) throw MissingDependencies(missing)
         } else {
             selected.removeAll(ids)
             var changed: Boolean

@@ -583,11 +583,15 @@ internal class LauncherController(private val context: Context) {
                     true
                 }
                 "mods.enable" -> {
-                    mods.setEnabled(
-                        params.getJSONArray("ids").strings().toSet(),
-                        params.getBoolean("enabled"),
-                    )
-                    true
+                    try {
+                        mods.setEnabled(
+                            params.getJSONArray("ids").strings().toSet(),
+                            params.getBoolean("enabled"),
+                        )
+                        true
+                    } catch (missing: ModRepository.MissingDependencies) {
+                        JSONObject().put("missingDependencies", JSONObject(missing.versions))
+                    }
                 }
                 "mods.delete" -> {
                     mods.delete(params.getString("id"))

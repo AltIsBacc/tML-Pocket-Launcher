@@ -14,7 +14,7 @@ import { useTranslation } from '../../i18n';
 import { useLauncher } from '../../state/launcher';
 import { nativeRequest } from '../../native/bridge';
 import type { NativeMod } from '../../native/models';
-import { ModDependencies } from './mod-dependencies';
+import { DependencyList, ModDependencies } from './mod-dependencies';
 import { WorkshopDownloadButton } from './workshop-download-button';
 import { ModSortSelect, compareInstalledMods } from '../mod-sort';
 
@@ -109,6 +109,25 @@ function InstalledMods() {
     void nativeRequest(method, params).catch((error: Error) =>
       openDialog({ title: t('操作未完成'), description: error.message }),
     );
+  const setEnabled = async (ids: string[], enabled: boolean) => {
+    try {
+      const result = await nativeRequest<true | { missingDependencies: Record<string, string> }>(
+        'mods.enable', { ids, enabled },
+      );
+      if (result === true) return;
+      openDialog({
+        title: t('缺少必需模组'),
+        description: t('下载以下依赖后，再次启用模组。'),
+        body: <DependencyList dependencies={Object.entries(result.missingDependencies).map(
+          ([name, requiredVersion]) => ({
+            name, title: name, requiredVersion, installedVersion: '', optional: false, status: 'missing',
+          }),
+        )} />,
+      });
+    } catch (error) {
+      openDialog({ title: t('操作未完成'), description: (error as Error).message });
+    }
+  };
   const confirmDelete = (id: string, title: string) =>
     openDialog({
       title: t('删除 {name}', { name: title }),
@@ -178,12 +197,12 @@ function InstalledMods() {
                       key={String(enabled)}
                       onClick={() => {
                         closeDialog();
-                        run('mods.enable', {
-                          ids: mods
+                        void setEnabled(
+                          mods
                             .filter((mod) => !mod.error && !mod.builtin)
                             .map((mod) => mod.id),
                           enabled,
-                        });
+                        );
                       }}
                     >
                       {t(enabled ? '全部启用' : '全部停用')}
@@ -269,7 +288,7 @@ function InstalledMods() {
                         disabled={nativeState?.busy || !!mod.error}
                         label={t('启用{name}', { name: mod.title })}
                         checked={mod.enabled}
-                        onChange={(enabled) => run('mods.enable', { ids: [mod.id], enabled })}
+                        onChange={(enabled) => void setEnabled([mod.id], enabled)}
                       />
                       <Button
                         disabled={nativeState?.busy}
