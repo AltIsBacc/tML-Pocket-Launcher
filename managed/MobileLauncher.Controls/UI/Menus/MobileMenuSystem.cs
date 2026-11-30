@@ -1482,7 +1482,17 @@ public partial class MobileMenuSystem : MobileSystem
 				DrawPropertyActionRow(sb, action, CustomBindingLabel(bound, control.RadialModKeybinds.ElementAtOrDefault(i), control.RadialKeyboardKeys.ElementAtOrDefault(i)), bound, i + 1);
 				if (Hit(action)) OpenBindingPicker(i);
 			}
-			DrawCustomDeleteRow(sb, panel, 234, 42);
+			if (MobileModKeybinds.CanApplyImproveGameRadial(control)) {
+				Rectangle preset = PropertyAt(panel, 206, 234, 224, 42);
+				DrawEditorSurface(sb, preset);
+				Label(sb, T("ImproveGamePreset"), preset, .68f, true);
+				if (Hit(preset)) {
+					MobileModKeybinds.ApplyImproveGameRadial(control);
+					RecordCustomEdit();
+				}
+				DrawCustomDeleteRow(sb, panel, 234, 42, 190);
+			}
+			else DrawCustomDeleteRow(sb, panel, 234, 42);
 		}
 	}
 
@@ -1538,9 +1548,9 @@ public partial class MobileMenuSystem : MobileSystem
 		DrawEditorDropdownArrow(sb, row);
 	}
 
-	private void DrawCustomDeleteRow(SpriteBatch sb, Rectangle panel, int y, int height)
+	private void DrawCustomDeleteRow(SpriteBatch sb, Rectangle panel, int y, int height, int width = 420)
 	{
-		Rectangle row = PropertyAt(panel, 10, y, 420, height);
+		Rectangle row = PropertyAt(panel, 10, y, width, height);
 		DrawEditorSurface(sb, row, true);
 		int size = Math.Max(20, (int)(28 * layout.Scale));
 		NativeControlTheme.Glyph(sb, "Trash", new Vector2(row.X + 14 * layout.Scale + size / 2f, row.Center.Y), size, Color.White);

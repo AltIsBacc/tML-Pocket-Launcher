@@ -75,6 +75,7 @@ tasks.named("preBuild") {
 android {
     namespace = "app.com.tmlpocket"
     compileSdk = 37
+    compileSdkMinor = 0
     ndkVersion = "30.0.14904198 rc1"
 
     defaultConfig {
@@ -102,7 +103,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("../native/CMakeLists.txt")
-            version = "3.22.1"
+            version = "3.28.3"
         }
     }
 
@@ -139,6 +140,10 @@ android {
 
     buildTypes {
         debug {
+            if (providers.gradleProperty("firstFrameTest").isPresent) {
+                applicationIdSuffix = ".firstframe"
+
+            }
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false

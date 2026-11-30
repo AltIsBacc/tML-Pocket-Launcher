@@ -38,7 +38,7 @@ public sealed partial class MobileExternalUiSystem : MobileSystem
 		return element == root ? null : element;
 	}
 
-	internal static bool BlocksInventory(Vector2 point) => BrowserElement(point) != null || HitsForeignInterface(point);
+	internal static bool BlocksInventory(Vector2 point) => MobileInventorySystem.FargoNativeHit(point) || BrowserElement(point) != null || HitsForeignInterface(point);
 
 	internal static Rectangle QueryDropBounds(Vector2 point) => PanelBounds(FindQueryDropTarget(point));
 

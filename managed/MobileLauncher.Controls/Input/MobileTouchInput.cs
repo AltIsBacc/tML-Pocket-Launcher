@@ -19,6 +19,7 @@ internal static class MobileTouchInput
     private static Hook eventHook, updateHook;
     private static readonly object Sync = new();
     private static readonly Dictionary<int, Vector2> presses = new(), releases = new(), deferredReleases = new();
+    private static readonly HashSet<int> invalidEdges = new(), deferredInvalidEdges = new();
     private static TouchCollection cached;
     private static bool sampled;
     private static readonly Dictionary<int, int> contactIds = new();
@@ -66,6 +67,7 @@ internal static class MobileTouchInput
     {
         lock (Sync) {
             presses.Clear(); releases.Clear(); deferredReleases.Clear();
+            invalidEdges.Clear(); deferredInvalidEdges.Clear();
             contactIds.Clear(); nextContactId = 0; UsingTouch = false;
             suppressMouseUntilRelease = false;
             hudFingerThisSample = null;
@@ -87,8 +89,12 @@ internal static class MobileTouchInput
                 if (presses.Count >= 32) { presses.Clear(); releases.Clear(); }
                 presses[id] = position;
                 releases.Remove(id);
+                invalidEdges.Remove(id);
             }
-            else if (state is TouchLocationState.Released or TouchLocationState.Invalid) releases[id] = position;
+            else if (state is TouchLocationState.Released or TouchLocationState.Invalid) {
+                releases[id] = position;
+                if (state == TouchLocationState.Invalid) invalidEdges.Add(id);
+            }
         }
     }
 
@@ -100,18 +106,22 @@ internal static class MobileTouchInput
             var contacts = new Dictionary<int, TouchLocation>();
             foreach (var touch in TouchPanel.GetState()) contacts[touch.Id] = touch;
             foreach (var release in deferredReleases)
-                if (!presses.ContainsKey(release.Key)) contacts[release.Key] = new(release.Key, TouchLocationState.Released, release.Value);
+                if (!presses.ContainsKey(release.Key)) contacts[release.Key] = new(release.Key, deferredInvalidEdges.Contains(release.Key) ? TouchLocationState.Invalid : TouchLocationState.Released, release.Value);
             deferredReleases.Clear();
+            deferredInvalidEdges.Clear();
             foreach (var release in releases)
-                if (!presses.ContainsKey(release.Key)) contacts[release.Key] = new(release.Key, TouchLocationState.Released, release.Value);
+                if (!presses.ContainsKey(release.Key)) contacts[release.Key] = new(release.Key, invalidEdges.Contains(release.Key) ? TouchLocationState.Invalid : TouchLocationState.Released, release.Value);
             foreach (var press in presses) {
                 bool startsOnHud = MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(Normalized(press.Value));
                 var position = !startsOnHud && !MobileTrackpad.Enabled && contacts.TryGetValue(press.Key, out var touch) && touch.State is TouchLocationState.Pressed or TouchLocationState.Moved
                     ? touch.Position : press.Value;
                 contacts[press.Key] = new(press.Key, TouchLocationState.Pressed, position);
-                if (releases.TryGetValue(press.Key, out var end)) deferredReleases[press.Key] = end;
+                if (releases.TryGetValue(press.Key, out var end)) {
+                    deferredReleases[press.Key] = end;
+                    if (invalidEdges.Contains(press.Key)) deferredInvalidEdges.Add(press.Key);
+                }
             }
-            presses.Clear(); releases.Clear();
+            presses.Clear(); releases.Clear(); invalidEdges.Clear();
             cached = NormalizeContacts(new TouchCollection(new List<TouchLocation>(contacts.Values).ToArray()));
             sampled = true;
             return cached;

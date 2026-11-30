@@ -35,13 +35,16 @@ object AssetBootstrap {
     fun prepareLauncher(context: Context): Pair<File, File> {
         val runtimeRoot = File(context.filesDir, "runtime")
         val launcherRoot = File(context.filesDir, "launcher")
-        if (!runtimeIsReady(runtimeRoot)) {
+        val runtimeManifest = context.assets.open("runtime/file-sha256.json").bufferedReader().use { JSONObject(it.readText()) }
+        if (!runtimeIsReady(runtimeRoot, runtimeManifest)) {
             val staging = File(context.filesDir, "runtime.staging")
             staging.deleteRecursively()
             check(staging.mkdirs()) { "无法创建运行时暂存目录" }
             extractRuntime(context, staging)
+            check(runtimeIsReady(staging, runtimeManifest)) { "解压后的 .NET 运行时校验失败" }
             replaceDirectory(staging, runtimeRoot)
         }
+        android.util.Log.i(TAG, "Runtime integrity verified (${runtimeManifest.length()} files)")
         installAndroidCrypto(context, File(runtimeRoot, ANDROID_CRYPTO_LIBRARY))
         val packagedManifest =
             context.assets.open("$LAUNCHER_ASSET/manifest.json").bufferedReader().use {
@@ -89,11 +92,14 @@ object AssetBootstrap {
         )
     }
 
-    private fun runtimeIsReady(root: File): Boolean {
-        if (!root.isDirectory) return false
-        val hostfxr = root.walkTopDown().firstOrNull { it.name == "libhostfxr.so" }
-        val coreclr = root.walkTopDown().firstOrNull { it.name == "libcoreclr.so" }
-        return hostfxr?.isFile == true && coreclr?.isFile == true
+    private fun runtimeIsReady(root: File, manifest: JSONObject): Boolean {
+        if (!root.isDirectory || manifest.length() == 0) return false
+        return manifest.keys().asSequence().all { relative ->
+            val file = File(root, relative)
+            val valid = file.isFile && sha256(file) == manifest.getString(relative)
+            if (!valid) android.util.Log.w(TAG, "Runtime file missing or changed: $relative")
+            valid
+        }
     }
 
     private fun installAndroidCrypto(context: Context, target: File) {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.GameInput;
 
 namespace MobileJoystick;
 
@@ -81,7 +82,7 @@ internal static class MobileJoystickLayout
 	}
 
 	public static MobileHotbarLayout CreateHotbarLayout(MobileJoystickConfig config)
-		=> CreateHotbarLayout(config, Main.screenWidth, Main.screenHeight);
+		=> CreateHotbarLayout(config, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
 
 	internal static MobileHotbarLayout CreateHotbarLayout(MobileJoystickConfig config, int width, int height)
 		=> CreateHotbarLayout(config, width, height, true);
