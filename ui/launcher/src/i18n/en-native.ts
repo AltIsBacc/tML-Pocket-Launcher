@@ -1,4 +1,12 @@
 const nativeMessages: Record<string, string> = {
+  'CPU 调度': 'CPU scheduling',
+  '系统默认': 'System default',
+  '游戏主线程优先使用性能核（实验）': 'Prefer performance cores for the game thread (experimental)',
+  '按实例保存，下次启动游戏时生效。无法识别性能核时沿用系统调度。': 'Saved per instance. Applies on the next game launch. Uses system scheduling if performance cores cannot be identified.',
+  'GLES 离屏渲染优化（实验）': 'GLES offscreen rendering optimization (experimental)',
+  '允许 GPU 跳过读取即将重绘的临时画面。下次启动游戏时生效。': 'Allow the GPU to skip loading temporary targets that will be redrawn. Takes effect on the next game launch.',
+  'Vulkan 性能日志': 'Vulkan performance logging',
+  '每 120 帧记录上传量、跳过的空提交和等待耗时。下次启动游戏时生效。': 'Log upload volume, skipped empty submissions and wait times every 120 frames. Takes effect on the next game launch.',
   '无法创建运行时暂存目录': 'Could not create the runtime staging folder.',
   '无法创建启动器暂存目录': 'Could not create the launcher staging folder.',
   '启动器文件校验失败': 'Launcher file verification failed.',

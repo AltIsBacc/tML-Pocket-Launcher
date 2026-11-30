@@ -27,6 +27,7 @@ import { useLauncherUpdate } from './native/launcher-update';
 import './about.css';
 import {
   NativeRuntimeSettings,
+  NativeRenderingSettings,
   NativeControlsSettings,
   NativeStorageSettings,
 } from './native/settings';
@@ -45,10 +46,22 @@ const settingsTabs: TabItem<SettingsTab>[] = [
     content: <Runtime />,
   },
   {
+    value: 'rendering',
+    label: '游戏渲染',
+    id: 'settings-tab-rendering',
+    content: <Rendering />,
+  },
+  {
     value: 'controls',
     label: '触控与输入',
     id: 'settings-tab-controls',
     content: <Controls />,
+  },
+  {
+    value: 'patches',
+    label: '补丁管理',
+    id: 'settings-tab-patches',
+    content: <NativePatchesPage />,
   },
   {
     value: 'storage',
@@ -67,18 +80,7 @@ const settingsTabs: TabItem<SettingsTab>[] = [
 export function SettingsPage() {
   const { t } = useTranslation();
   const { state, update, nativeMode } = useWorkspaceActions();
-  const items: TabItem<SettingsTab>[] = nativeMode
-    ? [
-        ...settingsTabs.slice(0, 3),
-        {
-          value: 'patches',
-          label: '补丁管理',
-          id: 'settings-tab-patches',
-          content: <NativePatchesPage />,
-        },
-        ...settingsTabs.slice(3),
-      ]
-    : settingsTabs;
+  const items = settingsTabs.filter((item) => nativeMode || item.value !== 'patches');
   return (
     <WorkspaceTabs
       value={state.settingsTab}
@@ -479,6 +481,25 @@ function Runtime() {
           label={t('启动前校验')}
           action="setting-validation"
         />
+        <SettingRow title={t('启动参数')} description={t('高级选项，启动时应用。')}>
+          <Button variant="ghost" symbol="chevron" onClick={() => showInfo('launch-args')}>
+            {t('编辑参数')}
+          </Button>
+        </SettingRow>
+      </div>
+      <ContextNote>{t('设置项在正式接入运行时后生效；不提供无效的内存上限滑块。')}</ContextNote>
+    </section>
+  );
+}
+
+function Rendering() {
+  const { t } = useTranslation();
+  const { nativeMode } = useWorkspaceActions();
+  if (nativeMode) return <NativeRenderingSettings />;
+  return (
+    <section className="settings-section">
+      <h2>{t('游戏渲染')}</h2>
+      <div className="panel">
         <SettingRow title={t('渲染模式')} description={t('只展示当前设备可用的渲染选项。')}>
           <Select
             label={t('渲染模式')}
@@ -489,13 +510,7 @@ function Runtime() {
             ]}
           />
         </SettingRow>
-        <SettingRow title={t('启动参数')} description={t('高级选项，启动时应用。')}>
-          <Button variant="ghost" symbol="chevron" onClick={() => showInfo('launch-args')}>
-            {t('编辑参数')}
-          </Button>
-        </SettingRow>
       </div>
-      <ContextNote>{t('设置项在正式接入运行时后生效；不提供无效的内存上限滑块。')}</ContextNote>
     </section>
   );
 }

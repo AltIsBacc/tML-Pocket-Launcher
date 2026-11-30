@@ -46,9 +46,12 @@ export interface NativePreferences extends Partial<Preferences> {
   wifiOnly?: boolean;
   launchArguments?: string[];
   rendererPlugin?: string;
+  cpuScheduling?: 'system' | 'performance';
   renderResolutionPercent?: number;
   fixed1080p?: boolean;
   highRefreshRate?: boolean;
+  vulkanDiagnostics?: boolean;
+  glesDiscardTargets?: boolean;
 }
 export interface NativeRenderer {
   identity: string;
