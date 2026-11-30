@@ -175,7 +175,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       progress: -1,
       message: '正在准备下载…',
     });
-    show(id);
+    if (request.method !== 'workshop.download' || (request.params as { appId?: number })?.appId !== 1281930) show(id);
   };
   useEffect(() => {
     if (!nativeMode) return;

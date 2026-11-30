@@ -15,11 +15,19 @@ import { useLauncher } from '../../state/launcher';
 import { nativeRequest } from '../../native/bridge';
 import type { NativeMod } from '../../native/models';
 import { ModDependencies } from './mod-dependencies';
+import { WorkshopDownloadButton } from './workshop-download-button';
 import { ModSortSelect, compareInstalledMods } from '../mod-sort';
 
 export function NativeModsPage() {
+  const { nativeState } = useLauncher();
+  return <InstalledMods key={JSON.stringify([nativeState?.activeInstance, nativeState?.tml])} />;
+}
+
+type UpdateMatch = { id: string; version: string; update: boolean };
+
+function InstalledMods() {
   const { t, locale } = useTranslation();
-  const { state, update, nativeState, openDialog, closeDialog, openWorkspace } = useLauncher();
+  const { state, update, nativeState, openDialog, closeDialog, openWorkspace, notify } = useLauncher();
   useEffect(() => {
     if (state.modTab !== 'browse') return;
     update((current) => ({ ...current, modTab: 'installed' }));
@@ -32,6 +40,40 @@ export function NativeModsPage() {
   const iconKey = (mod: NativeMod) =>
     JSON.stringify([nativeState?.activeInstance, mod.id, mod.version, mod.size, mod.changed]);
   const mods = nativeState?.mods || [];
+  const [matches, setMatches] = useState<Record<string, UpdateMatch | null>>({});
+  const [checking, setChecking] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  async function checkUpdates() {
+    const candidates = mods.filter((mod) => !mod.error && !mod.builtin);
+    setChecking(true);
+    setMatches({});
+    let updates = 0, unknown = 0;
+    try {
+      for (let i = 0; i < candidates.length && mounted.current; i += 8) {
+        const batch = candidates.slice(i, i + 8);
+        const result = await nativeRequest<Record<string, UpdateMatch | null>>('workshop.checkMods', {
+          mods: batch.map(({ id, version, loaderVersion }) => ({ id, version, loader: nativeState?.tml || loaderVersion })),
+        });
+        if (!mounted.current) return;
+        const entries = batch.map((mod) => {
+          const match = result[mod.id];
+          if (!match) unknown++;
+          else if (match.update) updates++;
+          return [iconKey(mod), match ?? null];
+        });
+        setMatches((previous) => ({ ...previous, ...Object.fromEntries(entries) }));
+      }
+      if (mounted.current) notify(t('检查完成：{updates} 个可更新，{unknown} 个无法确认。', { updates, unknown }));
+    } catch (error) {
+      if (mounted.current) notify(error instanceof Error ? error.message : t('检查更新失败'));
+    } finally {
+      if (mounted.current) setChecking(false);
+    }
+  }
   const normalizedQuery = query.trim().toLocaleLowerCase(locale);
   const filteredMods = mods
     .filter(
@@ -116,6 +158,11 @@ export function NativeModsPage() {
           ))}
         </div>
         <ModSortSelect />
+        <Button disabled={checking || nativeState?.busy || !mods.some((mod) => !mod.error && !mod.builtin)}
+          onClick={() => void checkUpdates()}>
+          {checking && <span className="steam-spinner workshop-progress" />}
+          {t(checking ? '正在检查' : '检查更新')}
+        </Button>
         <IconButton
           symbol="sliders"
           label={t('模组批量操作')}
@@ -194,8 +241,14 @@ export function NativeModsPage() {
                     {mod.author || mod.id} · {(mod.size / 1048576).toFixed(1)} MB
                   </p>
                   {mod.error && <p>{mod.error}</p>}
+                  {matches[iconKey(mod)] === null && <p>{t('未找到可确认的工坊版本')}</p>}
+                  {matches[iconKey(mod)]?.update === false && <p>{t('已是最新兼容版本')}</p>}
                 </div>
                 <div className="native-mod-actions">
+                  {matches[iconKey(mod)]?.update && (
+                    <WorkshopDownloadButton appId={1281930} id={matches[iconKey(mod)]!.id}
+                      title={mod.title} expectedMod={mod.id} version={matches[iconKey(mod)]!.version} disabled={checking} />
+                  )}
                   {!mod.error && (
                     <Button
                       aria-label={t('查看 {name} 的依赖', { name: mod.title })}

@@ -1,4 +1,10 @@
 const english: Record<string, string> = {
+  已是最新兼容版本: 'No newer compatible version',
+  正在检查: 'Checking',
+  检查更新失败: 'Update check failed',
+  未找到可确认的工坊版本: 'No verified Workshop version found',
+  '更新至 {version}': 'Update to {version}',
+  '检查完成：{updates} 个可更新，{unknown} 个无法确认。': 'Check complete. Updates available: {updates}. Unverified: {unknown}.',
   // Games and Terraria assets
   游戏资源分类: 'Game library tabs',
   'Terraria 游戏管理': 'Manage Terraria',

@@ -181,6 +181,12 @@
   width: 18px;
   height: 18px;
 }
+.workshop-progress {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-top-color: currentColor;
+}
 .workshop-item {
   display: flex;
   align-items: center;

@@ -77,6 +77,10 @@ async Task HandleAsync(TcpClient socket)
                             data["days"]?.GetValue<uint>() ?? 90),
                         token), ct);
                     break;
+                case "workshop.checkMods":
+                    result = await steam.WithWorkshopConnectionAsync((connection, token) =>
+                        WorkshopService.CheckModsAsync(connection.Client, data["mods"]!.AsArray(), token), ct);
+                    break;
                 case "workshop.details":
                     result = await steam.WithWorkshopConnectionAsync((connection, token) => WorkshopService.DetailsAsync(
                         connection.Client,

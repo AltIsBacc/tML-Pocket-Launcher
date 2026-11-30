@@ -346,6 +346,7 @@ internal class LauncherController(private val context: Context) {
                     "patches.toggle",
                     "patches.delete",
                     "workshop.query",
+                    "workshop.checkMods",
                     "workshop.details",
                     "workshop.download",
                     "controls.save",
@@ -613,6 +614,7 @@ internal class LauncherController(private val context: Context) {
                     true
                 }
                 "workshop.query",
+                "workshop.checkMods",
                 "workshop.details" -> stores.request(name, params, cancelled, ::progress)
                 "workshop.download" -> {
                     val result = stores.request(name, params, cancelled, ::progress) as JSONObject
@@ -635,7 +637,10 @@ internal class LauncherController(private val context: Context) {
                                 result.getString("id"),
                                 params.optString("title", result.optString("fileName")),
                                 file,
-                                installer.packageStatus(PackageKind.TMODLOADER),
+                                instances.versionId()?.let { id -> installer.installedVersions().find { it.id == id }?.version }
+                                    ?: installer.packageStatus(PackageKind.TMODLOADER),
+                                params.optString("expectedMod").ifEmpty { null },
+                                params.optString("expectedVersion").ifEmpty { null },
                             )
                         JSONObject().put("modId", modId ?: JSONObject.NULL)
                     } finally {
@@ -922,7 +927,7 @@ internal class LauncherController(private val context: Context) {
         val token = AtomicBoolean(false)
         cancellation = token
         emit()
-        val browsingWorkshop = name == "workshop.query" || name == "workshop.details"
+        val browsingWorkshop = name in setOf("workshop.query", "workshop.details", "workshop.checkMods")
         var refreshModsOnly = name == "mods.enable" && data.has("activeInstance")
         worker.execute {
             var result = runCatching {

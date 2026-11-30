@@ -88,6 +88,48 @@ internal static class WorkshopService
         };
     }
 
+    internal static async Task<JsonObject> CheckModsAsync(SteamClient client, JsonArray mods, CancellationToken ct)
+    {
+        if (mods.Count is < 1 or > 8) throw new ArgumentException("每批可检查 1–8 个模组");
+        var service = client.GetHandler<SteamUnifiedMessages>()!.CreateService<PublishedFile>();
+        var results = new JsonObject();
+        foreach (var mod in mods)
+        {
+            var name = mod!["id"]!.GetValue<string>();
+            if (name.Length is < 1 or > 128) throw new ArgumentException("无效的模组名称");
+            var request = new CPublishedFile_QueryFiles_Request {
+                appid = 1281930, creator_appid = 1281930, page = 1, numperpage = 2,
+                filetype = 0, return_kv_tags = true, return_metadata = true
+            };
+            request.required_kv_tags.Add(new() { key = "name", value = name });
+            var response = await service.QueryFiles(request).ToTask().WaitAsync(ct);
+            if (response.Result != EResult.OK) throw new IOException($"Steam 工坊查询失败：{response.Result}");
+            results[name] = null;
+            if (response.Body.total != 1 || response.Body.publishedfiledetails.Count != 1) continue;
+            var item = response.Body.publishedfiledetails[0];
+            if (item.consumer_appid != 1281930 || item.publishedfileid == 0 || item.banned) continue;
+            string? Tag(string key) => item.kvtags.FirstOrDefault(tag => tag.key == key)?.value;
+            if (Tag("name") != name) continue;
+            var latest = CompatibleModVersion(Tag("versionsummary"), Tag("modloaderversion"), Tag("version"), mod["loader"]?.GetValue<string>());
+            if (latest == null || !Version.TryParse(mod["version"]?.GetValue<string>(), out var installed)) continue;
+            results[name] = new JsonObject { ["id"] = item.publishedfileid.ToString(), ["version"] = latest.ToString(), ["update"] = latest > installed };
+        }
+        return results;
+    }
+
+    internal static Version? CompatibleModVersion(string? summary, string? loader, string? version, string? active)
+    {
+        static Version? Parse(string? value) => Version.TryParse(value?.Replace("tModLoader ", "").Trim().TrimStart('v'), out var parsed) ? parsed : null;
+        var target = Parse(active);
+        if (target == null) return null;
+        var releases = (summary ?? "").Split(';').Append($"{loader}:{version}")
+            .Select(pair => pair.Split(':'))
+            .Where(parts => parts.Length == 2)
+            .Select(parts => (Loader: Parse(parts[0]), Mod: Parse(parts[1])))
+            .Where(pair => pair.Loader != null && pair.Mod != null && pair.Loader <= target);
+        return releases.OrderByDescending(pair => pair.Loader).ThenByDescending(pair => pair.Mod).FirstOrDefault().Mod;
+    }
+
     internal static async Task<JsonObject> DetailsAsync(SteamClient client, uint appId, ulong publishedFileId, CancellationToken ct) =>
         MapItem(appId, await GetDetailsAsync(client, appId, publishedFileId, ct));
 

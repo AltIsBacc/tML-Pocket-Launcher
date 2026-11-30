@@ -10,11 +10,12 @@ class WorkshopContentInstaller(
     private val userData: File,
     private val mods: ModRepository,
 ) {
-    fun install(appId: Int, id: String, title: String, payload: File, loaderVersion: String? = null): String? {
+    fun install(appId: Int, id: String, title: String, payload: File, loaderVersion: String? = null,
+                expectedMod: String? = null, expectedVersion: String? = null): String? {
         require(id.matches(Regex("[0-9]{1,20}"))) { "无效的工坊项目编号" }
         require(payload.isFile && payload.length() in 1..MAX_ARCHIVE_SIZE) { "工坊下载文件为空或超过大小限制" }
         return when (appId) {
-            TML_APP_ID -> installMod(payload, loaderVersion)
+            TML_APP_ID -> installMod(payload, loaderVersion, expectedMod, expectedVersion)
             TERRARIA_APP_ID -> {
                 installTerraria(id, title, payload)
                 null
@@ -23,14 +24,18 @@ class WorkshopContentInstaller(
         }
     }
 
-    private fun installMod(payload: File, loaderVersion: String?): String {
+    private fun installMod(payload: File, loaderVersion: String?, expectedMod: String?, expectedVersion: String?): String {
         val packageStage = File(userData, ".workshop-mod-${UUID.randomUUID()}")
         try {
             val modFile = if (isZip(payload)) {
                 extract(payload, packageStage)
-                selectMod(packageStage, loaderVersion)
+                selectMod(packageStage, loaderVersion, expectedVersion)
             } else payload
             val metadata = TmodReader.read(modFile, verifyHash = true)
+            if (expectedMod != null) {
+                require(metadata.name == expectedMod && metadata.version == expectedVersion) { "下载的模组与检查结果不一致，请重新检查更新" }
+                require(loaderVersion == null || versionKey(metadata.loaderVersion) <= versionKey(loaderVersion)) { "模组与当前 tModLoader 版本不兼容" }
+            }
             require(metadata.name != LegacyTouchMod.ID) { "MobileJoystick 已作为启动器游戏补丁提供" }
             val staged = File(userData, ".${metadata.name}-${UUID.randomUUID()}.tmod")
             try {
@@ -45,7 +50,7 @@ class WorkshopContentInstaller(
         }
     }
 
-    private fun selectMod(directory: File, loaderVersion: String?): File {
+    private fun selectMod(directory: File, loaderVersion: String?, expectedVersion: String?): File {
         val candidates = directory.walkTopDown()
             .filter { it.isFile && it.extension.equals("tmod", true) }
             .mapNotNull { file -> runCatching { TmodReader.read(file) to file }.getOrNull() }
@@ -54,6 +59,11 @@ class WorkshopContentInstaller(
         require(candidates.map { it.first.name }.distinct().size == 1) { "工坊项目包含多个不同的模组" }
         val ordered = candidates.sortedByDescending { versionKey(it.first.loaderVersion) }
         val active = loaderVersion?.let(::versionKey)
+        if (expectedVersion != null) {
+            return ordered.firstOrNull { it.first.version == expectedVersion &&
+                (active == null || versionKey(it.first.loaderVersion) <= active) }?.second
+                ?: error("工坊包中没有本次检查对应的兼容版本，请重新检查更新")
+        }
         return (ordered.firstOrNull { active != null && versionKey(it.first.loaderVersion) <= active } ?: ordered.first()).second
     }
 

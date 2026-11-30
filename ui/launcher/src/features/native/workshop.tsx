@@ -6,7 +6,7 @@ import { nativeRequest } from '../../native/bridge';
 import { useLauncher } from '../../state/launcher';
 import { useNativeActions } from './actions';
 import { useSteam } from './steam/state';
-import { useDownloads } from './download-state';
+import { WorkshopDownloadButton } from './workshop-download-button';
 import { NativeField } from './controls';
 import { ResourceBrowserLayout, ResourceSearch } from './resource-layout';
 import { useTranslation } from '../../i18n';
@@ -139,7 +139,6 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
   const launcher = useLauncher();
   const { nativeState, notify } = launcher;
   const { importInfo } = useNativeActions(launcher);
-  const downloads = useDownloads();
   const { account } = useSteam();
   const scope = account ? JSON.stringify([account.phase, account.account]) : undefined;
   const opened = useRef(false);
@@ -298,15 +297,6 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
       if (token === generation.current) setLoading(false);
     }
   };
-
-  function downloadItem(item: WorkshopItem) {
-    downloads.start({
-      method: 'workshop.download',
-      params: { appId: item.appId, id: item.id, title: item.title },
-      name: item.title || t('工坊项目 {id}', { id: item.id }),
-      source: t('{game} 创意工坊', { game: item.appId === 1281930 ? 'tModLoader' : 'Terraria' }),
-    });
-  }
 
   const declaredReferences = Object.entries(detail?.keyValues ?? {}).find(
     ([name]) => name.toLowerCase() === 'modreferences',
@@ -550,13 +540,7 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
               >
                 {t('查看 Steam 页面')}
               </Button>
-              <Button
-                onClick={() => downloadItem(detail)}
-                disabled={nativeState?.busy}
-              >
-                <Icon name="download" />
-                {t('下载并安装')}
-              </Button>
+              <WorkshopDownloadButton {...detail} title={detail.title || detail.id} />
             </div>
           </div>
         </article>
@@ -590,15 +574,7 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
                     </span>
                   </button>
                   {item.appId === 1281930 && (
-                    <Button
-                      className="workshop-download"
-                      aria-label={t('下载{mod}', { mod: name })}
-                      title={t('下载并安装')}
-                      disabled={isLoading || downloads.activeCount > 0}
-                      onClick={() => downloadItem(item)}
-                    >
-                      <Icon name="download" />
-                    </Button>
+                    <WorkshopDownloadButton {...item} title={name} compact disabled={isLoading} />
                   )}
                 </div>
               );
