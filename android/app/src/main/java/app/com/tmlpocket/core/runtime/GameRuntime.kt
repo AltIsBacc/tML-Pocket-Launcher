@@ -39,6 +39,10 @@ object GameRuntime {
         setEnvironment("XDG_CONFIG_HOME", prepared.userDataDirectory)
         setEnvironment("XDG_CACHE_HOME", context.cacheDir.absolutePath)
         setEnvironment("TMPDIR", context.cacheDir.absolutePath)
+        // Android game launches do not require the debugger/profiler IPC endpoint.
+        setEnvironment("DOTNET_EnableDiagnostics", "0")
+        setEnvironment("DOTNET_HOST_TRACE", "1")
+        setEnvironment("COREHOST_TRACE", "1")
         setEnvironment("TML_ANDROID", "1")
         val patchRepository = PatchRepository(File(context.filesDir, "patches"))
         setEnvironment("TML_MOBILE_PATCHES", patchRepository.enabledBuiltinIds().joinToString(","))

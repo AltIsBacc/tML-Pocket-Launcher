@@ -558,6 +558,9 @@ Configs: {
 }
 
 UI: {
+	FargoMode: Mode
+	FargoAttributes: Effects
+	FargoSkillMenu: Active Skills
 	AutoTrashButton: Auto Trash
 	AutoTrash: Drag to a recent slot to auto-trash. Tap to recover.
 	AutoTrashRecent: Recent trash
@@ -1034,6 +1037,7 @@ UI: {
 	TapAnywhereToAddANewButton: Tap anywhere to add a new button
 	TapAnywhereToAddANewJoystick: Tap anywhere to add a new joystick
 	TapAnywhereToAddANewRadialMenu: Tap anywhere to add a new radial menu
+	ImproveGamePreset: ImproveGame preset
 	TargetLockDisabled: Target lock disabled
 	TargetLockEnabled: Target lock enabled
 	TargetLockMode: Target lock mode

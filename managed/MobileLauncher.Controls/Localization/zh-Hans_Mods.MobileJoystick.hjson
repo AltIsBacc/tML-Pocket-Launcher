@@ -558,6 +558,9 @@ Configs: {
 }
 
 UI: {
+	FargoMode: 模式切换
+	FargoAttributes: 属性
+	FargoSkillMenu: 主动技能
 	AutoTrashButton: 自动丢弃
 	AutoTrash: 拖到最近丢弃栏可自动丢弃该类物品，点按可取回。
 	AutoTrashRecent: 最近丢弃
@@ -1034,6 +1037,7 @@ UI: {
 	TapAnywhereToAddANewButton: 点击任意位置添加新按钮
 	TapAnywhereToAddANewJoystick: 点击任意位置添加新摇杆
 	TapAnywhereToAddANewRadialMenu: 点击任意位置添加新径向菜单
+	ImproveGamePreset: 更好的体验预设
 	TargetLockDisabled: 目标锁定关闭
 	TargetLockEnabled: 目标锁定开启
 	TargetLockMode: 锁定目标方式

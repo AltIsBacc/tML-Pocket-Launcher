@@ -51,8 +51,7 @@ public partial class MobileInventorySystem : MobileSystem
 		Instance.pointerNeedsRelease = true;
 	}
 	internal static bool BlocksWorldUse => Active && (Instance.dragSource.HasValue || Instance.touchId >= 0
-		|| (Instance.pointerDown && Instance.HitArea(Instance.pointer))
-		|| Instance.HitArea(new Vector2(Main.mouseX, Main.mouseY)));
+		|| Instance.HitArea(Instance.pointer));
 	private bool HitArea(Vector2 p)
 	{
 		if (MobileExternalUiSystem.BlocksInventory(p)) return false;
@@ -91,6 +90,10 @@ public partial class MobileInventorySystem : MobileSystem
 	}
 	public override void Unload()
 	{
+		upperSkill = null;
+		upperIcon = null;
+		UnloadFargoLayout();
+		UnloadStatsLayout();
 		UnloadTrashHooks();
 		EndEditorInventory();
 		RestoreInventoryCamera();
@@ -124,6 +127,8 @@ public partial class MobileInventorySystem : MobileSystem
 	public override void ModifyInterfaceLayers(List<GameInterfaceLayer> layers)
 	{
 		if (!Active) return;
+		RaiseStatsLayer(layers);
+		RaiseFargoInventoryPanels(layers);
 		foreach (var layer in layers)
 			if (layer.Name is "Vanilla: Settings Button" or "Vanilla: Info Accessories Bar" || (!MinimapVisible && (layer.Name == "Vanilla: Resource Bars" || layer.Name == "Vanilla: Map / Minimap"))) layer.Active = false;
 		// Foreign panels are normally drawn after Vanilla inventory. The held
@@ -242,20 +247,24 @@ public partial class MobileInventorySystem : MobileSystem
 		bool left = Main.mouseLeft, release = Main.mouseLeftRelease, right = Main.mouseRight, rightRelease = Main.mouseRightRelease;
 		float scale = Main.inventoryScale;
 		Color back = Main.inventoryBack;
-		Main.mouseX = (int)pointer.X; Main.mouseY = (int)pointer.Y;
-		Main.mouseLeft = fresh && pointerDown;
-		Main.mouseLeftRelease = fresh && pointerPressed;
-		Main.mouseRight = fresh && !touchInput && right;
-		Main.mouseRightRelease = fresh && !touchInput && rightRelease;
-		Main.inventoryBack = Color.White;
 		Begin();
 		try {
+			// Slot bounds, editor rectangles and touch samples are all in screen pixels.
+			// Native slot callbacks also consult the screen and mouse state set by PlayerInput.
+			PlayerInput.SetZoom_Unscaled();
+			Main.mouseX = (int)pointer.X; Main.mouseY = (int)pointer.Y;
+			Main.mouseLeft = fresh && pointerDown;
+			Main.mouseLeftRelease = fresh && pointerPressed;
+			Main.mouseRight = fresh && !touchInput && right;
+			Main.mouseRightRelease = fresh && !touchInput && rightRelease;
+			Main.inventoryBack = Color.White;
 			DrawInventoryFrame(fresh);
 		}
 		finally {
 			bool consumeClick = ConsumeNativeClickRelease();
 			pointerPressed = pointerReleased = false;
 			toolsBlockFrame = false;
+			PlayerInput.SetZoom_UI();
 			Main.mouseX = mouseX; Main.mouseY = mouseY;
 			Main.mouseLeft = left; Main.mouseLeftRelease = release && !consumeClick; Main.mouseRight = right; Main.mouseRightRelease = rightRelease;
 			Main.inventoryScale = scale; Main.inventoryBack = back;
@@ -342,6 +351,7 @@ public partial class MobileInventorySystem : MobileSystem
 			p.inventory[selectedSlot].favorited = !p.inventory[selectedSlot].favorited;
 		DrawSplitButton();
 		DrawTrashButton();
+		DrawUpperSkill();
 		if (IconButton(layout.LeftAction(3), "Settings", T("Settings"))) { IngameOptions.Open(); return; }
 		if (IconButton(layout.LeftAction(6), "Sort", T("Sort"))) { ItemSorting.SortInventory(); Recipe.FindRecipes(); }
 		if (IconButton(layout.LeftAction(7), QuickStackGlyph, T("QuickStackInventory"))) QuickStackInventory();

@@ -78,6 +78,23 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (BuildConfig.DEBUG && packageName.endsWith(".firstframe")) {
+            val previous = runCatching {
+                val record = JSONObject(java.io.File(filesDir, "launcher-exception.json").readText())
+                val time = record.getLong("time")
+                val seen = getSharedPreferences("startup-diagnostics", MODE_PRIVATE)
+                if (seen.getLong("seen", 0) == time) null else record.getString("stack").also {
+                    seen.edit().putLong("seen", time).apply()
+                }
+            }.getOrNull()
+            if (previous != null) android.app.AlertDialog.Builder(this)
+                .setTitle("上次启动异常")
+                .setMessage(previous.lineSequence().take(16).joinToString("\n"))
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
+        savedInstanceState?.getString("packRequestId")?.let {
+            packRequest = it to savedInstanceState.getString("packExportId")
+        }
         Log.i("tMLPocketLauncher", "Launcher created; version=${BuildConfig.VERSION_NAME}; pid=${android.os.Process.myPid()}")
         controller =
             (lastNonConfigurationInstance as? LauncherController)
@@ -461,7 +478,16 @@ class MainActivity : Activity() {
         }
         setContentView(web)
         val theme = if (systemDark()) "dark" else "light"
-        web.loadUrl("$ORIGIN/index.html?system-theme=$theme&notice-required=${!controller.settings.hasAcceptedNotice()}")
+        // Measure the immersive window before Chromium chooses the initial viewport.
+        web.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (web.width > 0 && web.height > 0) {
+                    web.viewTreeObserver.removeOnPreDrawListener(this)
+                    web.loadUrl("$ORIGIN/index.html?system-theme=$theme&notice-required=${!controller.settings.hasAcceptedNotice()}")
+                }
+                return true
+            }
+        })
     }
 
     private fun dispatch(id: String, method: String, params: JSONObject) {

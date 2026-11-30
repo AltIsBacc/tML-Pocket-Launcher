@@ -508,7 +508,7 @@ internal static partial class MobileJoystickInput
 	private static MobileControlLayout CreateLayout(MobileJoystickConfig config)
 	{
 		MobileControlLayout layout = Main.mapFullscreen ? CreateMapLayout(config)
-			: MobileJoystickLayout.CreateControlsLayout(config, Main.screenWidth, Main.screenHeight);
+			: MobileJoystickLayout.CreateControlsLayout(config, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
 		if (!ControlsHidden || layout.Buttons.Any(IsControlVisibilityToggle)) return layout;
 		MobileHotbarLayout hotbar = MobileJoystickLayout.CreateHotbarLayout(config);
 		float radius = hotbar.SettingsButton.Width * .5f;
@@ -562,12 +562,10 @@ internal static partial class MobileJoystickInput
 		// or let that synthetic hold become a fallback finger after touch-up.
 		if (Contacts.Count > 0 && Main.mouseLeft) waitForMouseRelease = true;
 		bool fallbackDown = !MobileTrackpad.Enabled && config.EnableMouseFallback && Main.mouseLeft && !waitForMouseRelease && Contacts.Count == 0;
-		if (fallbackDown) {
-			Contacts.Add(new MobileTouchContact(MouseContactId, new Vector2(Main.mouseX, Main.mouseY),
-				mouseWasDown ? TouchLocationState.Moved : TouchLocationState.Pressed));
-		}
-		else if (mouseWasDown) {
-			Contacts.Add(new MobileTouchContact(MouseContactId, new Vector2(Main.mouseX, Main.mouseY), TouchLocationState.Released));
+		if (fallbackDown || mouseWasDown) {
+			var mouse = Microsoft.Xna.Framework.Input.Mouse.GetState();
+			var state = !fallbackDown ? TouchLocationState.Released : mouseWasDown ? TouchLocationState.Moved : TouchLocationState.Pressed;
+			Contacts.Add(new MobileTouchContact(MouseContactId, new Vector2(mouse.X, mouse.Y), state));
 		}
 		mouseWasDown = fallbackDown;
 	}

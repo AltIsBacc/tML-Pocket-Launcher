@@ -15,6 +15,23 @@ internal static class MobileModKeybinds
     internal static string[] Registered => PlayerInput.Triggers.Current.KeyStatus.Keys
         .Where(key => key.Contains('/')).OrderBy(key => key, StringComparer.Ordinal).ToArray();
 
+    // Slot order matches the four directions in the radial editor.
+    private static readonly string[] improveGameRadial = {
+        "ImproveGame/MasterControl", "ImproveGame/HugeInventory",
+        "ImproveGame/BuffTracker", "ImproveGame/QuickShimmerGUI"
+    };
+
+    internal static bool CanApplyImproveGameRadial(MobileCustomControl control) =>
+        control.Kind == MobileCustomControlKind.RadialMenu &&
+        control.RadialActions.All(action => action == MobileControlAction.Unbound) &&
+        improveGameRadial.All(PlayerInput.Triggers.Current.KeyStatus.ContainsKey);
+
+    internal static void ApplyImproveGameRadial(MobileCustomControl control)
+    {
+        control.RadialActions = Enumerable.Repeat(MobileControlAction.ModKeybind, improveGameRadial.Length).ToList();
+        control.RadialModKeybinds = improveGameRadial.ToList();
+    }
+
     internal static string Label(string key)
     {
         if (string.IsNullOrEmpty(key)) return MobileSettingsCatalog.Text("ModKeybind");

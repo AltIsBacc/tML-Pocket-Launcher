@@ -24,6 +24,9 @@ public partial class MobileInventorySystem
 
 	public override void PostSetupContent()
 	{
+		LoadUpperSkill();
+		LoadFargoLayout();
+		LoadStatsLayout();
 		if (!ModLoader.TryGetMod("ImproveGame", out var mod)) return;
 		const string ns = "ImproveGame.UI.AutoTrash.";
 		var type = mod.Code.GetType(ns + "AutoTrashPlayer");
