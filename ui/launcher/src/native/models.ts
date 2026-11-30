@@ -77,6 +77,7 @@ export interface NativeInstance {
   name: string;
   active: boolean;
   archived?: boolean;
+  deleting?: boolean;
   versionId?: string;
 }
 export interface NativeSnapshot {

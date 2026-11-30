@@ -334,6 +334,7 @@ internal class LauncherController(private val context: Context) {
                     "instances.select",
                     "instances.rename",
                     "instances.archive",
+                    "instances.delete",
                     "backups.create",
                     "backups.list",
                     "backups.restore",
@@ -385,6 +386,7 @@ internal class LauncherController(private val context: Context) {
                 "instances.select" -> { instances.select(params.getString("id")); true }
                 "instances.rename" -> { instances.rename(params.getString("id"), params.getString("name")); true }
                 "instances.archive" -> { instances.archive(params.getString("id"), params.getBoolean("archived")); true }
+                "instances.delete" -> { instances.delete(params.getString("id")); true }
                 "backups.list" -> backups.list()
                 "backups.create" -> backups.create(cancelled)
                 "backups.delete" -> { backups.delete(params.getString("id")); true }

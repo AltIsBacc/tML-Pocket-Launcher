@@ -98,9 +98,31 @@ internal class GameInstances(private val root: File) {
     fun archive(id: String, archived: Boolean) {
         require(id != DEFAULT) { "默认实例不能归档" }
         val state = read()
-        entry(state, id).put("archived", archived)
+        val item = entry(state, id)
+        require(!item.optBoolean("deleting")) { "请继续删除此实例" }
+        item.put("archived", archived)
         if (archived && state.getString("active") == id) state.put("active", DEFAULT)
         ModRepository.write(catalog, state.toString(2))
+    }
+
+    fun delete(id: String) {
+        require(id != DEFAULT) { "默认实例不能删除" }
+        val state = read()
+        val item = entry(state, id)
+        val instance = directory(id).parentFile!!
+        val backups = File(root, "backups")
+        require(!Files.isSymbolicLink(backups.toPath())) { "备份目录不能使用符号链接" }
+
+        // Persist the fallback first. A failed or interrupted cleanup can be retried from the list.
+        item.put("deleting", true).put("archived", true)
+        if (state.getString("active") == id) state.put("active", DEFAULT)
+        ModRepository.write(catalog, state.toString(2))
+        deleteTree(instance)
+        deleteTree(File(backups, id))
+        val latest = read()
+        val entries = latest.getJSONArray("entries")
+        entries.remove((0 until entries.length()).first { entries.getJSONObject(it).getString("id") == id })
+        ModRepository.write(catalog, latest.toString(2))
     }
 
     fun setVersion(id: String?) {

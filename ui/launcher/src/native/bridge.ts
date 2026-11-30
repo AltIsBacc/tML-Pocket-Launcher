@@ -78,6 +78,7 @@ export function nativeRequest<T = unknown>(method: string, params: object = {}):
               'controls.packs.export',
               'controls.packs.import',
               'versions.uninstall',
+              'instances.delete',
               'terraria.uninstall',
               'files.export',
               'export',

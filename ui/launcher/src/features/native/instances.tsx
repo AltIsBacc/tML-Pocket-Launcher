@@ -11,6 +11,7 @@ export function NativeInstances() {
   const { nativeState } = useLauncher();
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<string>();
+  const [removing, setRemoving] = useState<string>();
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const busy = pending || nativeState?.busy;
@@ -21,6 +22,7 @@ export function NativeInstances() {
       await nativeRequest(method, params);
       setName('');
       setRenaming(undefined);
+      setRemoving(undefined);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -46,33 +48,63 @@ export function NativeInstances() {
                 .filter(Boolean)
                 .join(' · ')}
             </p>
+            {removing === instance.id && (
+              <p>
+                {t('将永久删除此实例的角色、世界、模组、设置及实例内备份。')}
+                {instance.active && t('删除后将切换到默认实例。')}
+              </p>
+            )}
           </div>
-          {!instance.active && !instance.archived && (
-            <Button
-              disabled={busy}
-              onClick={() => void run('instances.select', { id: instance.id })}
-            >
-              {t('切换实例')}
-            </Button>
-          )}
-          <Button
-            disabled={busy}
-            onClick={() => {
-              setRenaming(instance.id);
-              setName(instance.name);
-            }}
-          >
-            {t('重命名')}
-          </Button>
-          {instance.id !== 'default' && (
-            <Button
-              disabled={busy}
-              onClick={() =>
-                void run('instances.archive', { id: instance.id, archived: !instance.archived })
-              }
-            >
-              {t(instance.archived ? '取消归档' : '归档实例')}
-            </Button>
+          {removing === instance.id ? (
+            <>
+              <Button
+                disabled={busy}
+                onClick={() => void run('instances.delete', { id: instance.id })}
+              >
+                {t('确认删除')}
+              </Button>
+              <Button disabled={busy} onClick={() => setRemoving(undefined)}>
+                {t('取消')}
+              </Button>
+            </>
+          ) : (
+            <>
+              {!instance.active && !instance.archived && (
+                <Button
+                  disabled={busy}
+                  onClick={() => void run('instances.select', { id: instance.id })}
+                >
+                  {t('切换实例')}
+                </Button>
+              )}
+              <Button
+                disabled={busy || instance.deleting}
+                onClick={() => {
+                  setRenaming(instance.id);
+                  setName(instance.name);
+                }}
+              >
+                {t('重命名')}
+              </Button>
+              {instance.id !== 'default' && (
+                <>
+                  <Button
+                    disabled={busy || instance.deleting}
+                    onClick={() =>
+                      void run('instances.archive', {
+                        id: instance.id,
+                        archived: !instance.archived,
+                      })
+                    }
+                  >
+                    {t(instance.archived ? '取消归档' : '归档实例')}
+                  </Button>
+                  <Button disabled={busy} onClick={() => setRemoving(instance.id)}>
+                    {t(instance.deleting ? '继续删除' : '删除实例')}
+                  </Button>
+                </>
+              )}
+            </>
           )}
         </div>
       ))}
