@@ -12,7 +12,7 @@ export function NativeVersionManager({ compact = false }: { compact?: boolean })
   const [pending, setPending] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [failure, setFailure] = useState<Error | string>();
-  const failureMessage = failure instanceof Error ? failure.message : failure && t(failure);
+  const failureMessage = failure instanceof Error ? t(failure.message) : failure && t(failure);
   const versions = nativeState?.installedVersions || [];
   const selected = versions.find((version) => version.active && version.available);
   const available = versions.filter((version) => version.available);

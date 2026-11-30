@@ -74,9 +74,7 @@ export function NativeGogPanel() {
           <strong>{account?.account || 'GOG'}</strong>
           <p role="status">
             {account?.message
-              ? account.phase === 'error'
-                ? account.message
-                : t(account.message)
+              ? t(account.message)
               : t('正在准备商店连接…')}
           </p>
         </div>
@@ -88,7 +86,7 @@ export function NativeGogPanel() {
       </div>
       {(error || connectionError) && (
         <p className="native-store-error" role="alert">
-          {error || connectionError}
+          {t(error || connectionError)}
         </p>
       )}
       {!ready && (

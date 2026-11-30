@@ -1,4 +1,12 @@
 const controlPacks: Record<string, string> = {
+  编辑: 'Edit',
+  默认布局: 'Default layout',
+  灾厄实用简洁布局: 'Compact Calamity layout',
+  玩家自创: 'Player-made layout',
+  '沿用原布局按键外观，按移动布局排列双摇杆与十六个功能键。':
+    'Uses the original button artwork with two sticks and sixteen action buttons arranged for mobile play.',
+  '左摇杆移动，右摇杆瞄准。触控按钮和背包使用深色底板与 SVG 图标，可在布局编辑器中调整。':
+    'Move with the left stick and aim with the right. The touch buttons and inventory use dark backgrounds and SVG icons. You can adjust them in the layout editor.',
   '标题界面就绪后将打开编辑器。': 'The editor will open when the title screen is ready.',
   '进入角色的世界后将打开编辑器。': 'The editor will open when you enter a world with your character.',
   进入游戏: 'Enter game',

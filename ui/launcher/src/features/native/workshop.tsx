@@ -155,7 +155,7 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
   const [hasMore, setHasMore] = useState(false);
   const [detail, setDetail] = useState<WorkshopItem | null>(null);
   const [failure, setFailure] = useState<Error | string>();
-  const failureMessage = failure instanceof Error ? failure.message : failure && t(failure);
+  const failureMessage = failure instanceof Error ? t(failure.message) : failure && t(failure);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const generation = useRef(0);
@@ -509,7 +509,7 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
                         onClick={() =>
                           void nativeRequest('openExternal', {
                             url: `https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`,
-                          }).catch((error: Error) => notify(error.message))
+                          }).catch((error: Error) => notify(t(error.message)))
                         }
                       >
                         {t('工坊项目 {id}', { id })}
@@ -535,7 +535,7 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
                 onClick={() =>
                   void nativeRequest('openExternal', {
                     url: `https://steamcommunity.com/sharedfiles/filedetails/?id=${detail.id}`,
-                  }).catch((error: Error) => notify(error.message))
+                  }).catch((error: Error) => notify(t(error.message)))
                 }
               >
                 {t('查看 Steam 页面')}

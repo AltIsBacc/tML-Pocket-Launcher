@@ -28,6 +28,8 @@ public enum MobileJoystickRole
 public sealed class MobileCustomControl
 {
 	public string Name { get; set; }
+	[Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+	public MobileLauncherControl Appearance { get; set; }
 	public MobileLauncherControl Launcher { get; set; }
 	public string Id { get; set; } = string.Empty;
 	public MobileCustomControlKind Kind { get; set; }
@@ -165,6 +167,13 @@ internal static class MobileCustomControls
 			control.ModKeybind ??= string.Empty;
 			control.KeyboardKey = MobileKeyboardBindings.Validate(control.KeyboardKey);
 			if (control.Action == MobileControlAction.KeyboardKey && control.KeyboardKey.Length == 0) control.Action = MobileControlAction.Unbound;
+			if (control.Appearance != null) {
+				try { MobileLauncherControl.Validate(control.Appearance.Data); }
+				catch (Exception error) when (error is System.IO.InvalidDataException or Newtonsoft.Json.JsonException
+					or ArgumentException or InvalidCastException or InvalidOperationException or OverflowException) {
+					control.Appearance = null;
+				}
+			}
 			if (control.Launcher != null) {
 				try { MobileLauncherControl.Validate(control.Launcher.Data); }
 				catch (Exception error) when (error is System.IO.InvalidDataException or Newtonsoft.Json.JsonException
@@ -212,6 +221,7 @@ internal static class MobileCustomControls
 		return new MobileCustomControl {
 			Name = control.Name,
 			Launcher = control.Launcher?.Clone(),
+			Appearance = control.Appearance?.Clone(),
 			Id = control.Id,
 			Kind = control.Kind,
 			JoystickRole = control.JoystickRole,

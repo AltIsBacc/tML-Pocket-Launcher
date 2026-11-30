@@ -54,7 +54,7 @@ export function NativeHomePage() {
           <span>{t('授予文件访问权限后，将自动创建共享游戏目录和模组文件夹。')}</span>
           <Button
             onClick={() =>
-              void nativeRequest('files.permission').catch((error: Error) => notify(error.message))
+              void nativeRequest('files.permission').catch((error: Error) => notify(t(error.message)))
             }
           >
             {t('授予文件访问权限')}
@@ -142,7 +142,7 @@ export function NativeHomePage() {
       {status?.error && (
         <div className="info-strip">
           <Icon name="info" />
-          <span>{status.error}</span>
+          <span>{t(status.error)}</span>
           <Button onClick={tasks}>{t('查看任务')}</Button>
         </div>
       )}
@@ -154,7 +154,7 @@ export function NativePatchesPage() {
   const { t } = useTranslation();
   const { state, update, nativeState, notify, openDialog, closeDialog } = useLauncher();
   const run = (method: string, params: object) =>
-    void nativeRequest(method, params).catch((error: Error) => notify(error.message));
+    void nativeRequest(method, params).catch((error: Error) => notify(t(error.message)));
   const patches = nativeState?.patches || [];
   const required = patches.filter((patch) => patch.required);
   const optional = patches.filter((patch) => !patch.required);

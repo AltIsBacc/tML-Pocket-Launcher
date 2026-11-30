@@ -47,7 +47,7 @@ class GameActivity : SDLActivity() {
             val packId = request.getStringExtra("packId")
             if (request.getStringExtra("instance") != intent.getStringExtra("instance") ||
                 (packId != null && packId != intent.getStringExtra("packId"))) {
-                setResult(Activity.RESULT_FIRST_USER, "请先退出正在运行的游戏，再切换实例或布局包", null)
+                setResult(Activity.RESULT_FIRST_USER, LauncherSettings(context).localizedContext().getString(R.string.game_exit_to_switch_layout), null)
                 return
             }
             // Give the foreground launcher the existing, validated game intent to reorder.
@@ -338,7 +338,7 @@ class GameActivity : SDLActivity() {
                 getArguments() +
                     (intent.getStringArrayExtra("launcherArguments") ?: emptyArray()),
             )
-            check(!startupVisible) { "游戏运行时在显示首帧前退出：$latestDetail" }
+            check(!startupVisible) { LauncherSettings(this).localizedContext().getString(R.string.game_exit_before_first_frame, latestDetail) }
             crashSession?.let { GameCrashReports.normalExit(this, it) }
         } catch (failure: Throwable) {
             failed = true

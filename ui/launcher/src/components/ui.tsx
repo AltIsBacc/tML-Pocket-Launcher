@@ -216,17 +216,19 @@ export function TaskProgress({ value = 38 }: { value?: number | null }) {
 }
 export function SettingRow({
   title,
+  symbol,
   description,
   children,
 }: {
   title: string;
+  symbol?: string;
   description?: string;
   children: ReactNode;
 }) {
   return (
     <div className="setting-row">
       <div>
-        <strong>{title}</strong>
+        <strong>{symbol && <Icon className="about-row-icon" name={symbol} />}{title}</strong>
         {description && <p>{description}</p>}
       </div>
       {children}

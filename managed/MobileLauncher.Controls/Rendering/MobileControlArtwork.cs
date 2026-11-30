@@ -86,6 +86,11 @@ internal static class MobileControlArtwork
 	internal static void DrawQuickPotions(SpriteBatch batch, Vector2 center, float radius, Color color)
 	{
 		NativeControlTheme.Legacy(batch, "PhoneTealCircle", center, radius * 2f, color);
+		DrawPotionIcons(batch, center, radius, color);
+	}
+
+	internal static void DrawPotionIcons(SpriteBatch batch, Vector2 center, float radius, Color color)
+	{
 		float diameter = radius * 2f;
 		float iconSize = diameter * (20f / 64f);
 		DrawPotionItemIcon(batch, MobileControlAction.Heal, center + new Vector2(0f, -16f) * (diameter / 64f), iconSize, color);

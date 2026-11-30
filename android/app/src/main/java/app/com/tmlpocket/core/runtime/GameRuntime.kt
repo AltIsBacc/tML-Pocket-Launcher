@@ -83,9 +83,9 @@ object GameRuntime {
                 prepared.runtimeRoot,
             )
         if (result != 0) {
-            val detail = NativeCoreClr.nativeLastError().ifBlank { "no native diagnostic" }
+            val detail = NativeCoreClr.nativeLastError().ifBlank { strings.getString(R.string.runtime_no_diagnostic) }
             val hint = recordStartupFailure(context, result, forStore = false)
-            error("CoreCLR launch failed with exit code $result: $detail$hint")
+            error(strings.getString(R.string.runtime_coreclr_failure, result, detail, hint))
         }
     }
 
@@ -116,12 +116,13 @@ object GameRuntime {
 
     internal fun recordStartupFailure(context: Context, code: Int, forStore: Boolean): String {
         if (code != -2147450743 || !isXiaomi()) return "" // hostfxr CoreClrInitFailure
+        val strings = LauncherSettings(context).localizedContext()
         val prefs = compatPrefs(context, forStore)
         if (prefs.getString("fingerprint", null) == Build.FINGERPRINT)
-            return "。已使用小米兼容模式，CoreCLR 初始化仍失败。请导出本次日志。"
+            return strings.getString(R.string.xiaomi_compat_failed)
         if (!prefs.edit().putString("fingerprint", Build.FINGERPRINT).commit()) return ""
-        return if (forStore) "。请完全退出并重新打开启动器，再进入商店以使用小米兼容模式。"
-            else "。再次启动游戏时将使用小米兼容模式。"
+        return if (forStore) strings.getString(R.string.xiaomi_compat_store)
+            else strings.getString(R.string.xiaomi_compat_game)
     }
 
     internal fun configureXiaomiStartup(context: Context, forStore: Boolean) {

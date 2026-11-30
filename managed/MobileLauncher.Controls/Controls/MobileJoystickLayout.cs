@@ -193,11 +193,11 @@ internal static class MobileJoystickLayout
 			var skin = skins.Find(c => c.Kind == MobileCustomControlKind.Button && c.Action == button.Action);
 			if (skin != null)
 				layout.Buttons[i] = new(button.Action, button.TextureName, button.Center, button.Radius,
-					skin.Id, customTexture: skin.CustomTexture);
+					skin.Id, customTexture: skin.CustomTexture, appearance: skin.Appearance, name: skin.Name);
 		}
 		var sticks = layout.Sticks.Select(stick => {
 			var skin = skins.Find(c => c.Kind == MobileCustomControlKind.Joystick && c.JoystickRole == stick.Role);
-			return skin == null ? stick : stick with { Id = skin.Id, CustomTexture = skin.CustomTexture };
+			return skin == null ? stick : stick with { Id = skin.Id, CustomTexture = skin.CustomTexture, Appearance = skin.Appearance };
 		}).ToArray();
 		return new(move, layout.JoystickRadius, attack, layout.AttackRadius, layout.Buttons, scale, sticks);
 	}
@@ -223,7 +223,7 @@ internal static class MobileJoystickLayout
 			}
 			if (control.Kind == MobileCustomControlKind.Joystick) {
 				float joystickRadius = radius;
-				sticks.Add(new(control.Id, control.JoystickRole, center, radius, control.TextureName, control.CustomTexture));
+				sticks.Add(new(control.Id, control.JoystickRole, center, radius, control.TextureName, control.CustomTexture, control.Appearance));
 				if (control.JoystickRole == MobileJoystickRole.Grapple)
 					buttons.Add(new(MobileControlAction.Grapple, "GrappleHook", center, radius, control.Id, customTexture: control.CustomTexture));
 				if (control.JoystickRole == MobileJoystickRole.Move && moveRadius == 0f) {
@@ -243,7 +243,7 @@ internal static class MobileJoystickLayout
 			float buttonRadius = radius;
 			buttons.Add(new MobileControlButton(action, textureName, center, buttonRadius, control.Id, control.Multitouch,
 				control.Kind == MobileCustomControlKind.RadialMenu ? control.RadialActions : null, control.ModKeybind, control.RadialModKeybinds,
-				keyboardKey: control.KeyboardKey, radialKeyboardKeys: control.RadialKeyboardKeys, customTexture: control.CustomTexture));
+				keyboardKey: control.KeyboardKey, radialKeyboardKeys: control.RadialKeyboardKeys, customTexture: control.CustomTexture, appearance: control.Appearance, name: control.Name));
 		}
 
 		if (!buttons.Exists(button => button.Action == MobileControlAction.PerformanceDisplay))

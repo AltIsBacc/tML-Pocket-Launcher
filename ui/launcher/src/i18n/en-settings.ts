@@ -1,4 +1,8 @@
 const settings: Record<string, string> = {
+  'tML Pocket Launcher 一群': 'tML Pocket Launcher Group 1',
+  腾讯频道: 'QQ Channel',
+  tMLPocketLauncher启动器: 'tML Pocket Launcher',
+  无法识别发布版本号: 'Could not read the release version number.',
   外观: 'Appearance',
   游戏加载动画: 'Game loading animation',
   '默认像素篝火，可选择自己的 GIF 或 WebP 动图。': 'Pixel campfire by default. Choose your own GIF or WebP animation.',

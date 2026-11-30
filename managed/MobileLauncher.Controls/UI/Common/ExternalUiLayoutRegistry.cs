@@ -10,7 +10,8 @@ namespace MobileJoystick;
 internal sealed class ExternalUiLayoutAdapter
 {
 	internal string Id { get; }
-	internal string Name { get; }
+	private readonly string nameKey;
+	internal string Name => MobileSettingsCatalog.Text(nameKey);
 	internal Func<bool> IsVisible { get; }
 	internal Func<Rectangle> GetBounds { get; }
 	internal Action<Vector2> SetCenter { get; }
@@ -23,10 +24,10 @@ internal sealed class ExternalUiLayoutAdapter
 	internal float DefaultScale { get; set; }
 	internal bool CanScale => GetScale != null && SetScale != null;
 
-	internal ExternalUiLayoutAdapter(string id, string name, Func<bool> isVisible, Func<Rectangle> getBounds,
+	internal ExternalUiLayoutAdapter(string id, string nameKey, Func<bool> isVisible, Func<Rectangle> getBounds,
 		Action<Vector2> setCenter, Func<float> getScale, Action<float> setScale, Action save, Action<bool> setEditing, Action reset)
 	{
-		Id = id; Name = name; IsVisible = isVisible; GetBounds = getBounds;
+		Id = id; this.nameKey = nameKey; IsVisible = isVisible; GetBounds = getBounds;
 		SetCenter = setCenter; GetScale = getScale; SetScale = setScale; Save = save; SetEditing = setEditing;
 		this.reset = reset;
 		DefaultCenter = Bounds.Center.ToVector2();
@@ -86,13 +87,13 @@ internal static class ExternalUiLayoutRegistry
 	internal static IReadOnlyList<ExternalUiLayoutAdapter> Adapters => adapters.Values.OrderBy(adapter => adapter.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
 	internal static IEnumerable<ExternalUiLayoutAdapter> Registered => adapters.Values;
 
-	internal static bool Register(string id, string name, Func<bool> isVisible, Func<Rectangle> getBounds,
+	internal static bool Register(string id, string nameKey, Func<bool> isVisible, Func<Rectangle> getBounds,
 		Action<Vector2> setCenter, Func<float> getScale, Action<float> setScale, Action save, Action<bool> setEditing, Action reset = null)
 	{
-		if (string.IsNullOrWhiteSpace(id) || id.Length > 128 || string.IsNullOrWhiteSpace(name) || name.Length > 128
+		if (string.IsNullOrWhiteSpace(id) || id.Length > 128 || string.IsNullOrWhiteSpace(nameKey) || nameKey.Length > 128
 			|| isVisible == null || getBounds == null || setCenter == null || save == null
 			|| (getScale == null) != (setScale == null) || adapters.ContainsKey(id)) return false;
-		var adapter = new ExternalUiLayoutAdapter(id, name, isVisible, getBounds, setCenter, getScale, setScale, save, setEditing, reset);
+		var adapter = new ExternalUiLayoutAdapter(id, nameKey, isVisible, getBounds, setCenter, getScale, setScale, save, setEditing, reset);
 		adapters.Add(id, adapter);
 		return true;
 	}

@@ -213,7 +213,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
         const error =
           failure instanceof Error && failure.message.trim()
             ? failure.message
-            : t('下载未完成，请重试。');
+            : '下载未完成，请重试。';
         const cancelled = cancelRequested.current;
         saveTask({
           ...request,
@@ -251,7 +251,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       if (activeId.current !== id) return;
       cancelRequested.current = false;
       setCancelling(false);
-      notify(failure.message);
+      notify(t(failure.message));
     });
   };
   const currentTasks = tasks.map((task) =>
@@ -261,9 +261,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
           message: translateDownloadProgress(nativeState.message, t),
           progress: nativeState.progress,
         }
-      : task.status === 'running' || task.status === 'completed'
-        ? { ...task, message: t(task.message) }
-        : task,
+      : { ...task, message: t(task.message), error: task.error && t(task.error) },
   );
   return (
     <DownloadsContext.Provider

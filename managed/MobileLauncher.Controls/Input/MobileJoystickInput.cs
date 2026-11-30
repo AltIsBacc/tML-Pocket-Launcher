@@ -61,11 +61,13 @@ internal readonly struct MobileControlButton
 	public MobileControlButton(MobileControlAction action, string textureName, Vector2 center, float radius,
 		string id = null, bool multitouch = true, IReadOnlyList<MobileControlAction> radialActions = null, string modKeybind = null, IReadOnlyList<string> radialModKeybinds = null,
 		MobileLauncherControl launcher = null, Vector2 dimensions = default, string keyboardKey = null, IReadOnlyList<string> radialKeyboardKeys = null,
-		string customTexture = null)
+		string customTexture = null, MobileLauncherControl appearance = null, string name = null)
 	{
 		Action = action;
 		TextureName = textureName;
 		CustomTexture = customTexture;
+		Appearance = appearance;
+		Name = name;
 		Center = center;
 		Radius = radius;
 		Id = id;
@@ -83,6 +85,8 @@ internal readonly struct MobileControlButton
 
 	public string TextureName { get; }
 	public string CustomTexture { get; }
+	public MobileLauncherControl Appearance { get; }
+	public string Name { get; }
 
 	public Vector2 Center { get; }
 
@@ -108,7 +112,7 @@ internal readonly struct MobileControlButton
 		: Vector2.DistanceSquared(point, Center) <= Radius * Radius;
 }
 
-internal readonly record struct MobileControlStick(string Id, MobileJoystickRole Role, Vector2 Center, float Radius, string TextureName = null, string CustomTexture = null);
+internal readonly record struct MobileControlStick(string Id, MobileJoystickRole Role, Vector2 Center, float Radius, string TextureName = null, string CustomTexture = null, MobileLauncherControl Appearance = null);
 
 internal readonly struct MobileControlLayout
 {

@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import english from './en';
+import { translateNativeDetail } from './en-native';
 
 export type LauncherLocale = 'zh-CN' | 'en';
 export type LanguagePreference = 'system' | LauncherLocale;
@@ -26,7 +27,9 @@ function createTranslation(locale: LauncherLocale) {
   return {
     locale,
     t(source: string, values?: Values): string {
-      const message = locale === 'en' && Object.hasOwn(english, source) ? english[source] : source;
+      const message = locale === 'en'
+        ? (Object.hasOwn(english, source) ? english[source] : translateNativeDetail(source))
+        : source;
       return values
         ? message.replace(/\{([A-Za-z]\w*)\}/g, (placeholder, name: string) =>
             Object.hasOwn(values, name) ? String(values[name] ?? '') : placeholder,

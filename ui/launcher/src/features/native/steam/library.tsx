@@ -61,7 +61,7 @@ export function SteamLibraryPage() {
       </div>
       {(error || connectionError) && (
         <p className="steam-error" role="alert">
-          {error || connectionError}
+          {t(error || connectionError)}
         </p>
       )}
       {!ready && (
@@ -175,7 +175,7 @@ export function SteamLibraryPage() {
         <span role="status">
           {detailsLoading
             ? t('正在读取 Steam 商店资料…')
-            : detailsError ||
+            : (detailsError && t(detailsError)) ||
               (details?.stale
                 ? t('Steam 暂时不可用，显示已缓存的详情。')
                 : details

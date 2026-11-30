@@ -44,25 +44,25 @@ internal sealed class LauncherControlPack
 	{
 		using var reader = new JsonTextReader(new StringReader(Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF'))) { MaxDepth = 40, DateParseHandling = DateParseHandling.None };
 		JObject result = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
-		if (reader.Read()) throw new InvalidDataException("Trailing JSON data");
+		if (reader.Read()) throw new InvalidDataException(MobileControlsText.Get("PackTrailingJson"));
 		return result;
 	}
 	internal static LauncherControlPack Parse(byte[] layoutBytes, byte[] manifestBytes)
 	{
-		if (layoutBytes.Length > 2_000_000 || manifestBytes?.Length > 1_000_000) throw new InvalidDataException("Control pack JSON is too large");
+		if (layoutBytes.Length > 2_000_000 || manifestBytes?.Length > 1_000_000) throw new InvalidDataException(MobileControlsText.Get("PackJsonSize"));
 		JObject layout = Json(layoutBytes);
 		int version = layout.Value<int?>("version") ?? 1;
-		if (version < 1 || version > 3) throw new InvalidDataException("Unsupported layout version: " + version);
+		if (version < 1 || version > 3) throw new InvalidDataException(MobileControlsText.Get("PackUnsupportedVersion", version));
 		JObject manifest = manifestBytes == null ? null : Json(manifestBytes);
-		if (layout["controls"] is not JArray controls || controls.Count == 0 || controls.Count > 256) throw new InvalidDataException("Expected 1–256 controls");
+		if (layout["controls"] is not JArray controls || controls.Count == 0 || controls.Count > 256) throw new InvalidDataException(MobileControlsText.Get("PackControlCount"));
 		var pack = new LauncherControlPack { Preset = new MobileCustomPreset { Name = manifest?.Value<string>("name") ?? layout.Value<string>("name") ?? "RotatingartLauncher" } };
 		foreach (JToken token in controls) {
-			if (token is not JObject raw) throw new InvalidDataException("Invalid control");
+			if (token is not JObject raw) throw new InvalidDataException(MobileControlsText.Get("PackInvalidControl"));
 			var data = (JObject)raw.DeepClone();
 			if (data.Value<string>("type") is "dpad" or "touchpad" or "mousewheel" or "text") continue;
 			MobileLauncherControl.Validate(data);
 			float x = data.Value<float?>("x") ?? 0, y = data.Value<float?>("y") ?? 0;
-			if (!float.IsFinite(x) || !float.IsFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) throw new InvalidDataException("Invalid control position");
+			if (!float.IsFinite(x) || !float.IsFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) throw new InvalidDataException(MobileControlsText.Get("PackInvalidPosition"));
 			var control = new MobileCustomControl {
 				Id = "ral-" + Guid.NewGuid().ToString("N"), Kind = MobileLauncherControl.Kind(data.Value<string>("type")),
 				X = x, Y = y, Size = 1, Action = MobileControlAction.LauncherControl,
@@ -74,13 +74,13 @@ internal sealed class LauncherControlPack
 			pack.Preset.Controls.Add(control);
 		}
 		MobileCustomControls.Validate(pack.Preset);
-		if (pack.Preset.Controls.Count == 0) throw new InvalidDataException("The layout contains no supported controls");
+		if (pack.Preset.Controls.Count == 0) throw new InvalidDataException(MobileControlsText.Get("PackNoSupportedControls"));
 		return pack;
 	}
 	private static byte[] ReadBounded(string path, int maximum)
 	{
 		using var stream = File.OpenRead(path);
-		if (stream.Length > maximum) throw new InvalidDataException("File too large: " + Path.GetFileName(path));
+		if (stream.Length > maximum) throw new InvalidDataException(MobileControlsText.Get("PackOversizedFile", Path.GetFileName(path)));
 		byte[] bytes = new byte[(int)stream.Length]; stream.ReadExactly(bytes); return bytes;
 	}
 	internal void Install(int slot)

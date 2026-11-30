@@ -13,7 +13,7 @@ const STATUS_LABELS = {
 
 export function ModDependencies({ mod }: { mod: NativeMod }) {
   const { t } = useTranslation();
-  if (mod.error) return <p>{mod.error}</p>;
+  if (mod.error) return <p>{t(mod.error)}</p>;
   if (!mod.dependencies)
     return <p>{mod.deps.length ? mod.deps.join(t('、')) : t('没有声明依赖。')}</p>;
   if (!mod.dependencies.length) return <p>{t('没有声明依赖。')}</p>;
