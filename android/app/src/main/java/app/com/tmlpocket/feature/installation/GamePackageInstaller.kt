@@ -448,6 +448,13 @@ class GamePackageInstaller(private val filesDir: File) {
                 }.getOrDefault(false)
         }
 
+    internal fun layoutControlArt(source: String): File? {
+        if (source != "pe") return null
+        return synchronized(installLock) {
+            installedLayout(PackageKind.MOBILE_TERRARIA, readState())?.root?.let(MobileTerrariaPackage::convertedControlArt)
+        }
+    }
+
     internal fun mobileTerrariaPackageName(): String? = synchronized(installLock) {
         mobileRecord(readState())?.optString("packageName")?.takeIf { it.isNotBlank() }
     }

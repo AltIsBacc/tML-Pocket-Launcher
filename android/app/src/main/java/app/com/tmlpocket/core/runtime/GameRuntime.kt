@@ -48,6 +48,7 @@ object GameRuntime {
         setEnvironment("TML_ANDROID_CONTENT", prepared.contentDirectory)
         setEnvironment("TML_ANDROID_TERRARIA_ROOT", prepared.terrariaDirectory)
         setEnvironment("TML_MOBILE_CONTROL_ART", prepared.controlArtDirectory)
+        setEnvironment("TML_LAYOUT_CONTROL_ART", prepared.layoutArtDirectory)
         setEnvironment("TML_DRAWN_CONTROL_ART", TouchDrawings.load(context).prepareGame(context, prepared.controlArtDirectory).absolutePath)
         setEnvironment("TML_ANDROID_CACHE", context.cacheDir.absolutePath)
         val preferences = LauncherSettings(context).read()

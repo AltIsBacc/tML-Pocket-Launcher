@@ -51,6 +51,7 @@ class LauncherSettings(private val context: Context) {
         for (key in patch.keys()) {
             val value = patch.get(key)
             when (key) {
+                "controlTextureSource" -> require(value in listOf("drawn", "pe"))
                 "language" -> require(value in listOf("system", "zh-CN", "en"))
                 "theme" -> require(value in listOf("dark", "light", "system", "tml"))
                 "themeStyle" -> require(value in listOf("default", "tml"))
@@ -111,6 +112,6 @@ class LauncherSettings(private val context: Context) {
     }
 
     companion object {
-        val INSTANCE_FIELDS = setOf("rendererPlugin", "renderResolutionPercent", "fixed1080p", "highRefreshRate", "launchArguments", "autoBackup")
+        val INSTANCE_FIELDS = setOf("rendererPlugin", "renderResolutionPercent", "fixed1080p", "highRefreshRate", "launchArguments", "autoBackup", "controlTextureSource")
     }
 }

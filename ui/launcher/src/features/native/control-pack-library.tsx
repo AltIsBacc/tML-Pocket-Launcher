@@ -110,6 +110,19 @@ function Library() {
     packs.findIndex((pack) => pack.id === selectedId),
   );
   const selected = packs[index];
+  const hasPeArt = nativeState?.installedTerraria?.some((edition) => edition.hasPeTextures);
+  const textureSource = hasPeArt && nativeState?.preferences.controlTextureSource === 'pe' ? 'pe' : 'drawn';
+
+  async function selectTextureSource(source: string) {
+    setRunning(true);
+    try {
+      await nativeRequest('settings.save', { preferences: { controlTextureSource: source } });
+    } catch (failure) {
+      notify(t(failure instanceof Error ? failure.message : 'Android 操作失败'));
+    } finally {
+      setRunning(false);
+    }
+  }
 
   function receive(result: PackList, preferred?: string) {
     setList(result);
@@ -340,6 +353,14 @@ function Library() {
                   {t('版本')} · {version}
                 </span>
               </div>
+              <label className="preview-background-toggle">
+                {t('控件纹理')}
+                <select aria-label={t('控件纹理')} value={textureSource} disabled={busy}
+                  onChange={(event) => void selectTextureSource(event.target.value)}>
+                  <option value="drawn">{t('默认纹理')}</option>
+                  <option value="pe" disabled={!hasPeArt}>{t(hasPeArt ? 'PE 纹理' : 'PE 纹理（需先转换）')}</option>
+                </select>
+              </label>
               <label className="preview-background-toggle">
                 {t('显示游戏背景')}
                 <Switch

@@ -23,9 +23,6 @@ internal object MobileTerrariaPackage {
         return art.takeIf { revision.isFile && revision.readText() == CONTROL_ART_REVISION }
     }
 
-    fun controlArt(game: InstalledGame?): File? =
-        if (game?.terrariaSource == TerrariaSource.ANDROID) convertedControlArt(game.terrariaRoot) else null
-
     fun requireLaunchArt(context: Context, game: InstalledGame, installer: GamePackageInstaller): File? {
         if (game.terrariaSource != TerrariaSource.ANDROID) return null
         val info = requireInstalled(context, installer.mobileTerrariaPackageName())

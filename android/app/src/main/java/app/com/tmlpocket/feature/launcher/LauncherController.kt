@@ -215,9 +215,8 @@ internal class LauncherController(private val context: Context) {
                                 "logs" -> JSONObject().put("text", GameCrashReports.readLogs(context))
                                 "storage" -> storage()
                                 "controls.art" -> {
-                                    val game = currentInstallation()
-                                    val art = runCatching { MobileTerrariaPackage.controlArt(game) }.getOrNull()
-                                    MobileControlArtPreview.read(context, art, params.optString("style"))
+                                    val art = installer.layoutControlArt(settings.read().optString("controlTextureSource"))
+                                    MobileControlArtPreview.read(context, art)
                                 }
                                 "terraria.mobile.inspect" -> MobileTerrariaPackage.inspect(context)
                                     .put("targetTml", MobileTerrariaPackage.TARGET_TML)

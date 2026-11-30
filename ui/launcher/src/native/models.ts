@@ -41,6 +41,7 @@ export interface NativePatch {
   enabled: boolean;
 }
 export interface NativePreferences extends Partial<Preferences> {
+  controlTextureSource?: 'drawn' | 'pe';
   autoBackup?: boolean;
   wifiOnly?: boolean;
   launchArguments?: string[];

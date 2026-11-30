@@ -16,6 +16,7 @@ internal static class UiTextureAssets
         JsonConvert.DeserializeObject<Dictionary<string, string>>(ReadText("Assets/asset-aliases.json"));
     internal static string Root => Environment.GetEnvironmentVariable("TML_MOBILE_CONTROL_ART");
     private static readonly string DrawnRoot = Environment.GetEnvironmentVariable("TML_DRAWN_CONTROL_ART");
+    private static readonly string LayoutRoot = Environment.GetEnvironmentVariable("TML_LAYOUT_CONTROL_ART");
     private static readonly Dictionary<string, string> Paths = new(StringComparer.Ordinal);
     internal static bool Available => Directory.Exists(DrawnRoot) || Directory.Exists(Root);
 
@@ -36,11 +37,11 @@ internal static class UiTextureAssets
         var name = path.StartsWith(Prefix, StringComparison.Ordinal) ? path[Prefix.Length..] : path;
         if (Paths.TryGetValue(name, out var cached)) return cached;
         var drawn = Path.Combine(DrawnRoot ?? string.Empty, name + ".rawimg");
-        var style = MobileJoystickConfig.Instance?.InterfaceLayout?.Style;
-        bool useDrawn = name.StartsWith("MobileInventory/", StringComparison.Ordinal) && style is ("svg" or "calamity" or "player")
-            || name.StartsWith("MobileControls/", StringComparison.Ordinal) && style == "svg";
-        if (useDrawn && File.Exists(drawn)) return Paths[name] = drawn;
-        var original = string.IsNullOrEmpty(Root) ? null : Path.Combine(Root, Aliases.GetValueOrDefault(name, name) + ".rawimg");
+        bool layoutArt = name.StartsWith("MobileInventory/", StringComparison.Ordinal)
+            || name.StartsWith("MobileControls/", StringComparison.Ordinal)
+            || name.StartsWith("MobileHud/", StringComparison.Ordinal);
+        var root = layoutArt ? LayoutRoot : Root;
+        var original = string.IsNullOrEmpty(root) ? null : Path.Combine(root, Aliases.GetValueOrDefault(name, name) + ".rawimg");
         return Paths[name] = File.Exists(original) ? original : drawn;
     }
 

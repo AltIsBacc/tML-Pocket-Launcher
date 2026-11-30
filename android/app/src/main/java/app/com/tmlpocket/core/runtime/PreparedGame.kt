@@ -9,5 +9,6 @@ data class PreparedGame(
     val contentDirectory: String,
     val terrariaDirectory: String,
     val controlArtDirectory: String,
+    val layoutArtDirectory: String,
     val userDataDirectory: String
 )

@@ -68,7 +68,7 @@ internal class TouchDrawings private constructor(val recipes: JSONObject, privat
         check(root.isDirectory || root.mkdirs())
         val aliases = context.assets.open("mobile-controls/asset-aliases.json").bufferedReader().use { JSONObject(it.readText()) }
         for (name in recipes.keys()) {
-            val layoutArt = name.startsWith("MobileControls/") || name.startsWith("MobileInventory/")
+            val layoutArt = name.startsWith("MobileControls/") || name.startsWith("MobileInventory/") || name.startsWith("MobileHud/")
             if (!layoutArt && originalRoot.isNotEmpty() && File(originalRoot, aliases.optString(name, name) + ".rawimg").isFile) continue
             val destination = File(root, "$name.rawimg")
             val size = recipes.getJSONArray(name).getJSONArray(0)
