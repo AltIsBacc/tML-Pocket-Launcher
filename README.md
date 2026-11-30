@@ -8,7 +8,7 @@
 
 面向 Android 的 tModLoader 启动与管理工具：导入 Terraria PC 版资源，或从已安装的 Terraria PE 转换兼容资源，选择 tML 版本、管理模组并启动游戏。
 
-[English](README.en.md) · [安装使用](docs/getting-started.md) · [Terraria PE 支持](docs/terraria-pe.md) · [构建开发](docs/development.md) · [文档目录](docs/README.md) · [反馈问题](https://github.com/FireworkSky/tML-Pocket-Launcher/issues)
+[官网下载](https://fireworksky.github.io/tML-Pocket-Launcher/index.html#install) · [Discord 社区](https://discord.gg/EzChN5tDW) · [English](README.en.md) · [安装使用](docs/getting-started.md) · [Terraria PE 支持](docs/terraria-pe.md) · [构建开发](docs/development.md) · [文档目录](docs/README.md) · [反馈问题](https://github.com/FireworkSky/tML-Pocket-Launcher/issues)
 
 ![Platform](https://img.shields.io/badge/Android-9%2B%20%7C%20arm64-3DDC84?logo=android&logoColor=white)
 ![Status](https://img.shields.io/badge/status-experimental-orange)
@@ -21,6 +21,8 @@
 > **项目处于开发阶段。** 已在 arm64 Android 真机上使用 tML `2026.09.3.1` 和 Terraria `1.4.4.9` 资源进入主菜单并加载内嵌触控补丁。其他版本、设备 GPU、完整世界游玩与多人联机仍需要单独验证。该项目为独立社区工具。
 
 ## 项目定位
+
+![启动器中文首页](website/assets/launcher-home-zh.webp)
 
 tML Pocket Launcher 为桌面版 tModLoader 提供 Android 启动环境。游戏通过 SDL、FNA 原生后端和 Android CoreCLR 运行，启动器提供资源安装、账号授权、版本获取、模组管理和移动端适配。
 
@@ -54,14 +56,16 @@ Steam 登录已获真机验证；**GOG 登录与完整付费资源传输尚未�
 2. 在“游戏”页导入 Steam Terraria ZIP、GOG Linux `.sh`，或检测并转换本机安装的 Terraria PE。请使用自己拥有的游戏。
 3. 点击「准备游戏」，选择 tModLoader 版本并下载安装。需要其他版本时，从官方发行列表下载，或导入包含依赖及 Content 的完整发行 ZIP。
 4. 检查资源和版本，按需导入游戏模组。启动游戏时会加载内嵌触控补丁。
-5. 在“设置 → 控制管理”全屏编辑布局，从悬浮菜单切换游戏控制和界面。点击控件查看属性，拖动调整位置。保存后，布局在下次启动时生效。
+5. 在首页打开「控制」，左右切换布局，或创建、导入和导出布局。点「编辑」调整控件位置和按键映射，也可在游戏内编辑。
+
+当前开发版支持在启用提示中直接下载缺失依赖，也可在「设置 → 关于」检查启动器更新。已发布 APK 的功能见对应版本的[发行说明](https://github.com/FireworkSky/tML-Pocket-Launcher/releases)。
 
 通过启动器从 Steam 下载并安装后即可离线启动。手动导入 Steam ZIP 时，每次启动都需要联网验证 Terraria 所有权。GOG 资源导入后启动无需登录。更详细的步骤、包结构和数据保护建议见 [安装使用指南](docs/getting-started.md)。
 
 ## 已知边界
 
-- 可同时安装多个 tML 发行版，启动时使用所选版本。各版本共用 Terraria 资源、存档、模组和配置。
-- 下载支持取消与重试，暂不支持跨进程的断点续传。
+- 各游戏实例共用 Terraria 资源和已安装的 tML 发行文件。角色、世界、模组和配置保存在各自的实例中。
+- 官方 tML 发行包支持断点续传。重新打开启动器后，可在「下载任务」中继续中断的下载。
 - 创意工坊下载支持匿名公开访问或复用已登录 Steam 会话；受 Steam 项目权限限制，下载能力尚待真机验证。
 - Terraria PE 转换器仅包含在启用了转换配置的 arm64 APK 中。实测 14,468 项资源转换结果约 704 MiB，实际用量随游戏版本而变化。
 - 在“游戏”页转换 Terraria PE 后，可以在“控制 → 控件纹理”切换默认纹理与 PE 纹理。选择按实例保存，适用于 Steam、GOG 和 PE 游戏资源。

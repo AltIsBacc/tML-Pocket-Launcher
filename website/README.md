@@ -12,4 +12,4 @@ gh api --paginate --slurp 'repos/FireworkSky/tML-Pocket-Launcher/releases?per_pa
 node scripts/website/build.mjs "$env:TEMP/tml-launcher-site" "$env:TEMP/tml-launcher-releases.json"
 ```
 
-构建产物的入口是临时目录下的 `tml-launcher-site/index.html`。预览图使用仓库中已公开的启动器截图，站点图标来自现有品牌素材。
+构建产物的中文和英文入口分别为 `tml-launcher-site/index.html` 和 `tml-launcher-site/en.html`。两页分别使用 `assets/launcher-home-zh.webp` 和 `assets/launcher-home-en.webp` 的真机截图，点击封面可放大对应语言的原图。
