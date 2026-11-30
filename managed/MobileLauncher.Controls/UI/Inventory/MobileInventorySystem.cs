@@ -72,6 +72,7 @@ public partial class MobileInventorySystem : MobileSystem
 	}
 	public override void Unload()
 	{
+		UnloadTrashHooks();
 		RestoreInventoryCamera();
 		if (!Main.dedServ) On_Main.DoDraw_UpdateCameraPosition -= UpdateInventoryCamera;
 		inventoryCamera.Reset();
@@ -214,8 +215,11 @@ public partial class MobileInventorySystem : MobileSystem
 		Main.inventoryBack = Color.White;
 		Begin();
 		try {
+			trashDropConsumed = false;
 			BeginInventoryGestureFrame(fresh);
 			BeginInventoryToolsFrame();
+			if (!toolsBlockFrame && TrashPanelVisible && TrashPanelBounds.Contains(pointer.ToPoint()))
+				toolsBlockFrame = true;
 			if (pointerPressed) heldHint = null;
 			if (itemDetailsSource.HasValue) ReadRecipeDetailsPointer();
 			visibilityTicks.Clear();
@@ -236,6 +240,7 @@ public partial class MobileInventorySystem : MobileSystem
 			if (leftPage == 0) Main.LocalPlayer.trashItem = trashSlot[0];
 			foreach (var tick in visibilityTicks) InventoryGlyph(tick.hidden ? "VisibilityOff" : "VisibilityOn", tick.bounds, Color.White, 1f);
 			DrawInventoryTools(fresh);
+			if (!toolsOpenAtFrameStart) DrawTrashPanel(fresh);
 			DrawHeldInventoryHint();
 		}
 		finally {
@@ -286,6 +291,7 @@ public partial class MobileInventorySystem : MobileSystem
 		if (IconButton(layout.LeftAction(1), favorite ? "Unfavorite" : "Favorite", favorite ? T("Unfavorite") : T("Favorite"), false, hasSelection))
 			p.inventory[selectedSlot].favorited = !p.inventory[selectedSlot].favorited;
 		DrawSplitButton();
+		DrawTrashButton();
 		if (IconButton(layout.LeftAction(3), "Settings", T("Settings"))) { IngameOptions.Open(); return; }
 		if (IconButton(layout.LeftAction(6), "Sort", T("Sort"))) { ItemSorting.SortInventory(); Recipe.FindRecipes(); }
 		if (IconButton(layout.LeftAction(7), QuickStackGlyph, T("QuickStackInventory"))) QuickStackInventory();

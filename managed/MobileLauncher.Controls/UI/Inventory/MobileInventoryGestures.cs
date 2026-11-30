@@ -65,6 +65,7 @@ public partial class MobileInventorySystem
 		selectedShopStock = null;
 		heldShopItem = null;
 		inventoryToolsOpen = false;
+		trashOpen = false;
 		heldHint = null;
 		CloseRecipeDetails();
 		dragSource = splitSource = null;
@@ -205,6 +206,10 @@ public partial class MobileInventorySystem
 			}
 			// An unknown foreign panel is never an instruction to discard a stack.
 			if (MobileExternalUiSystem.BlocksInventory(dropPosition)) { dragSource = null; dragging = false; return; }
+			if (TryTrashDrop(dropPoint, dragSource.Value)) {
+				dragSource = null; dragging = false;
+				return;
+			}
 			if (MobileShop && layout.ShopArea.Contains(dropPoint)) {
 				SellInventoryItem(dragSource.Value, dragAmount);
 				dragSource = null; dragging = false;
@@ -229,6 +234,12 @@ public partial class MobileInventorySystem
 		if (!dragging || !dragSource.HasValue || dragItem == null || dragItem.IsAir) return;
 		Rectangle queryBounds = MobileExternalUiSystem.QueryDropBounds(pointer);
 		if (!queryBounds.IsEmpty) Border(queryBounds, Color.Gold);
+		else if (TrashPanelVisible && !inventoryToolsOpen && trashPage == 0 && !dragSource.Value.Item.favorited) {
+			for (int i = 0; i < TrashPageSize; i++) {
+				var bounds = TrashCell(i);
+				if (bounds.Contains(pointer.ToPoint())) Border(bounds, Color.OrangeRed);
+			}
+		}
 		Item preview = dragItem.Clone();
 		if (dragAmount > 0) preview.stack = dragAmount;
 		Rectangle r = layout.At(0, 0, 48, 48);

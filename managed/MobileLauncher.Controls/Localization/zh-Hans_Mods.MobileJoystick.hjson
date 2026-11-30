@@ -558,6 +558,10 @@ Configs: {
 }
 
 UI: {
+	AutoTrashButton: 自动丢弃
+	AutoTrash: 拖到最近丢弃栏可自动丢弃该类物品，点按可取回。
+	AutoTrashRecent: 最近丢弃
+	AutoTrashRules: 丢弃列表
 	RecipeBrowserPanel: 合成表 · 主面板
 	RecipeBrowserFavorites: 合成表 · 收藏配方
 	GuideQuery: 查询

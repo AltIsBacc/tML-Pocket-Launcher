@@ -558,6 +558,10 @@ Configs: {
 }
 
 UI: {
+	AutoTrashButton: Auto Trash
+	AutoTrash: Drag to a recent slot to auto-trash. Tap to recover.
+	AutoTrashRecent: Recent trash
+	AutoTrashRules: Blocked types
 	RecipeBrowserPanel: Recipe Browser · Main panel
 	RecipeBrowserFavorites: Recipe Browser · Favorites
 	GuideQuery: Query
