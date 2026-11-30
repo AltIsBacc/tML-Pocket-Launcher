@@ -76,6 +76,9 @@ nav a:hover, .text-link:hover, figcaption a:hover { text-decoration: underline; 
 .news-item h3 { font: 500 clamp(1.3rem, 2.2vw, 2rem)/1.22 var(--display); overflow-wrap: anywhere; }
 .news-body { max-width: 72ch; padding-bottom: 21px; color: #e4dfe7; }
 .news-body p + p { margin-top: 10px; }
+.news-body h4 { margin: 1.25em 0 .35em; }
+.news-body ul { margin: 0; padding-inline-start: 1.4em; }
+.news-body li + li { margin-top: .5em; }
 .news-body a { margin-right: 13px; }
 .install { display: grid; grid-template-columns: 1.6fr 1fr; align-items: center; gap: 7%; padding-block: clamp(44px, 7vw, 94px); }
 .install-actions { display: grid; justify-items: start; align-content: center; gap: 10px; border-left: 1px solid var(--line); padding-left: 12%; }

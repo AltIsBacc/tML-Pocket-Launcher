@@ -24,34 +24,48 @@ function releaseUrl(release) {
 
 const editions = [
     {
-        locale: 'zh-CN', file: 'index.html', stable: '正式版', preview: '预览版', notes: '查看发行说明',
+        locale: 'zh-CN', language: '简体中文', file: 'index.html', stable: '正式版', preview: '预览版', notes: '查看发行说明',
         download: '下载 APK', choose: '选择 APK', date: iso => iso.replaceAll('-', '.'),
     },
     {
-        locale: 'en', file: 'en.html', stable: 'Stable release', preview: 'Prerelease', notes: 'Release notes',
+        locale: 'en', language: 'English', file: 'en.html', stable: 'Stable release', preview: 'Prerelease', notes: 'Release notes',
         download: 'Download APK', choose: 'Choose an APK',
         date: iso => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso)),
     },
 ];
 
 function releaseAnnouncement(release, edition) {
+    const sections = (release.body ?? '').replace(/\r\n/g, '\n').split(/^## /m).slice(1);
+    const localized = sections.find(section => section.startsWith(edition.language + '\n'));
     return {
         date: dateFormat.format(new Date(release.published_at)),
         category: release.prerelease ? edition.preview : edition.stable,
         title: release.name?.trim() || release.tag_name,
-        body: '',
+        body: localized?.slice(edition.language.length).trim() ?? '',
         links: [{ label: edition.notes, url: releaseUrl(release) }],
     };
 }
 
+function renderReleaseBlock(block) {
+    const inline = text => escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+    if (block.startsWith('### ')) return `<h4>${inline(block.slice(4))}</h4>`;
+    const lines = block.split('\n');
+    if (lines.every(line => line.startsWith('- '))) {
+        return `<ul>${lines.map(line => `<li>${inline(line.slice(2))}</li>`).join('')}</ul>`;
+    }
+    return `<p>${inline(block)}</p>`;
+}
+
 function renderAnnouncement(item, edition, first) {
+    const isRelease = item.category === edition.stable || item.category === edition.preview;
+    const blocks = (item.body ?? '').split(/\n\s*\n/).filter(Boolean);
     const links = item.links.map(({ label, url }) => {
         if (new URL(url).protocol !== 'https:') throw new Error('Announcement links must use HTTPS');
         return `<a class="text-link" href="${escapeHtml(url)}">${escapeHtml(label)} <span aria-hidden="true">↗</span></a>`;
     });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(item.date)) throw new Error('Invalid announcement date');
     return `
-                    <details class="news-item" data-kind="${item.category === edition.stable || item.category === edition.preview ? 'release' : 'development'}"${first ? ' open' : ''}>
+                    <details class="news-item" data-kind="${isRelease ? 'release' : 'development'}"${first ? ' open' : ''}>
                       <summary>
                         <span class="news-meta">
                             <time datetime="${item.date}">${edition.date(item.date)}</time>
@@ -60,7 +74,7 @@ function renderAnnouncement(item, edition, first) {
                         <h3>${escapeHtml(item.title)}</h3>
                       </summary>
                         <div class="news-body">
-                            ${(item.body ?? '').split(/\n\s*\n/).filter(Boolean).map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join('')}
+                            ${blocks.map(block => isRelease ? renderReleaseBlock(block) : `<p>${escapeHtml(block)}</p>`).join('')}
                             ${links.join(' ')}
                         </div>
                     </details>`;
@@ -116,6 +130,9 @@ for (const edition of editions) {
     const items = [...releases.slice(0, 8).map(release => releaseAnnouncement(release, edition)), ...editorial[edition.locale]]
         .sort((a, b) => b.date.localeCompare(a.date));
     const html = replaceSection(template, 'announcements', items.map((item, index) => renderAnnouncement(item, edition, index === 0)).join(''));
-    await writeFile(resolve(output, `news-${edition.locale}.json`), JSON.stringify(items));
+    const feed = items.map(item => item.category === edition.stable || item.category === edition.preview
+        ? { ...item, body: item.body.replace(/^### /gm, '').replace(/^- /gm, '• ').replace(/\*\*|`/g, '') }
+        : item);
+    await writeFile(resolve(output, `news-${edition.locale}.json`), JSON.stringify(feed));
     await writeFile(resolve(output, edition.file), preferred ? addDownload(html, edition) : html);
 }
