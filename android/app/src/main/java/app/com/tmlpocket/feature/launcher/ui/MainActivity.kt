@@ -92,9 +92,6 @@ class MainActivity : Activity() {
                 .setMessage(previous.lineSequence().take(16).joinToString("\n"))
                 .setPositiveButton(android.R.string.ok, null).show()
         }
-        savedInstanceState?.getString("packRequestId")?.let {
-            packRequest = it to savedInstanceState.getString("packExportId")
-        }
         Log.i("tMLPocketLauncher", "Launcher created; version=${BuildConfig.VERSION_NAME}; pid=${android.os.Process.myPid()}")
         controller =
             (lastNonConfigurationInstance as? LauncherController)
