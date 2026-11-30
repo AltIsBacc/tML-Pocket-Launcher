@@ -25,6 +25,7 @@ import { SteamProvider } from './features/native/steam/state';
 import { LaunchTransitionProvider } from './features/launch/transition';
 import { DownloadsProvider } from './features/native/download-state';
 import { LauncherNoticeGate } from './features/launcher-notice';
+import { LauncherUpdateProvider } from './features/native/launcher-update';
 
 createRoot(document.getElementById('root')!).render(
   <LauncherNoticeGate>
@@ -33,7 +34,9 @@ createRoot(document.getElementById('root')!).render(
         <DownloadsProvider>
           <SteamProvider>
             <LaunchTransitionProvider>
-              <App />
+              <LauncherUpdateProvider>
+                <App />
+              </LauncherUpdateProvider>
             </LaunchTransitionProvider>
           </SteamProvider>
         </DownloadsProvider>

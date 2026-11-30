@@ -23,6 +23,7 @@ import { hexToRgb, rgbToHex, tintGradient, tintInk, type TintRGB } from '../doma
 import { useNativeFileBrowser } from './native/files';
 import { NativePatchesPage } from './native/pages';
 import { LauncherNoticeContent } from './launcher-notice';
+import { useLauncherUpdate } from './native/launcher-update';
 import {
   NativeRuntimeSettings,
   NativeControlsSettings,
@@ -579,6 +580,7 @@ function AboutLink({ href, label }: { href: string; label: string }) {
 
 function About() {
   const { t } = useTranslation();
+  const updates = useLauncherUpdate();
   const { showInfo, nativeMode, nativeState } = useWorkspaceActions();
   return (
     <section className="settings-section">
@@ -609,7 +611,11 @@ function About() {
           <AboutLink href={projectUrl + '/blob/HEAD/docs/getting-started.md'} label={t('阅读入门指南')} />
         </SettingRow>
         <SettingRow title={t('版本与更新')} description={t('在发布页查看各版本的更新说明和可下载的 APK。')}>
-          <AboutLink href={projectUrl + '/releases'} label={t('查看发布版本')} />
+          {nativeMode ? (
+            <Button disabled={updates.checking || !nativeState?.appVersion} onClick={updates.check}>
+              {t(updates.checking ? '正在检查' : '检查更新')}
+            </Button>
+          ) : <AboutLink href={projectUrl + '/releases'} label={t('查看发布版本')} />}
         </SettingRow>
       </div>
       <h2>{t('社区交流')}</h2>
