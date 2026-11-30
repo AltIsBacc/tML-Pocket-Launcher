@@ -8,7 +8,7 @@ export type SettingsTab =
   | 'appearance'
   | 'runtime'
   | 'controls'
-  | 'control-management'
+  | 'patches'
   | 'storage'
   | 'about';
 export type ActivityKind = '配置' | '任务' | '提示';

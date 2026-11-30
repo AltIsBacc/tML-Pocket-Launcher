@@ -1,3 +1,4 @@
+import { ItemGrid } from '../../components/item-grid';
 import { useEffect, useState } from 'react';
 import { LabeledSelect } from '../../components/form-controls';
 import { Badge, Button, WorkspaceTabs } from '../../components/ui';
@@ -22,6 +23,7 @@ export function NativeGamesPage() {
   const launcher = useLauncher();
   const { openDialog, closeDialog, notify } = launcher;
   const { importFile } = useNativeActions(launcher);
+  const [library, setLibrary] = useState<'terraria' | 'tml'>('terraria');
   const tab = state.gameTab === 'accounts' ? 'sources' : state.gameTab;
   const installedEditions = nativeState?.installedTerraria ?? [];
   const activeEdition = installedEditions.find((edition) => edition.active);
@@ -80,7 +82,18 @@ export function NativeGamesPage() {
             value: 'installed',
             label: t('已安装'),
             content: (
-              <div className="native-game-library">
+              <div className="native-game-library" data-library={library}>
+                <div className="library-picker" role="group" aria-label={t('游戏资源')}>
+                  <Button
+                    aria-pressed={library === 'terraria'}
+                    onClick={() => setLibrary('terraria')}
+                  >
+                    Terraria
+                  </Button>
+                  <Button aria-pressed={library === 'tml'} onClick={() => setLibrary('tml')}>
+                    tModLoader
+                  </Button>
+                </div>
                 <section
                   className="panel native-version-panel"
                   aria-labelledby="terraria-library-title"
@@ -106,61 +119,63 @@ export function NativeGamesPage() {
                         }
                       />
                     )}
-                    {editions.map(({ source, label }) => {
-                      const installed = installedEditions.find(
-                        (edition) => edition.source === source,
-                      );
-                      const disabled = !nativeState || nativeState.busy;
-                      return (
-                        <div className="version-item" key={source}>
-                          <div className="version-summary">
-                            <strong>{label}</strong>
-                            <span>{installed?.version || t('未安装')}</span>
-                            {installed?.active && <Badge tone="green">{t('当前使用')}</Badge>}
-                            {installed?.hasPeTextures && <Badge>{t('带 PE 纹理')}</Badge>}
-                          </div>
-                          <div className="version-actions">
-                            {installed && !installed.active && (
-                              <Button
-                                disabled={disabled}
-                                onClick={() => changeEdition('terraria.select', source)}
-                              >
-                                {t('使用此版本')}
+                    <ItemGrid items={editions} minWidth={215}>
+                      {({ source, label }) => {
+                        const installed = installedEditions.find(
+                          (edition) => edition.source === source,
+                        );
+                        const disabled = !nativeState || nativeState.busy;
+                        return (
+                          <div className="version-item" key={source}>
+                            <div className="version-summary">
+                              <strong>{label}</strong>
+                              <span>{installed?.version || t('未安装')}</span>
+                              {installed?.active && <Badge tone="green">{t('当前使用')}</Badge>}
+                              {installed?.hasPeTextures && <Badge>{t('带 PE 纹理')}</Badge>}
+                            </div>
+                            <div className="version-actions">
+                              {installed && !installed.active && (
+                                <Button
+                                  disabled={disabled}
+                                  onClick={() => changeEdition('terraria.select', source)}
+                                >
+                                  {t('使用此版本')}
+                                </Button>
+                              )}
+                              <Button disabled={disabled} onClick={() => install(source)}>
+                                {t(installed ? '重新安装' : '安装游戏')}
                               </Button>
-                            )}
-                            <Button disabled={disabled} onClick={() => install(source)}>
-                              {t(installed ? '重新安装' : '安装游戏')}
-                            </Button>
-                            {installed && (
-                              <Button
-                                disabled={disabled}
-                                onClick={() =>
-                                  openDialog({
-                                    title: t('卸载 {source} 版 Terraria', { source: label }),
-                                    description: t('删除此版本的游戏资源。存档和模组会保留。'),
-                                    actions: (
-                                      <>
-                                        <Button onClick={() => closeDialog()}>{t('取消')}</Button>
-                                        <Button
-                                          onClick={() => {
-                                            closeDialog(false);
-                                            changeEdition('terraria.uninstall', source);
-                                          }}
-                                        >
-                                          {t('卸载')}
-                                        </Button>
-                                      </>
-                                    ),
-                                  })
-                                }
-                              >
-                                {t('卸载')}
-                              </Button>
-                            )}
+                              {installed && (
+                                <Button
+                                  disabled={disabled}
+                                  onClick={() =>
+                                    openDialog({
+                                      title: t('卸载 {source} 版 Terraria', { source: label }),
+                                      description: t('删除此版本的游戏资源。存档和模组会保留。'),
+                                      actions: (
+                                        <>
+                                          <Button onClick={() => closeDialog()}>{t('取消')}</Button>
+                                          <Button
+                                            onClick={() => {
+                                              closeDialog(false);
+                                              changeEdition('terraria.uninstall', source);
+                                            }}
+                                          >
+                                            {t('卸载')}
+                                          </Button>
+                                        </>
+                                      ),
+                                    })
+                                  }
+                                >
+                                  {t('卸载')}
+                                </Button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      }}
+                    </ItemGrid>
                   </div>
                 </section>
                 <section

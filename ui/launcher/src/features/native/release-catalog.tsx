@@ -1,3 +1,4 @@
+import { ItemGrid } from '../../components/item-grid';
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, EmptyState, Icon, IconButton } from '../../components/ui';
 import { useTranslation } from '../../i18n';
@@ -226,7 +227,9 @@ export function NativeReleaseCatalog() {
         </>
       }
     >
-      {pinnedOnly && <p role="status">{t('在线版本目录暂不可用，可下载以下兼容版本或导入 ZIP。')}</p>}
+      {pinnedOnly && (
+        <p role="status">{t('在线版本目录暂不可用，可下载以下兼容版本或导入 ZIP。')}</p>
+      )}
       {failureMessage && (
         <div className="resource-catalog-error" role="alert">
           <p>{failureMessage}</p>
@@ -238,37 +241,42 @@ export function NativeReleaseCatalog() {
           </Button>
         </div>
       )}
-      {visible.map((release) => (
-        <article className="release-row resource-catalog-card" key={release.id}>
-          <span className="resource-cover">
-            <img src="/tmodloader.png" alt="" />
-          </span>
-          <div className="resource-card-copy">
-            <h3>{release.name}</h3>
-            <div className="resource-card-meta">
-              <strong>{release.tag}</strong>
-              <Badge>{t(release.preview ? '预览版' : '稳定版')}</Badge>
-              {nativeState?.tml?.replace(/^v/, '') === release.tag.replace(/^v/, '') && (
-                <Badge tone="green">{t('当前版本')}</Badge>
-              )}
-            </div>
-            <p>
-              {t('{size}tModLoader 官方发行包', {
-                size: release.size > 0 ? `${(release.size / 1048576).toFixed(1)} MB · ` : '',
-              })}
-            </p>
-          </div>
-          <div className="resource-card-end">
-            <span className="resource-provider">
-              {release.id.startsWith('gitee-') ? 'Gitee' : 'GitHub'}
+      <ItemGrid
+        items={visible}
+        key={JSON.stringify([query, sort, channel, sourceChoice])}
+      >
+        {(release) => (
+          <article className="release-row resource-catalog-card" key={release.id}>
+            <span className="resource-cover">
+              <img src="/tmodloader.png" alt="" />
             </span>
-            <Button disabled={nativeState?.busy} onClick={() => install(release)}>
-              <Icon name="download" />
-              {t(locale === 'en' ? '下载此版本' : '下载')}
-            </Button>
-          </div>
-        </article>
-      ))}
+            <div className="resource-card-copy">
+              <h3>{release.name}</h3>
+              <div className="resource-card-meta">
+                <strong>{release.tag}</strong>
+                <Badge>{t(release.preview ? '预览版' : '稳定版')}</Badge>
+                {nativeState?.tml?.replace(/^v/, '') === release.tag.replace(/^v/, '') && (
+                  <Badge tone="green">{t('当前版本')}</Badge>
+                )}
+              </div>
+              <p>
+                {t('{size}tModLoader 官方发行包', {
+                  size: release.size > 0 ? `${(release.size / 1048576).toFixed(1)} MB · ` : '',
+                })}
+              </p>
+            </div>
+            <div className="resource-card-end">
+              <span className="resource-provider">
+                {release.id.startsWith('gitee-') ? 'Gitee' : 'GitHub'}
+              </span>
+              <Button disabled={nativeState?.busy} onClick={() => install(release)}>
+                <Icon name="download" />
+                {t(locale === 'en' ? '下载此版本' : '下载')}
+              </Button>
+            </div>
+          </article>
+        )}
+      </ItemGrid>
       {!loading && !failureMessage && !visible.length && (
         <EmptyState
           symbol="search"

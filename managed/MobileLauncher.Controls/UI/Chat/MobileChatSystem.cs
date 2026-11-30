@@ -124,7 +124,8 @@ public sealed class MobileChatSystem : MobileSystem
 	private void ReadInput()
 	{
 		contactThisFrame = -1;
-		if (!Enabled || Main.ingameOptionsWindow || Main.inFancyUI || Main.LocalPlayer.dead) { Close(); return; }
+		if (Main.ingameOptionsWindow && Enabled) { pointerId = -1; pointerWasDown = false; waitForRelease = true; return; }
+		if (!Enabled || Main.inFancyUI || Main.LocalPlayer.dead) { Close(); return; }
 		if (Main.drawingPlayerChat && !open) {
 			open = true; Main.mapFullscreen = false; offset = 0;
 			wheel = Mouse.GetState().ScrollWheelValue;
@@ -178,14 +179,14 @@ public sealed class MobileChatSystem : MobileSystem
 		}
 		if (emotes && down && !pressed && layout.EmotesPanel.Contains(pointer.ToPoint())) {
 			scrollDrag += lastPointer.Y - pointer.Y;
-			int rows = (int)(scrollDrag / Math.Max(1, 54 * layout.Scale));
-			if (rows != 0) { emoteRow += rows; scrollDrag -= rows * 54 * layout.Scale; }
+			int rows = (int)(scrollDrag / Math.Max(1, 54 * layout.EmotesScale));
+			if (rows != 0) { emoteRow += rows; scrollDrag -= rows * 54 * layout.EmotesScale; }
 		}
 		int wheelChange = (mouse.ScrollWheelValue - wheel) / 120;
 		if (wheelChange != 0 && layout.Panel.Contains(pointer.ToPoint()) && !emotes) offset = Math.Max(0, offset + wheelChange * 3);
 		if (emotes && layout.EmotesPanel.Contains(pointer.ToPoint())) emoteRow -= wheelChange;
 		if (emotes) emoteRow = Math.Clamp(emoteRow, 0, Math.Max(0, (groups[category].Count + 9) / 10 - 3));
-		if (released && emotes && pendingEmote >= 0 && Vector2.DistanceSquared(pointer, pressPosition) < 64 * layout.Scale * layout.Scale) {
+		if (released && emotes && pendingEmote >= 0 && Vector2.DistanceSquared(pointer, pressPosition) < 64 * layout.EmotesScale * layout.EmotesScale) {
 			EmoteBubble.MakeLocalPlayerEmote(pendingEmote); emotes = false; pendingEmote = -1;
 		}
 		wheel = mouse.ScrollWheelValue;
@@ -215,11 +216,12 @@ public sealed class MobileChatSystem : MobileSystem
 
 	private void DrawChat(On_Main.orig_DrawPlayerChat orig, Main self)
 	{
-		if (!Enabled || Main.ingameOptionsWindow || Main.inFancyUI || MobileMenuSystem.EditingCustomControls) { orig(self); return; }
+		if (!Enabled || Main.ingameOptionsWindow && !MobileMenuSystem.DrawingEditorHud || Main.inFancyUI) { orig(self); return; }
 		layout = new(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
 		Begin();
 		try {
 			if (open) {
+				MobileMenuSystem.RecordHudRegion(MobileInterfaceRegion.Chat, layout.Panel);
 				MobileHudArtwork.Nine("ChatPanel", layout.Panel, Color.White, layout.Scale);
 				Main.spriteBatch.Draw(TextureAssets.MagicPixel.Value, new Rectangle(layout.Panel.Left + 2, layout.Input.Top - 2,
 					layout.Panel.Width - 4, Math.Max(1, (int)(2 * layout.Scale))), Color.Black * .5f);
@@ -229,7 +231,7 @@ public sealed class MobileChatSystem : MobileSystem
 				Utils.DrawBorderString(Main.spriteBatch, T("Send"), layout.Send.Center.ToVector2(), Color.Gold, .8f * layout.Scale, .5f, .5f);
 			}
 			DrawHistory();
-			if (emotes) DrawEmotes();
+			if (emotes) { DrawEmotes(); MobileMenuSystem.RecordHudRegion(MobileInterfaceRegion.Emotes); }
 		}
 		finally {
 			Main.spriteBatch.End();
@@ -343,23 +345,23 @@ public sealed class MobileChatSystem : MobileSystem
 	private void DrawEmotes()
 	{
 		if (groups == null) RefreshGroups();
-		MobileHudArtwork.Nine("EmotePanel", layout.EmotesPanel, Color.White * .92f, layout.Scale);
-		MobileHudArtwork.Nine("EmoteHeader", layout.EmotesTitle, Color.White, layout.Scale);
-		Utils.DrawBorderString(Main.spriteBatch, T("Emotes"), layout.EmotesTitle.Center.ToVector2(), Color.White, 1.25f * layout.Scale, .5f, .5f);
+		MobileHudArtwork.Nine("EmotePanel", layout.EmotesPanel, Color.White * .92f, layout.EmotesScale);
+		MobileHudArtwork.Nine("EmoteHeader", layout.EmotesTitle, Color.White, layout.EmotesScale);
+		Utils.DrawBorderString(Main.spriteBatch, T("Emotes"), layout.EmotesTitle.Center.ToVector2(), Color.White, 1.25f * layout.EmotesScale, .5f, .5f);
 		for (int i = 0; i < 7; i++) {
 			Rectangle bounds = layout.Category(i);
-			MobileHudArtwork.Nine(i == category ? "EmoteHeader" : "Toolbar", bounds, Color.White, layout.Scale * .6f);
+			MobileHudArtwork.Nine(i == category ? "EmoteHeader" : "Toolbar", bounds, Color.White, layout.EmotesScale * .6f);
 			MobileHudArtwork.Icon("Category" + i, bounds, Color.White, .8f);
 		}
 		for (int i = 0; i + emoteRow * 10 < groups[category].Count && i < 30; i++) {
 			Rectangle bounds = layout.EmoteCell(i);
-			MobileHudArtwork.Nine("EmoteSlot", bounds, Color.White * .9f, layout.Scale * .6f);
+			MobileHudArtwork.Nine("EmoteSlot", bounds, Color.White * .9f, layout.EmotesScale * .6f);
 			DrawEmote(groups[category][i + emoteRow * 10], bounds);
 		}
-		MobileHudArtwork.Nine("EmoteHeader", layout.EmotesClose, Color.White, layout.Scale * .6f);
-		Rectangle close = layout.EmotesClose; close.Width = (int)(44 * layout.Scale);
+		MobileHudArtwork.Nine("EmoteHeader", layout.EmotesClose, Color.White, layout.EmotesScale * .6f);
+		Rectangle close = layout.EmotesClose; close.Width = (int)(44 * layout.EmotesScale);
 		MobileHudArtwork.Icon("Close", close, Color.White);
-		Utils.DrawBorderString(Main.spriteBatch, T("Close"), layout.EmotesClose.Center.ToVector2() + new Vector2(12 * layout.Scale, 0), Color.White, 1.05f * layout.Scale, .5f, .5f);
+		Utils.DrawBorderString(Main.spriteBatch, T("Close"), layout.EmotesClose.Center.ToVector2() + new Vector2(12 * layout.EmotesScale, 0), Color.White, 1.05f * layout.EmotesScale, .5f, .5f);
 	}
 	private static void DrawEmote(int id, Rectangle bounds)
 	{

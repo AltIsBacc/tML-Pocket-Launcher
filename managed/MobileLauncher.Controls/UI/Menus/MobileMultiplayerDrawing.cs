@@ -28,6 +28,7 @@ internal sealed partial class MobileMultiplayerSystem
 			else DrawHostOptions();
 			if (notice.Length > 0) Label(notice, layout.Hint, .82f, color: Color.LightGoldenrodYellow);
 		} finally { Main.spriteBatch.End(); }
+		MobileTitleEditor.AfterScreen(MobileInterfaceRegion.MultiplayerBrowser);
 	}
 
 	private void DrawBrowser()

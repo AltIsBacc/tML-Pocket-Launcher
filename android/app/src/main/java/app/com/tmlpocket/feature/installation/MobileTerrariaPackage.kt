@@ -23,27 +23,20 @@ internal object MobileTerrariaPackage {
         return art.takeIf { revision.isFile && revision.readText() == CONTROL_ART_REVISION }
     }
 
-    fun controlArt(context: Context, terrariaRoot: File): File? =
-        convertedControlArt(terrariaRoot)
-            ?: runCatching { GamePackageInstaller(GameStorage(context).packageRoot).convertedTouchArt() }.getOrNull()
-            ?: MobileTerrariaConverter.extractInstalledControlArt(context)
+    fun controlArt(game: InstalledGame?): File? =
+        if (game?.terrariaSource == TerrariaSource.ANDROID) convertedControlArt(game.terrariaRoot) else null
 
-    fun requireLaunchArt(context: Context, game: InstalledGame, mobilePackage: String?): File? {
-        if (game.terrariaSource != TerrariaSource.ANDROID) {
-            // Desktop content supplies the game itself. Mobile art is optional.
-            return runCatching { controlArt(context, game.terrariaRoot) }.getOrNull()
-        }
-        val info = requireInstalled(context, mobilePackage ?: MobileTerrariaChannel.GOOGLE_PLAY.packageName)
+    fun requireLaunchArt(context: Context, game: InstalledGame, installer: GamePackageInstaller): File? {
+        if (game.terrariaSource != TerrariaSource.ANDROID) return null
+        val info = requireInstalled(context, installer.mobileTerrariaPackageName())
         check(inspectArchives(archives(info))) { context.getString(R.string.mobile_art_unsupported) }
-        val art = try {
-            convertedControlArt(game.terrariaRoot)?.takeIf { hasControlSprites(context, it) }
-                ?: MobileTerrariaConverter.extractInstalledControlArt(context, info)
-        } catch (failure: Exception) {
-            throw IllegalStateException(context.getString(R.string.mobile_art_unavailable), failure)
+        return checkNotNull(completeControlArt(context, game.terrariaRoot)) {
+            context.getString(R.string.mobile_art_unavailable)
         }
-        check(hasControlSprites(context, art)) { context.getString(R.string.mobile_art_unavailable) }
-        return art
     }
+
+    fun completeControlArt(context: Context, terrariaRoot: File): File? =
+        convertedControlArt(terrariaRoot)?.takeIf { hasControlSprites(context, it) }
 
     internal fun hasControlSprites(context: Context, root: File): Boolean {
         if (!root.isDirectory) return false

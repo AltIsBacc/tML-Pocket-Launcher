@@ -12,7 +12,6 @@ public partial class MobileInventorySystem
 	private readonly Item[] guideSlot = { new Item() };
 	private static bool TalkingToGuide => Main.LocalPlayer.talkNPC >= 0 && Main.LocalPlayer.talkNPC < Main.maxNPCs
 		&& Main.npc[Main.LocalPlayer.talkNPC] is { active: true, type: NPCID.Guide };
-	private Rectangle GuideModeButton => layout.CraftAt(76, 354, 218, 36);
 
 	private void UpdateGuideSession()
 	{
@@ -55,12 +54,12 @@ public partial class MobileInventorySystem
 
 	private void DrawGuideMode()
 	{
-		if (TextButton(layout.RightTabDefault(0), "×")) {
+		if (TextButton(layout.GuideClose, "×")) {
 			Main.LocalPlayer.SetTalkNPC(-1);
 			CloseGuideSession();
 			return;
 		}
-		if (TextButton(GuideModeButton, T(guideQuery ? "SwitchToCrafting" : "SwitchToGuideQuery"), guideQuery)) SwitchGuideMode();
+		if (TextButton(layout.GuideMode, T(guideQuery ? "SwitchToCrafting" : "SwitchToGuideQuery"), guideQuery)) SwitchGuideMode();
 	}
 
 	private void SwitchGuideMode()
@@ -86,7 +85,7 @@ public partial class MobileInventorySystem
 
 	private void SyncGuideQuerySlot()
 	{
-		if (guideSession && guideQuery && !ReferenceEquals(Main.guideItem, guideSlot[0])) {
+		if (!editorRendering && guideSession && guideQuery && !ReferenceEquals(Main.guideItem, guideSlot[0])) {
 			Main.guideItem = guideSlot[0];
 			Recipe.FindRecipes();
 		}

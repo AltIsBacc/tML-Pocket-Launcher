@@ -61,7 +61,7 @@ export const workspaceNames: Record<NativeWorkspace, string> = {
   'steam-login': 'Steam',
   'steam-library': 'Steam',
   downloads: '下载',
-  'control-packs': '控制布局包',
+  'control-packs': '控制管理',
   'resource-versions': '下载 - 游戏',
   'resource-mods': '下载 - 模组',
   'resource-assets': '下载 - 资源',
@@ -101,13 +101,15 @@ export const profileTitle = (profile: LauncherState['profile']) =>
 function initialState(): LauncherState {
   const hash = location.hash.slice(1).split('/')[0] as Page;
   return {
-    page: Object.hasOwn(pageNames, hash) ? hash : 'home',
+    page: nativeMode && hash === 'patches' ? 'settings'
+      : nativeMode && location.hash.endsWith('/control-packs') ? 'home'
+      : Object.hasOwn(pageNames, hash) ? hash : 'home',
     demo: false,
     profile: 'stable',
     gameTab: 'installed',
     modTab: new URLSearchParams(location.search).get('tab') === 'browse' ? 'browse' : 'installed',
     patchTab: 'builtin',
-    settingsTab: nativeMode && location.hash === '#settings/control-packs' ? 'control-management' : 'appearance',
+    settingsTab: nativeMode && (hash === 'patches' || location.hash === '#settings/patches') ? 'patches' : 'appearance',
     localQuery: '',
     localFilter: 'all',
     localSort: 'name',
@@ -198,8 +200,13 @@ export function LauncherProvider({ children }: { children: ReactNode }) {
       closeDialog(false);
       setNativeWorkspace(null);
       workspaceReturn.current = null;
-      history.replaceState(null, '', '#' + page);
-      setState((current) => ({ ...current, page }));
+      if (nativeMode && page === 'patches') {
+        history.replaceState(null, '', '#settings/patches');
+        setState((current) => ({ ...current, page: 'settings', settingsTab: 'patches' }));
+      } else {
+        history.replaceState(null, '', '#' + page);
+        setState((current) => ({ ...current, page }));
+      }
     },
     [closeDialog],
   );
@@ -309,7 +316,8 @@ export function LauncherProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!nativeWorkspace) return;
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen.current) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !dialogOpen.current &&
+          !document.querySelector('#game-layout-editor[open]')) {
         event.preventDefault();
         closeWorkspace();
       }
@@ -348,7 +356,7 @@ export function LauncherProvider({ children }: { children: ReactNode }) {
     const dark = preferences.theme === 'system' ? systemDark : preferences.theme === 'dark';
     const { dataset } = document.documentElement;
     dataset.theme = dark ? 'dark' : 'light';
-    if (classic) dataset.skin = 'tml';
+    if (preferences.themeStyle !== 'default') dataset.skin = preferences.themeStyle;
     else delete dataset.skin;
     document
       .querySelector('meta[name="theme-color"]')

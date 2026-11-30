@@ -28,7 +28,14 @@
     <string name="game_tools">Game tools</string>
     <string name="game_tools_tuck">Tuck to screen edge</string>
     <string name="game_tools_restore">Show floating game tools</string>
+    <string name="game_tools_simulate_mouse">Simulate a real mouse</string>
     <string name="game_tools_keyboard">Open keyboard</string>
+    <string name="game_tools_edit_controls">Edit control layout</string>
+    <string name="game_tools_edit_inventory">Edit inventory UI</string>
+    <string name="game_tools_edit_hud">Edit gameplay HUD</string>
+    <string name="game_tools_edit_title">Edit title screen</string>
+    <string name="game_tools_edit_title_unavailable">Open the title screen to edit its layout.</string>
+    <string name="game_tools_edit_controls_unavailable">Open the layout editor from gameplay or the pause menu.</string>
     <string name="game_tools_show_fps">Show frame rate</string>
     <string name="game_tools_hide_fps">Hide frame rate</string>
     <string name="game_tools_fps_value">%1$d FPS</string>
@@ -36,5 +43,5 @@
     <string name="game_tools_preparing">Preparing diagnostic ZIP…</string>
     <string name="game_tools_share_failed">Could not share the diagnostic ZIP.</string>
     <string name="mobile_art_unsupported">The installed Terraria package does not contain supported mobile assets. Install the Google Play edition and try again.</string>
-    <string name="mobile_art_unavailable">Could not prepare the mobile touch controls. Check that Google Play Terraria is installed and that the device has free space, then try again.</string>
+    <string name="mobile_art_unavailable">The converted PE touch controls are missing or incomplete. Convert Terraria PE again on the Games page.</string>
 </resources>

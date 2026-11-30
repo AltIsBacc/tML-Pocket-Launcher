@@ -1,13 +1,15 @@
 """Compile the launcher's touch drawing instructions for the Android Canvas renderer.
 
-All artwork is authored on a small pixel grid. The extraction catalog supplies
-names and dimensions. This compiler emits geometry only.
+The extraction catalog supplies the output dimensions. Android rasterizes the
+SVG paths for both in-game textures and launcher previews. The pixel drawing
+helpers also serve the separate inventory skin generator.
 """
 
 import argparse
 import json
 import math
 import colorsys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -1048,6 +1050,29 @@ def render(group, name):
     return s
 
 
+def read_svg_drawings(source, sizes, drawings):
+    root = ET.parse(source).getroot()
+    ns = "{http://www.w3.org/2000/svg}"
+    for group in root.iter(ns + "g"):
+        paths = []
+        for path in group.findall(ns + "path"):
+            def ink(name):
+                value = path.get(name, root.get(name))
+                if value == "none":
+                    return None
+                opacity = float(path.get(name + "-opacity", 1))
+                return value if opacity == 1 else f"#{round(opacity * 255):02x}{value[1:]}"
+
+            width = float(path.get("stroke-width", root.get("stroke-width")))
+            paths.append(["svgPath", path.attrib["d"], ink("fill"), ink("stroke"), width])
+        for key in group.attrib["data-sprites"].split():
+            if source.name == "game-menus.svg" and key.startswith("MenuChrome/"):
+                sizes[key] = [64, 64]
+            if key not in sizes or key in drawings or not paths:
+                raise ValueError(f"Invalid SVG sprite mapping: {key}")
+            drawings[key] = paths
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -1061,14 +1086,20 @@ def main():
     # desktop XNB formats that the Android preview decoder cannot decode.
     for name in ("Category1", "Category3", "DepositAll", "LootAll", "CraftLock"):
         sizes["MobileInventory/" + name] = [32, 32]
-    potions = {"Items/Item_28": "potion-red", "Items/Item_110": "potion-blue", "Items/Item_2349": "potion-gold"}
-    sizes.update({name: [24, 28] for name in potions})
+    sizes.update({f"Items/Item_{item}": [24, 28] for item in (28, 110, 2349)})
+    for name in ("KeyboardGlyph", "PerformanceGlyph", "TrackpadGlyph", "DirectTouchGlyph"):
+        sizes["MobileControls/" + name] = [32, 32]
 
+    svg = {}
+    for source in ("touch-icons.svg", "interface-art.svg", "game-menus.svg"):
+        read_svg_drawings(ASSETS / source, sizes, svg)
+    missing = sizes.keys() - svg.keys()
+    if missing:
+        raise ValueError(f"Missing SVG artwork: {sorted(missing)}")
     drawings = {}
     for path, size in sizes.items():
-        sprite = glyph(potions[path]) if path in potions else render(*path.split("/"))
         viewport = size if path == "MobileInventory/EquipmentGlyphs" else [32, 32]
-        drawings[path] = [size, viewport, sprite.ops]
+        drawings[path] = [size, viewport, svg[path]]
     target.write_text(json.dumps(drawings, separators=(",", ":")), encoding="utf-8")
 
 

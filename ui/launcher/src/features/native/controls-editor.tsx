@@ -4,7 +4,7 @@ import { Button, Icon, Switch } from '../../components/ui';
 import { LabeledSelect } from '../../components/form-controls';
 import { useTranslation } from '../../i18n';
 import { nativeRequest } from '../../native/bridge';
-import type { ControlArtworkMap } from './control-artwork';
+import { useControlArtwork, type ControlArtworkMap } from './control-artwork';
 import { useLauncher } from '../../state/launcher';
 import {
   componentTypes,
@@ -17,8 +17,6 @@ import {
 import { useLayoutGesture } from './use-layout-gesture';
 import { useFloatingPosition } from './use-floating-position';
 import { ButtonSurface } from './game-button';
-
-type Category = 'controls' | 'interface';
 type Viewport = { width: number; height: number };
 type Position = { CenterX: number; CenterY: number; Scale: number };
 type Control = {
@@ -28,6 +26,7 @@ type Control = {
   Action?: number | string;
   TextureName?: string;
   CustomTexture?: string;
+  Name?: string;
   X: number;
   Y: number;
   Size: number;
@@ -39,8 +38,8 @@ type Control = {
   RadialModKeybinds?: string[];
   Launcher?: { Data: ControlData } | null;
 };
-type Preset = { Name: string; Controls: Control[] };
-type Profile = {
+type Preset = { Name: string; Controls: Control[]; UseMobileLayoutPositions?: boolean };
+export type Profile = {
   ControlLayout?: number | string;
   ActiveCustomPresetIndex?: number;
   CustomPresets?: (Preset | null)[];
@@ -57,11 +56,10 @@ type Profile = {
   UIFontScale?: number;
   EdgePadding?: number;
   HotbarOrientation?: number | string;
-  InterfaceLayout?: { FormatVersion: number; Regions: Record<string, Position> };
+  InterfaceLayout?: { FormatVersion: number; Style?: string; Regions: Record<string, Position>; InventoryTextures?: Record<string, string>; InventoryElements?: Record<string, Position>; InventoryElementTextures?: Record<string, string> };
   EnableTouchInput?: boolean;
   HideGameControls?: boolean;
 };
-type PreviewScene = 'world' | 'hotbar' | 'inventory' | 'crafting';
 const layoutKeys = [
   'ControlLayout',
   'ActiveCustomPresetIndex',
@@ -112,76 +110,6 @@ function hotbarGeometry(profile: Profile, viewport: Viewport) {
   };
 }
 
-function interfaceRegions(
-  profile: Profile,
-  { width, height }: Viewport,
-  hotbar: ReturnType<typeof hotbarGeometry>,
-) {
-  const padding = profile.EdgePadding ?? 18;
-  const screenScale = Math.min(width / 1280, height / 576);
-  const inset = Math.ceil(Math.max(18, padding) * screenScale);
-  const topInset = Math.max(2, Math.trunc(4 * screenScale));
-  const usable = width - inset * 2;
-  const scale = Math.min(usable / 1280, (height - 2 * topInset) / 576);
-  const region = (
-    id: string,
-    label: string,
-    x: number,
-    y: number,
-    regionWidth: number,
-    regionHeight: number,
-  ) => ({
-    id,
-    label,
-    x: (x + regionWidth / 2) / width,
-    y: (y + regionHeight / 2) / height,
-    width: regionWidth / width,
-    height: regionHeight / height,
-  });
-  return [
-    {
-      ...region('Hotbar', '快捷栏', hotbar.left, hotbar.top, hotbar.width, hotbar.height),
-      insetX: hotbar.inset / width,
-      insetY: 4 / height,
-    },
-    ...[
-      region(
-        'InventoryItems',
-        '背包格子',
-        inset + 54 * scale,
-        topInset + 4 * scale,
-        498 * scale,
-        248 * scale,
-      ),
-      region(
-        'CoinAmmo',
-        '钱币与弹药',
-        inset + 572 * scale,
-        topInset + 60 * scale,
-        94 * scale,
-        194 * scale,
-      ),
-      region('InventoryActions', '背包操作', inset, topInset, usable, 355 * scale),
-      region(
-        'Equipment',
-        '装备区',
-        width - inset - 460 * scale,
-        topInset,
-        460 * scale,
-        355 * scale,
-      ),
-      region('Crafting', '制作区', width - inset - 460 * scale, topInset, 460 * scale, 400 * scale),
-      region(
-        'CalamityDifficulty',
-        '灾厄难度按钮',
-        width - inset - 260 * scale,
-        topInset + 260 * scale,
-        80 * scale,
-        80 * scale,
-      ),
-    ].map((entry) => ({ ...entry, insetX: inset / width, insetY: topInset / height })),
-  ];
-}
 const ACTIONS = [
   'Jump',
   'Grapple',
@@ -271,7 +199,7 @@ const enumIndex = (value: number | string | undefined, names: readonly string[])
 };
 const isStick = (control: Control) => control.Kind === 0 || control.Kind === 'Joystick';
 const controlLabel = (control: Control, t: ReturnType<typeof useTranslation>['t']) =>
-  control.Launcher?.Data?.name ||
+  control.Launcher?.Data?.name || control.Name ||
   t(
     isStick(control)
       ? ['移动', '瞄准', '钩爪摇杆', '未绑定摇杆'][
@@ -343,166 +271,6 @@ function Artwork({
   ) : null;
 }
 
-function InventorySlot({
-  textures,
-  selected = false,
-  icon,
-  material = 'Slot',
-}: {
-  textures: ControlArtworkMap;
-  selected?: boolean;
-  icon?: string;
-  material?: string;
-}) {
-  const frame = `MobileInventory/${selected ? 'SlotSelected' : material}`;
-  return (
-    <i data-textured={!!textures[frame]}>
-      <Artwork name={frame} textures={textures} fill opacity={selected ? 1 : 0.86} />
-      {icon && (
-        <Artwork name={`MobileInventory/${icon}`} textures={textures} size={0.68} opacity={0.3} />
-      )}
-    </i>
-  );
-}
-
-function InterfaceArtwork({
-  id,
-  hotbar,
-  textures,
-  opacity,
-  showHotbarButtons = true,
-}: {
-  id: string;
-  hotbar: ReturnType<typeof hotbarGeometry>;
-  textures: ControlArtworkMap;
-  opacity: number;
-  showHotbarButtons?: boolean;
-}) {
-  if (id === 'Hotbar')
-    return (
-      <div className="controls-art-hotbar">
-        {showHotbarButtons && (
-          <span
-            className="controls-art-side"
-            style={{
-              width: `${(hotbar.side / hotbar.width) * 100}%`,
-              height: `${(hotbar.side / hotbar.height) * 100}%`,
-            }}
-          >
-            <Artwork name="BackpackIcon" textures={textures} size={0.8} opacity={opacity} />
-          </span>
-        )}
-        <div
-          className="controls-art-hotbar-slots"
-          style={{
-            left: `${((hotbar.side + hotbar.gap) / hotbar.width) * 100}%`,
-            width: `${((hotbar.width - hotbar.side - hotbar.gap) / hotbar.width) * 100}%`,
-            height: `${((hotbar.horizontal ? hotbar.slot : hotbar.height) / hotbar.height) * 100}%`,
-            rowGap: `${(hotbar.gap * 100) / (hotbar.horizontal ? hotbar.slot : hotbar.height)}%`,
-            columnGap: `${(hotbar.gap * 100) / (hotbar.width - hotbar.side - hotbar.gap)}%`,
-            gridTemplateColumns: `repeat(${hotbar.horizontal ? 10 : 2}, minmax(0, 1fr))`,
-            gridTemplateRows: `repeat(${hotbar.horizontal ? 1 : 5}, minmax(0, 1fr))`,
-            gridAutoFlow: 'column',
-          }}
-        >
-          {Array.from({ length: 10 }, (_, index) => (
-            <InventorySlot key={index} textures={textures} selected={index === 0} />
-          ))}
-        </div>
-        {showHotbarButtons && (
-          <span
-            className="controls-art-side"
-            style={{
-              top: `${((hotbar.settingsY - hotbar.top) / hotbar.height) * 100}%`,
-              width: `${(hotbar.side / hotbar.width) * 100}%`,
-              height: `${(hotbar.side / hotbar.height) * 100}%`,
-            }}
-          >
-            <Artwork name="Settings" textures={textures} size={0.8} opacity={opacity} />
-          </span>
-        )}
-      </div>
-    );
-  if (id === 'InventoryItems')
-    return (
-      <div className="controls-art-slots inventory">
-        {Array.from({ length: 50 }, (_, index) => (
-          <InventorySlot key={index} textures={textures} selected={index === 0} />
-        ))}
-      </div>
-    );
-  if (id === 'CoinAmmo')
-    return (
-      <div className="controls-art-slots coin-ammo">
-        {Array.from({ length: 8 }, (_, index) => (
-          <InventorySlot
-            key={index}
-            textures={textures}
-            icon={index < 4 ? 'EmptyCoin' : 'EmptyAmmo'}
-          />
-        ))}
-      </div>
-    );
-  if (id === 'Equipment')
-    return (
-      <div className="controls-art-equipment">
-        {Array.from({ length: 16 }, (_, index) => (
-          <InventorySlot
-            key={index}
-            textures={textures}
-            material={index % 3 === 0 ? 'SlotGreen' : index % 3 === 1 ? 'SlotTeal' : 'SlotPurple'}
-            icon={
-              [
-                'EmptyHead',
-                'EmptyBody',
-                'EmptyLegs',
-                'EmptyAccessory',
-                'EmptyDye',
-                'EmptyGrapple',
-                'EmptyMount',
-                'EmptyPet',
-              ][index % 8]
-            }
-          />
-        ))}
-      </div>
-    );
-  if (id === 'Crafting')
-    return (
-      <div className="controls-art-crafting">
-        <div className="controls-art-categories">
-          {Array.from({ length: 6 }, (_, index) => (
-            <InventorySlot
-              key={index}
-              textures={textures}
-              icon={`Category${[0, 2, 4, 5, 8, 9][index]}`}
-            />
-          ))}
-        </div>
-        <div className="controls-art-slots recipes">
-          {Array.from({ length: 15 }, (_, index) => (
-            <InventorySlot key={index} textures={textures} />
-          ))}
-        </div>
-        <span className="controls-art-craft-button">
-          <Artwork name="MobileInventory/Craft" textures={textures} />
-        </span>
-      </div>
-    );
-  if (id === 'InventoryActions')
-    return (
-      <div className="controls-art-actions">
-        {['QuickStack', 'Sort', 'Restock', 'CraftLock', 'Settings'].map((name) => (
-          <span key={name}>
-            <Artwork name={`MobileInventory/${name}`} textures={textures} size={0.82} />
-          </span>
-        ))}
-      </div>
-    );
-  if (id === 'CalamityDifficulty') return <div className="controls-art-difficulty">☠</div>;
-  return null;
-}
-
 function ControlArtwork({
   control,
   mode,
@@ -518,7 +286,7 @@ function ControlArtwork({
   builtIn: boolean;
   jumpHint: boolean;
 }) {
-  if (control.CustomTexture?.startsWith('data:image/png;base64,')) {
+  if (!data?.paintOverTexture && control.CustomTexture?.startsWith('data:image/png;base64,')) {
     return (
       <img className="controls-art-texture" src={control.CustomTexture} alt="" draggable={false} />
     );
@@ -552,14 +320,12 @@ function ControlArtwork({
     );
   }
   const buttonAction = ACTIONS[enumIndex(control.Action, ACTIONS)];
-  const toolbarGlyph: Record<string, string> = { PerformanceDisplay: '▂▄▆', TogglePointerMode: '▣', ShowKeyboard: '⌨' };
+  const toolbarGlyph: Record<string, string> = { PerformanceDisplay: 'PerformanceGlyph', TogglePointerMode: 'DirectTouchGlyph', ShowKeyboard: 'KeyboardGlyph' };
   if (!isStick(control) && toolbarGlyph[buttonAction]) {
     return (
       <>
         <Artwork name="PhoneTealCircle" textures={textures} />
-        <span className="controls-art-pointer-mode" aria-hidden="true">
-          {toolbarGlyph[buttonAction]}
-        </span>
+        <Artwork name={toolbarGlyph[buttonAction]} textures={textures} size={0.675} />
       </>
     );
   }
@@ -642,7 +408,7 @@ function ControlArtwork({
         <>
           <span
             className="controls-art-toolbar"
-            style={{ borderImageSource: `url("${textures.HudToolbar}")` }}
+            style={{ borderImageSource: textures.HudToolbar ? `url("${textures.HudToolbar}")` : undefined }}
           />
           <Artwork name={glyph} textures={textures} size={0.72} opacity={0.95} />
         </>
@@ -778,6 +544,19 @@ function ControlArtwork({
   return <span className="controls-art-button">{symbol}</span>;
 }
 
+export function ControlFace({ entry, textures, builtIn, mode, jumpHint, width, height }: {
+  entry: Control; textures: ControlArtworkMap; builtIn: boolean; mode: number;
+  jumpHint: boolean; width: number; height: number;
+}) {
+  const data = entry.Launcher?.Data;
+  return <>
+    {data?.type === 'button' && (!entry.CustomTexture || data.paintOverTexture === true) && <ButtonSurface data={data} width={width} height={height} />}
+    <ControlArtwork control={entry} mode={mode === 1 ? 'Advanced' : 'Simple'} data={data}
+      textures={textures} builtIn={builtIn} jumpHint={jumpHint} />
+    {data?.type === 'radialmenu' && <RadialPreview data={data} />}
+  </>;
+}
+
 function defaultControls(
   profile: Profile,
   mode: number,
@@ -865,24 +644,6 @@ function defaultControls(
 
 const STICK_ROLES = ['Move', 'Aim', 'Grapple', 'Unbound'];
 const STICK_LABELS = ['移动', '瞄准', '钩爪', '无绑定'];
-const KEYBOARD_KEYS = [
-  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
-  ...[
-    'SPACE',
-    'RETURN',
-    'ESCAPE',
-    'TAB',
-    'UP',
-    'DOWN',
-    'LEFT',
-    'RIGHT',
-    'LSHIFT',
-    'LCTRL',
-    'LALT',
-    'BACKSPACE',
-  ],
-  ...Array.from({ length: 12 }, (_, index) => 'F' + (index + 1)),
-];
 const KEY_BINDINGS: [string, string][] = [
   ['UNKNOWN', '无绑定'],
   ...ACTIONS.flatMap((action, index): [string, string][] =>
@@ -893,10 +654,9 @@ const KEY_BINDINGS: [string, string][] = [
   ['MOUSE_LEFT', '鼠标左键'],
   ['MOUSE_RIGHT', '鼠标右键'],
   ['MOUSE_MIDDLE', '鼠标中键'],
-  ...KEYBOARD_KEYS.map((key): [string, string] => ['KEYBOARD_' + key, key]),
 ];
 
-function controlBounds(entry: Control, profile: Profile, customMode: boolean, viewport: Viewport) {
+export function controlBounds(entry: Control, profile: Profile, customMode: boolean, viewport: Viewport) {
   const data = entry.Launcher?.Data;
   const action = enumIndex(entry.Action, ACTIONS);
   const size =
@@ -918,18 +678,58 @@ function controlBounds(entry: Control, profile: Profile, customMode: boolean, vi
   return { x, y, width, height };
 }
 
-export function ControlsEditor({ controlTextures, onClose }: {
-  controlTextures: ControlArtworkMap;
+export function previewLayout(profile: Profile, viewport: Viewport) {
+  const mode = enumIndex(profile.ControlLayout ?? defaultControlMode, [
+    'Simple',
+    'Advanced',
+    'Custom',
+  ]);
+  const presetIndex = clamp(profile.ActiveCustomPresetIndex ?? 0, 0, 3);
+  const preset = profile.CustomPresets?.[presetIndex];
+  const customControls = mode === 2 && !preset?.UseMobileLayoutPositions ? preset?.Controls : undefined;
+  const builtInMode = mode === 2 ? defaultControlMode : mode;
+  const hotbar = hotbarGeometry(profile, viewport);
+  const savedHotbar = profile.InterfaceLayout?.FormatVersion === 1 ? profile.InterfaceLayout.Regions?.Hotbar : undefined;
+  let hotbarPosition: Position | undefined;
+  if (savedHotbar) {
+    const maxScale = Math.min((viewport.width - 2 * hotbar.inset) / hotbar.width, (viewport.height - 8) / hotbar.height);
+    const scale = clamp(savedHotbar.Scale, 0.5, clamp(maxScale, 0.5, 2));
+    const insetX = Math.min(0.5, (hotbar.inset + hotbar.width * scale / 2) / viewport.width);
+    const insetY = Math.min(0.5, (4 + hotbar.height * scale / 2) / viewport.height);
+    hotbarPosition = { CenterX: clamp(savedHotbar.CenterX, insetX, 1 - insetX), CenterY: clamp(savedHotbar.CenterY, insetY, 1 - insetY), Scale: scale };
+  }
+  const positioned =
+    customControls ??
+    defaultControls(
+      profile,
+      builtInMode,
+      viewport,
+      hotbar,
+      hotbarPosition,
+    );
+  const controls = mode === 2 && preset?.UseMobileLayoutPositions
+    ? positioned.map((slot) => {
+        const skin = preset.Controls.find((entry) => entry.Id === slot.Id);
+        return skin ? { ...slot, CustomTexture: skin.CustomTexture } : slot;
+      })
+    : positioned;
+  return { mode, presetIndex, preset, customControls, builtInMode, controls };
+}
+
+export function ControlsEditor({ packId, active, showGameBackground, onBackgroundChange, onClose }: {
+  showGameBackground: boolean;
+  onBackgroundChange: (show: boolean) => void;
+  packId?: string;
+  active: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { notify } = useLauncher();
-  const [category, setCategory] = useState<Category>('controls');
+  const { nativeState, notify } = useLauncher();
   const [profile, setProfile] = useState<Profile>();
+  const controlTextures = useControlArtwork(nativeState, profile);
   const [failure, setFailure] = useState('');
   const [pending, setPending] = useState(false);
   const [selected, setSelected] = useState('');
-  const [scene, setScene] = useState<PreviewScene>('world');
   const [viewport, setViewport] = useState<Viewport>();
   const [showToolbar, setShowToolbar] = useState(true);
   const [grid, setGrid] = useState(true);
@@ -966,13 +766,6 @@ export function ControlsEditor({ controlTextures, onClose }: {
     if (!profile) requestClose();
     else setPanel(panel === 'menu' ? undefined : 'menu');
   };
-  const changeCategory = (next: Category) => {
-    if (next === category) return;
-    setCategory(next);
-    setScene(next === 'controls' ? 'world' : 'hotbar');
-    setSelected(next === 'controls' ? '' : 'Hotbar');
-    setPanel(undefined);
-  };
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
@@ -1000,7 +793,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
 
   useEffect(() => {
     let mounted = true;
-    void nativeRequest<Profile>('controls.read').then(
+    void nativeRequest<Profile>(packId ? 'controls.packs.read' : 'controls.read', { id: packId }).then(
       (value) => {
         if (!mounted) return;
         saved.current = value;
@@ -1013,9 +806,9 @@ export function ControlsEditor({ controlTextures, onClose }: {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [packId]);
 
-  const controlEditor = category === 'controls';
+  const dirty = profile && layoutKeys.some((key) => profile[key] !== saved.current?.[key]);
   const edit = (changes: Partial<Profile>) => {
     if (!profile) return;
     history.current.past = [...history.current.past.slice(-39), profile];
@@ -1037,17 +830,20 @@ export function ControlsEditor({ controlTextures, onClose }: {
     setPending(true);
     setFailure('');
     try {
-      await nativeRequest('controls.save', {
-        category: 'layout',
-        settings: Object.fromEntries(
-          layoutKeys
-            .filter((key) => profile[key] !== saved.current?.[key])
-            .map((key) => [key, profile[key]]),
-        ),
-      });
-      saved.current = profile;
+      if (dirty) {
+        await nativeRequest(packId ? 'controls.packs.edit' : 'controls.save', {
+          id: packId,
+          category: 'layout',
+          settings: Object.fromEntries(
+            layoutKeys
+              .filter((key) => profile[key] !== saved.current?.[key])
+              .map((key) => [key, profile[key]]),
+          ),
+        });
+        saved.current = profile;
+      }
       onClose();
-      notify(t('布局已保存，下次启动游戏时生效。'));
+      notify(t(active ? '布局已保存，下次启动游戏时生效。' : '布局包已保存'));
     } catch (error) {
       setFailure(error instanceof Error ? error.message : '布局保存失败');
     } finally {
@@ -1067,55 +863,9 @@ export function ControlsEditor({ controlTextures, onClose }: {
   });
 
   const renderEditor = (profile: Profile, viewport: Viewport) => {
-    const mode = enumIndex(profile.ControlLayout ?? defaultControlMode, [
-      'Simple',
-      'Advanced',
-      'Custom',
-    ]);
-    const presetIndex = clamp(profile.ActiveCustomPresetIndex ?? 0, 0, 3);
-    const preset = profile.CustomPresets?.[presetIndex];
-    const customControls = mode === 2 ? preset?.Controls : undefined;
-    const builtInMode = mode === 2 ? defaultControlMode : mode;
-    const hotbar = hotbarGeometry(profile, viewport);
-    const regions = interfaceRegions(profile, viewport, hotbar);
-    const region = regions.find((entry) => entry.id === selected) ?? regions[0];
-    const positions =
-      profile.InterfaceLayout?.FormatVersion === 1 ? profile.InterfaceLayout.Regions : {};
-    const maxScale = (entry: typeof region) =>
-      clamp(
-        Math.min((1 - 2 * entry.insetX) / entry.width, (1 - 2 * entry.insetY) / entry.height),
-        0.5,
-        2,
-      );
-    const locateRegion = (entry: typeof region) => {
-      const position = positions?.[entry.id];
-      if (!position) return { CenterX: entry.x, CenterY: entry.y, Scale: 1 };
-      const scale = clamp(position.Scale, 0.5, maxScale(entry));
-      const insetX = entry.insetX + (entry.width * scale) / 2;
-      const insetY = entry.insetY + (entry.height * scale) / 2;
-      return {
-        CenterX: clamp(position.CenterX, Math.min(0.5, insetX), Math.max(0.5, 1 - insetX)),
-        CenterY: clamp(position.CenterY, Math.min(0.5, insetY), Math.max(0.5, 1 - insetY)),
-        Scale: scale,
-      };
-    };
-    const controls =
-      customControls ??
-      defaultControls(
-        profile,
-        builtInMode,
-        viewport,
-        hotbar,
-        positions?.Hotbar ? locateRegion(regions[0]) : undefined,
-      );
+    const { mode, presetIndex, preset, customControls, builtInMode, controls } = previewLayout(profile, viewport);
     const control = controls.find((entry) => entry.Id === selected);
     const selectionOnly = panel === 'selection';
-    const editRegion = (id: string, position?: Position) => {
-      const next = { ...positions };
-      if (position) next[id] = position;
-      else delete next[id];
-      edit({ InterfaceLayout: { FormatVersion: 1, Regions: next } });
-    };
     const editPreset = (next: Control[] | null, name = preset?.Name) => {
       const presets = Array.from(
         { length: 4 },
@@ -1144,7 +894,8 @@ export function ControlsEditor({ controlTextures, onClose }: {
         },
       ]);
       setSelected(Id);
-      setPanel(undefined);
+      setSelectionPanelRight(false);
+      setPanel('selection');
     };
     const duplicate = () => {
       if (!control) return;
@@ -1155,96 +906,58 @@ export function ControlsEditor({ controlTextures, onClose }: {
       ]);
       setSelected(Id);
     };
-    const regionPosition = locateRegion(region);
-    const controlData = control?.Launcher?.Data;
-
-    const sceneRegions = regions.filter(({ id }) => {
-      if (scene === 'world' || scene === 'hotbar') return id === 'Hotbar';
-      return id !== 'Hotbar' && id !== (scene === 'crafting' ? 'Equipment' : 'Crafting');
+    const selectedBox = control && !previewOnly
+      ? controlBounds(control, profile, !!customControls, viewport)
+      : undefined;
+    const savedData = control?.Launcher?.Data;
+    const bounds = control && controlBounds(control, profile, !!customControls, viewport);
+    const nativeBinding = (action: number | string | undefined, keyboard?: string, mod?: string) => {
+      const name = ACTIONS[enumIndex(action ?? 22, ACTIONS)];
+      if (name === 'KeyboardKey' && keyboard) return 'NATIVE_KEYBOARD_' + keyboard;
+      if (name === 'ModKeybind' && mod) return 'TRIGGER_' + mod;
+      return name === 'Unbound' ? 'UNKNOWN' : 'ACTION_' + name;
+    };
+    const controlData: ControlData | undefined = savedData ?? (control && bounds && {
+      type: isStick(control) ? 'joystick' : enumIndex(control.Kind, ['Joystick', 'Button', 'RadialMenu']) === 2 ? 'radialmenu' : 'button',
+      name: control.Name || controlLabel(control, t),
+      width: (bounds.width * viewport.width) / (viewport.height * control.Size),
+      height: bounds.height / control.Size,
+      shape: 'CIRCLE',
+      keycode: nativeBinding(control.Action, control.KeyboardKey, control.ModKeybind),
+      sectorCount: 4,
+      sectors: Array.from({ length: 4 }, (_, i) => ({
+        keycode: nativeBinding(control.RadialActions?.[i], control.RadialKeyboardKeys?.[i], control.RadialModKeybinds?.[i]),
+        label: String(i + 1),
+      })),
     });
-    const sceneSelection: Record<PreviewScene, string> = {
-      world: '',
-      hotbar: 'Hotbar',
-      inventory: 'InventoryItems',
-      crafting: 'Crafting',
-    };
-    const selectScene = (next: PreviewScene) => {
-      setScene(next);
-      if (category === 'interface') setSelected(sceneSelection[next] || 'Hotbar');
-    };
-    const renderRegionArt = (entry: (typeof regions)[number], interactive: boolean) => {
-      const current = locateRegion(entry);
-      return interactive ? (
-        <button
-          key={entry.id}
-          type="button"
-          aria-label={t(entry.label)}
-          aria-pressed={!previewOnly && entry.id === selected}
-          disabled={previewOnly || pending}
-          className={`controls-preview-node controls-preview-region controls-region-${entry.id}`}
-          style={{
-            left: `${current.CenterX * 100}%`,
-            top: `${current.CenterY * 100}%`,
-            width: `${entry.width * current.Scale * 100}%`,
-            height: `${entry.height * current.Scale * 100}%`,
-          }}
-          {...dragProps({
-            id: entry.id,
-            box: {
-              x: current.CenterX,
-              y: current.CenterY,
-              width: entry.width * current.Scale,
-              height: entry.height * current.Scale,
-            },
-            insetX: entry.insetX,
-            insetY: entry.insetY,
-            fitSize: (w, h) => {
-              const scale = clamp(
-                Math.max(w / entry.width, h / entry.height),
-                0.5,
-                maxScale(entry),
-              );
-              return { width: entry.width * scale, height: entry.height * scale };
-            },
-            commit: (box) =>
-              editRegion(entry.id, {
-                CenterX: box.x,
-                CenterY: box.y,
-                Scale: box.width / entry.width,
-              }),
-          })}
-        >
-          <InterfaceArtwork
-            id={entry.id}
-            hotbar={hotbar}
-            textures={controlTextures}
-            opacity={profile.Opacity ?? 0.78}
-            showHotbarButtons={!customControls}
-          />
-          <span className="controls-region-label">{t(entry.label)}</span>
-          <span className="controls-resize-handle" aria-hidden="true" />
-        </button>
-      ) : (
-        <div
-          key={entry.id}
-          aria-hidden="true"
-          className={`controls-preview-region controls-region-art controls-region-${entry.id}`}
-          style={{
-            left: `${current.CenterX * 100}%`,
-            top: `${current.CenterY * 100}%`,
-            width: `${entry.width * current.Scale * 100}%`,
-            height: `${entry.height * current.Scale * 100}%`,
-          }}
-        >
-          <InterfaceArtwork
-            id={entry.id}
-            hotbar={hotbar}
-            textures={controlTextures}
-            opacity={profile.Opacity ?? 0.78}
-            showHotbarButtons={false}
-          />
-        </div>
-      );
+    const updateProperties = (changes: Partial<ControlData>) => {
+      if (!control || !bounds || !controlData) return;
+      if (!savedData && isStick(control) && changes.name !== undefined) {
+        editControl(control.Id, { Name: changes.name });
+        return;
+      }
+      const data = { ...controlData, ...changes };
+      const key = String(data.keycode ?? '');
+      if (!savedData && controlData.type === 'button' && changes.keycode !== undefined) {
+        if (key.startsWith('NATIVE_KEYBOARD_')) {
+          editControl(control.Id, { Action: 33, KeyboardKey: key.slice(16) });
+          return;
+        }
+        if (key.startsWith('ACTION_') || key === 'UNKNOWN') {
+          editControl(control.Id, { Action: key === 'UNKNOWN' ? 22 : ACTIONS.indexOf(key.slice(7)) });
+          return;
+        }
+      }
+      // Keep gesture-based actions (grapple, potion wheel, etc.) on the native input path.
+      const action = key.startsWith('ACTION_') ? ACTIONS.indexOf(key.slice(7)) : -1;
+      const nativeButton = data.type === 'button' && action >= 0 && !data.isToggle;
+      const visualEdit = ['shape', 'polygonPoints', 'bgColor', 'textColor', 'strokeColor', 'opacity',
+        'borderOpacity', 'textOpacity', 'strokeWidth', 'cornerRadius', 'name'].some(field => field in changes);
+      editControl(control.Id, {
+        ...(!savedData && { X: clamp(bounds.x - bounds.width / 2), Y: clamp(bounds.y - bounds.height / 2) }),
+        Action: nativeButton ? action : 32,
+        Launcher: { Data: { ...data, nativeButton, ...(control.CustomTexture && visualEdit && { paintOverTexture: true }) } },
+      });
     };
 
     return (
@@ -1260,15 +973,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
             <div
               className="controls-preview"
               ref={preview}
-              aria-label={
-                scene === 'world'
-                  ? t('游戏场景预览')
-                  : scene === 'hotbar'
-                    ? t('快捷栏预览')
-                    : scene === 'crafting'
-                      ? t('制作界面预览')
-                      : t('背包界面预览')
-              }
+              aria-label={t('游戏控制')}
               onClick={(event) => {
                 if (
                   event.target === event.currentTarget &&
@@ -1277,13 +982,11 @@ export function ControlsEditor({ controlTextures, onClose }: {
                 )
                   clearSelection();
               }}
+              data-game-background={showGameBackground}
               data-grid={grid && !previewOnly}
-              data-scene={scene}
-              data-native-artwork={!!controlTextures.JoystickPad}
+              data-native-artwork={!!controlTextures?.JoystickPad}
             >
-              {controlEditor && sceneRegions.map((entry) => renderRegionArt(entry, false))}
-              {controlEditor
-                ? controls.map((entry) => {
+              {controlTextures && controls.map((entry) => {
                     const { x, y, width, height } = controlBounds(
                       entry,
                       profile,
@@ -1320,7 +1023,8 @@ export function ControlsEditor({ controlTextures, onClose }: {
                           opacity:
                             data?.isVisible === false
                               ? 0.28
-                              : !data && [13, 14, 16].includes(enumIndex(entry.Action, ACTIONS))
+                              : (!previewOnly && !showGameBackground) ||
+                                  (!data && [13, 14, 16].includes(enumIndex(entry.Action, ACTIONS)))
                                 ? 1
                                 : (profile.Opacity ?? 0.78),
                           rotate: data ? `${Number(data.rotation ?? 0)}deg` : undefined,
@@ -1410,23 +1114,30 @@ export function ControlsEditor({ controlTextures, onClose }: {
                           },
                         }))}
                       >
-                        {data?.type === 'button' && !entry.CustomTexture && (
-                          <ButtonSurface data={data} width={width * viewport.width} height={height * viewport.height} />
-                        )}
-                        <ControlArtwork
-                          control={entry}
-                          mode={builtInMode === 1 ? 'Advanced' : 'Simple'}
-                          data={data}
-                          textures={controlTextures}
-                          builtIn={!customControls}
-                          jumpHint={profile.JoystickUpJumps !== false}
-                        />
-                        {data?.type === 'radialmenu' && <RadialPreview data={data} />}
+                        <ControlFace entry={entry} textures={controlTextures} builtIn={!customControls}
+                          mode={builtInMode} jumpHint={profile.JoystickUpJumps !== false}
+                          width={width * viewport.width} height={height * viewport.height} />
                         <span className="controls-resize-handle" aria-hidden="true" />
                       </button>
                     );
-                  })
-                : sceneRegions.map((entry) => renderRegionArt(entry, true))}
+                  })}
+              {selectedBox && (
+                <div className="controls-selection-actions" style={{
+                  left: `clamp(50px, ${selectedBox.x * 100}%, calc(100% - 50px))`,
+                  top: selectedBox.y < 0.5
+                    ? `min(calc(${(selectedBox.y + selectedBox.height / 2) * 100}% + 6px), calc(100% - 50px))`
+                    : `max(4px, calc(${(selectedBox.y - selectedBox.height / 2) * 100}% - 50px))`,
+                }}>
+                  <Button symbol="copy" aria-label={t('复制控件')} title={t('复制控件')}
+                    disabled={pending || controls.length >= 256} onClick={duplicate} />
+                  <Button symbol="trash" aria-label={t('删除控件')} title={t('删除控件')}
+                    disabled={pending} onClick={() => {
+                      editPreset(controls.filter((entry) => entry.Id !== selected));
+                      setSelected('');
+                      if (selectionOnly) setPanel(undefined);
+                    }} />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1443,7 +1154,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
               {componentTypes.map(([type, label], kind) => (
                 <Button
                   key={type}
-                  symbol={type === 'joystick' ? 'game' : type === 'radialmenu' ? 'sun' : 'plus'}
+                  symbol={type === 'joystick' ? 'joystick' : type === 'radialmenu' ? 'wheel' : 'keycap'}
                   onClick={() =>
                     newControl(kind, {
                       type,
@@ -1474,11 +1185,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
           >
             <div className="controls-inspector-header" {...inspectorPosition.handle}>
               <h3>
-                {controlEditor
-                  ? control
-                    ? controlLabel(control, t)
-                    : t('控件属性')
-                  : t(region.label)}
+                {control ? controlLabel(control, t) : t('控件属性')}
               </h3>
               <Button
                 aria-label={t('关闭属性')}
@@ -1488,8 +1195,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
               />
             </div>
             <fieldset disabled={pending} inert={pending}>
-              {controlEditor ? (
-                <>
+
                   {!selectionOnly && (
                     <>
                       <LabeledSelect
@@ -1550,30 +1256,15 @@ export function ControlsEditor({ controlTextures, onClose }: {
                   )}
                   {control && (
                     <>
-                      <div className="controls-editor-actions">
-                        <Button disabled={controls.length >= 256} onClick={duplicate}>
-                          {t('复制控件')}
-                        </Button>
-                        <Button
-                          onClick={() => {
-                            editPreset(controls.filter((entry) => entry.Id !== selected));
-                            setSelected('');
-                            if (selectionOnly) setPanel(undefined);
-                          }}
-                        >
-                          {t('删除控件')}
-                        </Button>
-                      </div>
                       {controlData && (
                         <ControlBindings
                           key={`bindings-${control.Id}`}
                           data={controlData}
-                          actions={KEY_BINDINGS}
-                          edit={(changes) =>
-                            editControl(control.Id, {
-                              Launcher: { Data: { ...controlData, ...changes } },
-                            })
-                          }
+                          actions={controlData.type === 'button' ? [
+                            ...KEY_BINDINGS,
+                            ...[19, 20, 31].map((i) => [`ACTION_${ACTIONS[i]}`, ACTION_LABELS[i]] as const),
+                          ] : KEY_BINDINGS}
+                          edit={updateProperties}
                         />
                       )}
                       <Range
@@ -1586,8 +1277,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
                       />
                       <ControlTexturePicker
                         key={'texture-' + control.Id}
-                        value={control.CustomTexture}
-                        onChange={(CustomTexture) => editControl(control.Id, { CustomTexture })}
+                        onChange={(CustomTexture) => editControl(control.Id, { CustomTexture, ...(savedData && { Launcher: { Data: { ...savedData, paintOverTexture: false } } }) })}
                       />
                       <Range
                         label="控件横向位置"
@@ -1613,7 +1303,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
                           onChange={(Multitouch) => editControl(control.Id, { Multitouch })}
                         />
                       </label>
-                      {!controlData && isStick(control) && (
+                      {isStick(control) && !control.Launcher && (
                         <LabeledSelect
                           className="controls-field"
                           label={t('摇杆用途')}
@@ -1627,69 +1317,12 @@ export function ControlsEditor({ controlTextures, onClose }: {
                           options={STICK_LABELS.map((label, index) => [String(index), t(label)])}
                         />
                       )}
-                      {!controlData &&
-                        !isStick(control) &&
-                        (control.Kind === 2 || control.Kind === 'RadialMenu' ? (
-                          Array.from({ length: 4 }, (_, slot) => (
-                            <LabeledSelect
-                              key={slot}
-                              className="controls-field"
-                              label={t('轮盘动作 {number}', { number: slot + 1 })}
-                              value={String(
-                                enumIndex(control.RadialActions?.[slot] ?? 22, ACTIONS),
-                              )}
-                              onChange={(value) =>
-                                editControl(control.Id, {
-                                  RadialActions: Array.from({ length: 4 }, (_, i) =>
-                                    i === slot ? Number(value) : (control.RadialActions?.[i] ?? 22),
-                                  ),
-                                })
-                              }
-                              options={ACTION_LABELS.map((label, index) => [
-                                String(index),
-                                t(label),
-                                [19, 20, 21, 32].includes(index),
-                              ])}
-                            />
-                          ))
-                        ) : (
-                          <LabeledSelect
-                            className="controls-field"
-                            label={t('按键动作')}
-                            value={String(enumIndex(control.Action ?? 22, ACTIONS))}
-                            onChange={(value) =>
-                              editControl(control.Id, {
-                                Action: Number(value),
-                                TextureName: '',
-                              })
-                            }
-                            options={ACTION_LABELS.map((label, index) => [
-                              String(index),
-                              t(label),
-                              [21, 32].includes(index),
-                            ])}
-                          />
-                        ))}
-                      {!controlData && enumIndex(control.Action, ACTIONS) === 31 && (
-                        <label className="controls-field">
-                          {t('模组按键标识')}
-                          <input
-                            value={control.ModKeybind ?? ''}
-                            onChange={(event) =>
-                              editControl(control.Id, { ModKeybind: event.target.value })
-                            }
-                          />
-                        </label>
-                      )}
-                      {!controlData && enumIndex(control.Action, ACTIONS) === 33 && (
-                        <label className="controls-field">
-                          {t('键盘按键')}
-                          <input
-                            value={control.KeyboardKey ?? ''}
-                            onChange={(event) =>
-                              editControl(control.Id, { KeyboardKey: event.target.value })
-                            }
-                          />
+                      {(controlData?.keycode === 'ACTION_ModKeybind' || String(controlData?.keycode).startsWith('TRIGGER_')) && (
+                        <label className="controls-field">{t('模组按键标识')}
+                          <input value={String(controlData?.keycode).startsWith('TRIGGER_') ? String(controlData?.keycode).slice(8) : control.ModKeybind ?? ''}
+                            onChange={(event) => savedData && String(savedData.keycode).startsWith('TRIGGER_')
+                              ? updateProperties({ keycode: 'TRIGGER_' + event.target.value })
+                              : editControl(control.Id, { ModKeybind: event.target.value })} />
                         </label>
                       )}
                     </>
@@ -1713,14 +1346,14 @@ export function ControlsEditor({ controlTextures, onClose }: {
                         step={0.01}
                         onChange={(Opacity) => edit({ Opacity })}
                       />
-                      <Range
+                      {active && <Range
                         label="摇杆死区"
                         value={profile.JoystickDeadzone ?? 0.25}
                         min={0.05}
                         max={0.55}
                         step={0.05}
                         onChange={(JoystickDeadzone) => edit({ JoystickDeadzone })}
-                      />
+                      />}
                       {(
                         [
                           ['JoystickUpJumps', '上推跳跃', true],
@@ -1729,7 +1362,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
                           ['EnableTouchInput', '启用触摸输入', true],
                           ['HideGameControls', '隐藏游戏控件', false],
                         ] as const
-                      ).map(([key, label, defaultValue]) => (
+                      ).filter(([key]) => active || key === 'ShowTopButtons').map(([key, label, defaultValue]) => (
                         <label className="controls-toggle" key={key}>
                           {t(label)}
                           <Switch
@@ -1751,88 +1384,6 @@ export function ControlsEditor({ controlTextures, onClose }: {
                       {t('恢复预设')}
                     </Button>
                   )}
-                </>
-              ) : (
-                <>
-                  <LabeledSelect
-                    className="controls-field"
-                    label={t('界面区域')}
-                    value={region.id}
-                    onChange={(id) => {
-                      setSelected(id);
-                      if (id === 'Hotbar') setScene('hotbar');
-                      else if (id === 'Crafting') setScene('crafting');
-                      else if (id === 'Equipment' || scene === 'hotbar') setScene('inventory');
-                    }}
-                    options={regions.map((entry) => [entry.id, t(entry.label)])}
-                  />
-                  <LabeledSelect
-                    className="controls-field"
-                    label={t('快捷栏方向')}
-                    value={String(enumIndex(profile.HotbarOrientation, ['Vertical', 'Horizontal']))}
-                    onChange={(value) => edit({ HotbarOrientation: Number(value) })}
-                    options={[
-                      ['0', t('纵向')],
-                      ['1', t('横向')],
-                    ]}
-                  />
-                  <Range
-                    label="区域大小"
-                    value={regionPosition.Scale}
-                    min={0.5}
-                    max={maxScale(region)}
-                    step={0.01}
-                    onChange={(Scale) => editRegion(region.id, { ...regionPosition, Scale })}
-                  />
-                  <Range
-                    label="区域横向位置"
-                    value={regionPosition.CenterX}
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    onChange={(CenterX) => editRegion(region.id, { ...regionPosition, CenterX })}
-                  />
-                  <Range
-                    label="区域纵向位置"
-                    value={regionPosition.CenterY}
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    onChange={(CenterY) => editRegion(region.id, { ...regionPosition, CenterY })}
-                  />
-                  <Range
-                    label="游戏字体大小"
-                    value={profile.UIFontScale ?? 1.18}
-                    min={0.9}
-                    max={1.4}
-                    step={0.02}
-                    onChange={(UIFontScale) => edit({ UIFontScale })}
-                  />
-                  <Range
-                    label="屏幕边距"
-                    value={profile.EdgePadding ?? 18}
-                    min={0}
-                    max={96}
-                    step={1}
-                    onChange={(EdgePadding) => edit({ EdgePadding })}
-                  />
-                  <div className="controls-editor-actions">
-                    <Button onClick={() => editRegion(region.id)}>{t('重置区域')}</Button>
-                    <Button
-                      onClick={() =>
-                        edit({
-                          HotbarOrientation: 0,
-                          InterfaceLayout: { FormatVersion: 1, Regions: {} },
-                          EdgePadding: 18,
-                          UIFontScale: 1.18,
-                        })
-                      }
-                    >
-                      {t('重置界面')}
-                    </Button>
-                  </div>
-                </>
-              )}
             </fieldset>
           </aside>
         )}
@@ -1842,32 +1393,10 @@ export function ControlsEditor({ controlTextures, onClose }: {
               <h3>{t('编辑菜单')}</h3>
               <Button aria-label={t('关闭')} symbol="close" onClick={() => setPanel(undefined)} />
             </div>
-            <div className="controls-menu-group" role="group" aria-label={t('编辑模式')}>
-              <Button aria-pressed={controlEditor} onClick={() => changeCategory('controls')}>
-                {t('游戏控制')}
-              </Button>
-              <Button aria-pressed={!controlEditor} onClick={() => changeCategory('interface')}>
-                {t('游戏界面')}
-              </Button>
-            </div>
-            <div className="controls-menu-group" role="group" aria-label={t('预览场景')}>
-              <h4>{t('预览场景')}</h4>
-              {(
-                [
-                  ['world', '游戏'],
-                  ['hotbar', '快捷栏'],
-                  ['inventory', '背包'],
-                  ['crafting', '制作'],
-                ] as const
-              ).map(
-                ([id, label]) =>
-                  (controlEditor || id !== 'world') && (
-                    <Button key={id} aria-pressed={scene === id} onClick={() => selectScene(id)}>
-                      {t(label)}
-                    </Button>
-                  ),
-              )}
-            </div>
+            <label className="controls-toggle">
+              {t('显示游戏背景')}
+              <Switch checked={showGameBackground} onChange={onBackgroundChange} label={t('显示游戏背景')} />
+            </label>
             <div className="controls-menu-group" role="group" aria-label={t('编辑工具')}>
               <h4>{t('编辑工具')}</h4>
               <Button
@@ -1879,70 +1408,45 @@ export function ControlsEditor({ controlTextures, onClose }: {
               </Button>
               {!showToolbar && !previewOnly && (
                 <>
-                  {controlEditor && (
-                    <Button
+                  <Button
                       disabled={pending || controls.length >= 256}
                       onClick={() => setPanel('palette')}
                     >
                       {t('添加控件')}
-                    </Button>
-                  )}
+                  </Button>
                   <Button onClick={() => setPanel('inspector')}>{t('属性')}</Button>
                   <Button variant="primary" disabled={pending} onClick={() => void save()}>
                     {t('保存布局')}
                   </Button>
                 </>
               )}
-              <Button aria-pressed={grid} disabled={previewOnly} onClick={() => setGrid(!grid)}>
-                {t('网格')}
-              </Button>
-              <Button aria-pressed={snap} disabled={previewOnly} onClick={() => setSnap(!snap)}>
-                {t('网格吸附')}
-              </Button>
-              <Button
-                aria-pressed={previewOnly}
-                onClick={() => {
-                  setPanel(undefined);
-                  setPreviewOnly(!previewOnly);
-                }}
-              >
-                {t('纯预览')}
-              </Button>
-              <Button
-                aria-label={t('缩小画布')}
-                title={t('缩小画布')}
-                symbol="minus"
-                disabled={zoom === 100}
-                onClick={() => setZoom(zoom - 25)}
-              />
-              <Button
-                aria-label={t('放大画布')}
-                title={t('放大画布')}
-                symbol="plus"
-                disabled={zoom === 200}
-                onClick={() => setZoom(zoom + 25)}
-              />
+              <div className="controls-view-tools">
+                <Button symbol="grid" aria-label={t('网格')} title={t('网格')} aria-pressed={grid} disabled={previewOnly} onClick={() => setGrid(!grid)} />
+                <Button symbol="snap" aria-label={t('网格吸附')} title={t('网格吸附')} aria-pressed={snap} disabled={previewOnly} onClick={() => setSnap(!snap)} />
+                <Button
+                  symbol="eye" aria-label={t('纯预览')} title={t('纯预览')} aria-pressed={previewOnly}
+                  onClick={() => {
+                    setPanel(undefined);
+                    setPreviewOnly(!previewOnly);
+                  }}
+                />
+                <Button
+                  aria-label={t('缩小画布')}
+                  title={t('缩小画布')}
+                  symbol="minus"
+                  disabled={zoom === 100}
+                  onClick={() => setZoom(zoom - 25)}
+                />
+                <Button
+                  aria-label={t('放大画布')}
+                  title={t('放大画布')}
+                  symbol="plus"
+                  disabled={zoom === 200}
+                  onClick={() => setZoom(zoom + 25)}
+                />
+              </div>
             </div>
             <div className="controls-menu-group">
-              {controlEditor && (
-                <Button
-                  disabled={pending || previewOnly}
-                  onClick={() => {
-                    edit({
-                      ControlLayout: defaultControlMode,
-                      ControlScale: defaultControlScale,
-                      LeftStickOffsetX: 0,
-                      LeftStickOffsetY: 0,
-                      RightStickOffsetX: 0,
-                      RightStickOffsetY: 0,
-                    });
-                    setSelected('');
-                    setPanel(undefined);
-                  }}
-                >
-                  {t('使用默认控件')}
-                </Button>
-              )}
               <Button disabled={pending} onClick={requestClose}>
                 {t('退出编辑')}
               </Button>
@@ -1952,16 +1456,14 @@ export function ControlsEditor({ controlTextures, onClose }: {
         {showToolbar && !previewOnly && (
           <div className="controls-quickbar" role="group" style={toolbarPosition.style} aria-label={t('编辑工具')}>
             <span className="controls-toolbar-grip" title={t('拖动工具栏')} {...toolbarPosition.handle} />
-            {controlEditor && (
-              <Button
+            <Button
                 symbol="plus"
                 aria-label={t('添加控件')}
                 title={t('添加控件')}
                 aria-expanded={panel === 'palette'}
                 disabled={pending || controls.length >= 256}
                 onClick={() => setPanel(panel === 'palette' ? undefined : 'palette')}
-              />
-            )}
+            />
             <Button
               symbol="sliders"
               aria-label={t('属性')}
@@ -1981,7 +1483,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
             )}
             <span className="controls-tool-separator" />
             <Button
-              symbol="reset"
+              symbol="undo"
               aria-label={t('撤销')}
               title={t('撤销')}
               disabled={pending || !history.current.past.length}
@@ -1993,7 +1495,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
               disabled={pending || !history.current.future.length}
               onClick={() => traverse(true)}
             >
-              <Icon name="reset" className="controls-redo-icon" />
+              <Icon name="undo" className="controls-redo-icon" />
             </Button>
             <span className="controls-tool-separator" />
             <Button variant="primary" symbol="check" disabled={pending} onClick={() => void save()}>
@@ -2013,6 +1515,7 @@ export function ControlsEditor({ controlTextures, onClose }: {
       aria-label={t('游戏布局编辑')}
       onCancel={(event) => {
         event.preventDefault();
+        if (pending) return;
         if (confirmExit) setConfirmExit(false);
         else if (panel && !pending) setPanel(undefined);
         else requestClose();

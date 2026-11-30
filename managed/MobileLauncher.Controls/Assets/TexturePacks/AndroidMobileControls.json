@@ -743,6 +743,46 @@
         0
       ],
       "scale": 1
+    },
+    "mobile.action.keyboard": {
+      "displayName": "Keyboard",
+      "file": "MobileControls/KeyboardGlyph.png",
+      "category": "action",
+      "offset": [
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    "mobile.action.performance": {
+      "displayName": "Performance",
+      "file": "MobileControls/PerformanceGlyph.png",
+      "category": "action",
+      "offset": [
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    "mobile.action.trackpad": {
+      "displayName": "Trackpad",
+      "file": "MobileControls/TrackpadGlyph.png",
+      "category": "action",
+      "offset": [
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    "mobile.action.direct-touch": {
+      "displayName": "Direct touch",
+      "file": "MobileControls/DirectTouchGlyph.png",
+      "category": "action",
+      "offset": [
+        0,
+        0
+      ],
+      "scale": 1
     }
   },
   "mappings": {
@@ -819,6 +859,10 @@
     "ZoomIn": "mobile.action.zoom-in",
     "ZoomInPlus": "mobile.action.zoom-in-plus",
     "ZoomOut": "mobile.action.zoom-out",
-    "ZoomPair": "mobile.action.zoom-pair"
+    "ZoomPair": "mobile.action.zoom-pair",
+    "KeyboardGlyph": "mobile.action.keyboard",
+    "PerformanceGlyph": "mobile.action.performance",
+    "TrackpadGlyph": "mobile.action.trackpad",
+    "DirectTouchGlyph": "mobile.action.direct-touch"
   }
 }

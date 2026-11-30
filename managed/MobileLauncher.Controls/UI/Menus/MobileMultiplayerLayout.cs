@@ -10,9 +10,7 @@ internal readonly struct MobileMultiplayerLayout
 
 	public MobileMultiplayerLayout(int width, int height)
 	{
-		Scale = Math.Min(width / 1280f, height / 576f);
-		x = (width - 1280 * Scale) / 2;
-		y = (height - 576 * Scale) / 2;
+		(Scale, x, y) = MobileMenuPanelGeometry.Canvas(MobileInterfaceRegion.MultiplayerBrowser, width, height);
 	}
 
 	public Rectangle At(float left, float top, float width, float height) => new(

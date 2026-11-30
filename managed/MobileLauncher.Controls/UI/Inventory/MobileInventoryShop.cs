@@ -32,7 +32,7 @@ public partial class MobileInventorySystem
 		if (!ReferenceEquals(selectedShopStock, shop.item) || selectedShopNpc != Main.LocalPlayer.talkNPC) selectedShopSlot = -1;
 		for (int i = 0; i < Math.Min(40, shop.item.Length); i++) {
 			Rectangle r = layout.ShopSlot(i);
-			DrawPhoneSlot(shop.item[i], ItemSlot.Context.ShopItem, i, r);
+			DrawPhoneSlot(shop.item[i], ItemSlot.Context.ShopItem, i, layout.ShopSlot(i));
 			if (!used && pointerPressed && Hover(r)) { SelectShopItem(shop.item, i, r); used = true; }
 		}
 		if (selectedShopSlot >= 0 && !shop.item[selectedShopSlot].IsAir) {
@@ -41,16 +41,17 @@ public partial class MobileInventorySystem
 			if (itemDetailsSource is { Context: ItemSlot.Context.ShopItem }) recipeDetailsExpires = InventoryUiTick + 300;
 		}
 		NPC npc = Main.npc[Main.LocalPlayer.talkNPC];
-		Rectangle close = layout.RightTabDefault(0);
+		Rectangle close = layout.ShopClose;
 		InventoryButtonSurface(close, "SlotShop", Color.White);
-		MobileInteractionArtwork.DrawNpc(Main.spriteBatch, npc, close.Center.ToVector2(), close.Width * .8f, Color.White);
+		if (!DrawElement(layout.ShopClose, Color.White, "SlotShop")) MobileInteractionArtwork.DrawNpc(Main.spriteBatch, npc, close.Center.ToVector2(), close.Width * .8f, Color.White);
 		Tooltip(close, T("CloseShop"));
 		if (Click(close)) { Main.LocalPlayer.SetTalkNPC(-1); Main.SetNPCShopIndex(0); selectedShopSlot = -1; CloseRecipeDetails(); Recipe.FindRecipes(); return; }
 		Rectangle buy = layout.ShopBuy;
 		bool available = selectedShopSlot >= 0 && !shop.item[selectedShopSlot].IsAir;
 		InventoryButtonSurface(buy, "SlotShop", available ? Color.White : Color.White * .4f, available);
-		if (available) MobileJoystickSystem.DrawItemIcon(Main.spriteBatch, shop.item[selectedShopSlot], buy.Center.ToVector2() - new Vector2(0, 8 * layout.Scale), buy.Width * .65f, Color.White);
-		Text(T("Buy"), new Rectangle(buy.X, buy.Bottom - (int)(22 * layout.Scale), buy.Width, (int)(22 * layout.Scale)), .8f);
+		DrawElement(layout.ShopBuy, available ? Color.White : Color.White * .4f, "SlotShop");
+		if (available) MobileJoystickSystem.DrawItemIcon(Main.spriteBatch, shop.item[selectedShopSlot], buy.Center.ToVector2() - new Vector2(0, buy.Width * (8f / 62)), buy.Width * .65f, Color.White);
+		Text(T("Buy"), new Rectangle(buy.X, buy.Bottom - (int)(buy.Width * (22f / 62)), buy.Width, (int)(buy.Width * (22f / 62))), .8f);
 		Item offer = available ? shop.item[selectedShopSlot] : null;
 		bool clicked = available && Click(buy);
 		if (ShouldBuy(offer, clicked, pointerDown && !pointerReleased && Hover(buy), !used, InventoryUiTick)) {
@@ -59,7 +60,16 @@ public partial class MobileInventorySystem
 			Recipe.FindRecipes();
 		}
 		double price = Main.LocalPlayer.currentShoppingSettings.PriceAdjustment;
-		Text(T("Price") + $" {price:P0}", layout.Right(300, 260, 150, 32), .75f);
+		Text(T("Price") + $" {price:P0}", layout.WithinRight(MobileInterfaceRegion.Shop, 300, 260, 150, 32), .75f);
+	}
+
+	private bool IsShopDropTarget(Point point)
+	{
+		if (layout.ShopArea.Contains(point) || layout.ShopSell.Contains(point)) return true;
+		var stock = Main.npcShop < Main.instance.shop.Length ? Main.instance.shop[Main.npcShop]?.item : null;
+		for (int i = 0; stock != null && i < Math.Min(40, stock.Length); i++)
+			if (layout.ShopSlot(i).Contains(point)) return true;
+		return false;
 	}
 
 	private bool ShouldBuy(Item offer, bool clicked, bool held, bool fresh, ulong tick)
@@ -82,8 +92,9 @@ public partial class MobileInventorySystem
 		Item item = available ? Main.LocalPlayer.inventory[selectedSlot] : null;
 		bool enabled = available && !item.favorited && (item.type < ItemID.CopperCoin || item.type > ItemID.PlatinumCoin);
 		InventoryButtonSurface(bounds, "SlotShop", enabled ? Color.White : Color.White * .4f, enabled);
-		if (available) MobileJoystickSystem.DrawItemIcon(Main.spriteBatch, item, bounds.Center.ToVector2() - new Vector2(0, 8 * layout.Scale), bounds.Width * .65f, Color.White);
-		Text(T("Sell"), new Rectangle(bounds.X, bounds.Bottom - (int)(22 * layout.Scale), bounds.Width, (int)(22 * layout.Scale)), .8f);
+		DrawElement(layout.ShopSell, enabled ? Color.White : Color.White * .4f, "SlotShop");
+		if (available) MobileJoystickSystem.DrawItemIcon(Main.spriteBatch, item, bounds.Center.ToVector2() - new Vector2(0, bounds.Width * (8f / 62)), bounds.Width * .65f, Color.White);
+		Text(T("Sell"), new Rectangle(bounds.X, bounds.Bottom - (int)(bounds.Width * (22f / 62)), bounds.Width, (int)(bounds.Width * (22f / 62))), .8f);
 		if (enabled && Click(bounds)) {
 			int amount = splitSource.HasValue && splitSource.Value.Index == selectedSlot ? splitAmount : 0;
 			SellInventoryItem(new InventoryGestureSlot(Main.LocalPlayer.inventory, ItemSlot.Context.InventoryItem, selectedSlot, layout.Inventory(selectedSlot), false), amount);

@@ -16,28 +16,17 @@ internal static class MobileControlArtwork
 
 	internal static Item GetActionItem(MobileControlAction action)
 	{
-		if (Main.myPlayer < 0 || Main.myPlayer >= Main.maxPlayers) return null;
+		if (Main.gameMenu || Main.myPlayer < 0 || Main.myPlayer >= Main.maxPlayers) return null;
 		Player player = Main.LocalPlayer;
 		return action switch {
 			MobileControlAction.UseItem => player.HeldItem,
 			MobileControlAction.Interact => MobileJoystickInput.GetPriorityRightClickOrHeldItem(),
 			MobileControlAction.Grapple => player.QuickGrapple_GetItemToUse(),
 			MobileControlAction.Mount or MobileControlAction.QuickMount => player.miscEquips[3],
-			MobileControlAction.Heal => FindConsumable(player, false),
-			MobileControlAction.Mana => FindConsumable(player, true),
+			MobileControlAction.Heal => player.QuickHeal_GetItemToUse(),
+			MobileControlAction.Mana => player.QuickMana_GetItemToUse(),
 			_ => null
 		};
-	}
-
-	private static Item FindConsumable(Player player, bool mana)
-	{
-		Item best = null;
-		foreach (Item item in player.inventory) {
-			if (item == null || item.IsAir) continue;
-			int value = mana ? item.healMana : item.healLife;
-			if (value > 0 && (best == null || value > (mana ? best.healMana : best.healLife))) best = item;
-		}
-		return best;
 	}
 
 	internal static bool DrawButton(SpriteBatch batch, MobileControlAction action, Vector2 center,
@@ -64,6 +53,8 @@ internal static class MobileControlArtwork
 		if (!gamePotionArtwork && entry != null && entry.Category != "surface"
 			&& DefaultControlTextures.TryDraw(batch, textureName, center, radius * 2f, color)) return true;
 		string background = entry?.Category == "surface" ? textureName : GetButtonBackground(action);
+		if (background == null && action == MobileControlAction.AutoSelect)
+			return DrawActionIcon(batch, action, center, radius * 2f, color);
 		if (background == null) {
 			NativeControlTheme.Legacy(batch, defaultTexture, center, radius * 2f, highlighted ? Color.White : color);
 			return true;
@@ -75,9 +66,7 @@ internal static class MobileControlArtwork
 		if (action == MobileControlAction.Interact && MobileInteractionArtwork.DrawTarget(batch, center, radius * 1.35f, color)) return true;
 		if (item is { IsAir: false })
 			MobileJoystickSystem.DrawItemIcon(batch, item, center, radius * 1.35f, color);
-		else if (action is MobileControlAction.Heal or MobileControlAction.Mana or MobileControlAction.Buff)
-			DrawPotionItemIcon(batch, action, center, radius * 1.35f, color);
-		else DrawActionIcon(batch, action, center, radius * 1.35f, color);
+		else DrawDefaultActionIcon(batch, action, center, radius * 1.35f, color);
 		return true;
 	}
 
@@ -104,7 +93,7 @@ internal static class MobileControlArtwork
 		DrawPotionItemIcon(batch, MobileControlAction.Buff, center + new Vector2(0f, 16f) * (diameter / 64f), iconSize, color);
 	}
 
-	private static void DrawItemTypeIcon(SpriteBatch batch, int itemType, Vector2 center, float maxSize, Color color)
+	internal static void DrawItemTypeIcon(SpriteBatch batch, int itemType, Vector2 center, float maxSize, Color color)
 	{
 		if (itemType <= 0) return;
 		Main.instance.LoadItem(itemType);
@@ -165,84 +154,41 @@ internal static class MobileControlArtwork
 
 	internal static bool DrawActionIcon(SpriteBatch batch, MobileControlAction action, Vector2 center, float size, Color color)
 	{
-		if (action == MobileControlAction.ShowKeyboard) {
-			var pixel = TextureAssets.MagicPixel.Value;
-			int unit = Math.Max(1, (int)(size / 12f));
-			int x = (int)center.X - 5 * unit, y = (int)center.Y - 3 * unit;
-			for (int row = 0; row < 2; row++)
-				for (int col = 0; col < 4; col++)
-					batch.Draw(pixel, new Rectangle(x + col * 3 * unit, y + row * 3 * unit, 2 * unit, 2 * unit), color);
-			batch.Draw(pixel, new Rectangle(x + 2 * unit, y + 6 * unit, 7 * unit, unit), color);
+		Item item = GetActionItem(action);
+		if (item is { IsAir: false }) {
+			MobileJoystickSystem.DrawItemIcon(batch, item, center, size, color);
 			return true;
 		}
-		if (action == MobileControlAction.PerformanceDisplay) {
-			float unit = size / 12f;
-			Texture2D pixel = TextureAssets.MagicPixel.Value;
-			for (int i = 0; i < 3; i++) {
-				int height = Math.Max(1, (int)((4 + i * 2) * unit));
-				batch.Draw(pixel, new Rectangle((int)(center.X + (i * 3 - 4) * unit),
-					(int)(center.Y + 4 * unit) - height, Math.Max(1, (int)(2 * unit)), height), color);
-			}
-			return true;
-		}
+		return DrawDefaultActionIcon(batch, action, center, size, color);
+	}
+
+	private static bool DrawDefaultActionIcon(SpriteBatch batch, MobileControlAction action, Vector2 center, float size, Color color)
+	{
+		if (action == MobileControlAction.ShowKeyboard)
+			return DefaultControlTextures.TryDrawDefault(batch, "KeyboardGlyph", center, size, color);
+		if (action == MobileControlAction.PerformanceDisplay)
+			return DefaultControlTextures.TryDrawDefault(batch, "PerformanceGlyph", center, size, color);
 		if (action == MobileControlAction.TogglePointerMode) {
 			DrawPointerModeIcon(batch, center, size, color);
 			return true;
 		}
-		if (action is MobileControlAction.Heal or MobileControlAction.Mana or MobileControlAction.Buff) {
-			DrawPotionItemIcon(batch, action, center, size, color);
-			return true;
-		}
-		if (DefaultControlTextures.TryDrawDefault(batch, GetActionGlyph(action), center, size, color)) return true;
 		int item = action switch {
-			MobileControlAction.Heal => ItemID.LesserHealingPotion,
-			MobileControlAction.Mana => ItemID.LesserManaPotion,
-			MobileControlAction.Buff => ItemID.WrathPotion,
 			MobileControlAction.Grapple => ItemID.GrapplingHook,
 			MobileControlAction.Mount or MobileControlAction.QuickMount => ItemID.SlimySaddle,
-			MobileControlAction.Settings => ItemID.Wrench,
 			MobileControlAction.UseItem => ItemID.WoodenSword,
 			MobileControlAction.AutoSelect => ItemID.Torch,
-			_ => 0
+			_ => PotionItemType(action)
 		};
 		if (item > 0) {
-			Main.instance.LoadItem(item);
-			Texture2D texture = TextureAssets.Item[item].Value;
-			Rectangle frame = Main.itemAnimations[item]?.GetFrame(texture) ?? texture.Bounds;
-			batch.Draw(texture,center,frame,color,0f,frame.Size()*.5f,
-				size/Math.Max(frame.Width,frame.Height),SpriteEffects.None,0f);
+			DrawItemTypeIcon(batch, item, center, size, color);
 			return true;
 		}
-		return false;
+		return DefaultControlTextures.TryDrawDefault(batch, GetActionGlyph(action), center, size, color);
 	}
 
 	private static void DrawPointerModeIcon(SpriteBatch batch, Vector2 center, float size, Color color)
-	{
-		float scale = size / 20f;
-		var pixel = TextureAssets.MagicPixel.Value;
-		void Line(float x, float y, float endX, float endY)
-		{
-			Vector2 start = center + new Vector2(x, y) * scale;
-			Vector2 delta = new(endX - x, endY - y);
-			batch.Draw(pixel, start, new Rectangle(0, 0, 1, 1), color, delta.ToRotation(), new Vector2(0, .5f),
-				new Vector2(delta.Length() * scale + 1f, Math.Max(1f, 1.7f * scale)), SpriteEffects.None, 0f);
-		}
-		if (MobileTrackpad.Enabled) {
-			Line(-6, -8, -6, 7);
-			Line(-6, -8, 7, 2);
-			Line(7, 2, -1, 2);
-			Line(-1, 2, -6, 7);
-			Line(-1, 2, 2, 8);
-		}
-		else {
-			Line(-7, -7, 7, -7);
-			Line(7, -7, 7, 7);
-			Line(7, 7, -7, 7);
-			Line(-7, 7, -7, -7);
-			Line(-2, 0, 2, 0);
-			Line(0, -2, 0, 2);
-		}
-	}
+		=> DefaultControlTextures.TryDrawDefault(batch, MobileTrackpad.Enabled ? "TrackpadGlyph" : "DirectTouchGlyph",
+			center, size, color);
 
 	internal static void DrawRadialFrame(SpriteBatch batch, Vector2 center, float radius, Color color)
 		=> NativeControlTheme.Radial(batch,center,radius,color);

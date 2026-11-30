@@ -2,15 +2,41 @@ package app.com.tmlpocket.feature.mods
 
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 import java.nio.file.StandardCopyOption
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-class ModRepository(private val userData: File) {
+class ModRepository(val userData: File) {
     private val root = File(userData, "Mods")
     private val enabledFile = File(root, "enabled.json")
     private val packsFile = File(userData, "launcher-mod-packs.json")
+
+    private data class CachedMod(
+        val size: Long, val modified: FileTime, val key: Any?, val metadata: TmodMetadata,
+    )
+    private val cache = mutableMapOf<File, CachedMod>()
+
+    @Synchronized private fun scan(): List<Pair<File, Result<TmodMetadata>>> {
+        val files = root.listFiles().orEmpty().filter { it.extension == "tmod" && it.isFile }.sortedBy { it.name }
+        cache.keys.retainAll(files.toSet())
+        return files.map { file ->
+            file to runCatching {
+                val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+                val prior = cache[file]
+                if (prior != null && prior.size == attrs.size() && prior.modified == attrs.lastModifiedTime() && prior.key == attrs.fileKey()) {
+                    prior.metadata
+                } else {
+                    cache.remove(file)
+                    TmodReader.read(file).also {
+                        cache[file] = CachedMod(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey(), it)
+                    }
+                }
+            }
+        }
+    }
 
     fun icons(ids: List<String>): JSONObject {
         require(ids.size in 1..30) { "一次最多读取 30 个模组图标" }
@@ -28,14 +54,14 @@ class ModRepository(private val userData: File) {
     }
 
     fun list(): JSONArray {
-        val enabled = enabled()
+        val enabled = try {
+            enabled()
+        } catch (_: org.json.JSONException) {
+            // tML handles invalid selections at load time. Listing installed files is read-only.
+            emptySet()
+        }
         val result = JSONArray()
-        val scanned = root
-            .listFiles()
-            ?.filter { it.isFile && it.extension == "tmod" }
-            ?.sortedBy { it.name }
-            ?.map { file -> file to runCatching { TmodReader.read(file) } }
-            .orEmpty()
+        val scanned = scan()
         val installed = scanned.mapNotNull { (_, read) -> read.getOrNull() }.associateBy { it.name }
         scanned.forEach { (file, read) ->
             read.fold(
@@ -96,7 +122,7 @@ class ModRepository(private val userData: File) {
         return dependencies
     }
 
-    fun importFile(file: File) {
+    @Synchronized fun importFile(file: File) {
         val meta = TmodReader.read(file, verifyHash = true)
         require(meta.name != LegacyTouchMod.ID) { "MobileJoystick 已作为启动器游戏补丁提供" }
         check(root.isDirectory || root.mkdirs()) { "无法创建模组目录" }
@@ -112,6 +138,7 @@ class ModRepository(private val userData: File) {
             require(runCatching { TmodReader.read(destination) }.isFailure) { "目标文件名已被其他模组占用：${destination.name}" }
         }
         Files.move(file.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        cache.remove(destination)
     }
 
     fun createImportTemp(): File {
@@ -241,24 +268,7 @@ class ModRepository(private val userData: File) {
         write(packsFile, remaining.toString(2))
     }
 
-    private fun metadata() =
-        root
-            .listFiles()
-            ?.filter { it.isFile && it.extension == "tmod" }
-            ?.mapNotNull { runCatching { TmodReader.read(it) }.getOrNull() }
-            ?.associateBy { it.name } ?: emptyMap()
-
-    fun validateForLaunch(version: String) {
-        val mods = metadata()
-        val active = enabled()
-        require(active.all { it in mods }) { "启用清单包含缺失或损坏的模组" }
-        active.forEach { id ->
-            require(TmlModCompatibility.accepts(mods.getValue(id).loaderVersion, version)) {
-                "模组 $id 的 tML 版本为 ${mods.getValue(id).loaderVersion}，当前发行版为 $version"
-            }
-        }
-        setEnabled(active, true)
-    }
+    private fun metadata() = scan().mapNotNull { it.second.getOrNull() }.associateBy { it.name }
 
     private fun enabled(): Set<String> =
         if (enabledFile.isFile) JSONArray(enabledFile.readText()).strings().toSet() else emptySet()

@@ -46,7 +46,13 @@ internal static class CustomControlTextures
 		}
 	}
 
-	internal static bool Draw(SpriteBatch batch, string uri, Vector2 center, Vector2 bounds, Color color, float rotation = 0)
+	internal static bool CanLoad(string uri)
+	{
+		using var decoded = Load(uri);
+		return decoded?.Value != null;
+	}
+
+	internal static bool Draw(SpriteBatch batch, string uri, Vector2 center, Vector2 bounds, Color color, float rotation = 0, bool stretch = false)
 	{
 		if (string.IsNullOrEmpty(uri)) return false;
 		ulong frame = Main.GameUpdateCount;
@@ -62,7 +68,8 @@ internal static class CustomControlTextures
 		entry.LastUsed = frame;
 		Texture2D texture = entry.Asset?.Value;
 		if (texture == null) return false;
-		float scale = Math.Min(bounds.X / texture.Width, bounds.Y / texture.Height);
+		Vector2 scale = bounds / new Vector2(texture.Width, texture.Height);
+		if (!stretch) scale = new Vector2(Math.Min(scale.X, scale.Y));
 		batch.Draw(texture, center, null, color, MathHelper.ToRadians(rotation),
 			new Vector2(texture.Width, texture.Height) * .5f, scale, SpriteEffects.None, 0);
 		return true;

@@ -1,12 +1,10 @@
 package app.com.tmlpocket.feature.installation
 
 import android.content.Context
-import android.content.pm.PackageInfo
 import android.os.Looper
 import app.com.tmlpocket.R
 import java.io.DataOutputStream
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -24,43 +22,6 @@ internal object MobileTerrariaConverter {
         output: String,
         progress: MobileTerrariaPackage.Progress,
     ): String
-
-    private external fun extractControlsNative(workspace: String, output: String): Int
-
-    fun extractInstalledControlArt(context: Context): File? =
-        MobileTerrariaPackage.installed(context)?.let { extractInstalledControlArt(context, it) }
-
-    @Synchronized
-    fun extractInstalledControlArt(context: Context, info: PackageInfo): File {
-        val cache = File(context.cacheDir, "mobile-control-art")
-        check(cache.isDirectory || cache.mkdirs())
-        val fingerprint = MobileTerrariaPackage.fingerprint(info).replace(':', '-')
-        val destination = File(cache, fingerprint)
-        if (MobileTerrariaPackage.hasControlSprites(context, destination)) return destination
-
-        val workspace = Files.createTempDirectory(cache.toPath(), ".extract-").toFile()
-        try {
-            extractUnity(MobileTerrariaPackage.archives(info), workspace, listOf("data.unity3d")) { _, _, _ -> true }
-            val sprites = prepareControlRecipes(context, workspace)
-            val staged = File(workspace, "result")
-            System.loadLibrary("terraria_converter")
-            val extracted = extractControlsNative(workspace.absolutePath, staged.absolutePath)
-            completeControlArt(context, staged, sprites, extracted)
-            check(MobileTerrariaPackage.fingerprint(MobileTerrariaPackage.requireInstalled(context, info.packageName)) ==
-                MobileTerrariaPackage.fingerprint(info)) { "提取期间 Terraria PE 已更新，请重试" }
-            if (destination.isDirectory && !MobileTerrariaPackage.hasControlSprites(context, destination)) {
-                Files.move(destination.toPath(), File(workspace, "incomplete").toPath(), StandardCopyOption.ATOMIC_MOVE)
-            }
-            try {
-                Files.move(staged.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            } catch (failure: IOException) {
-                if (!MobileTerrariaPackage.hasControlSprites(context, destination)) throw failure
-            }
-            return destination
-        } finally {
-            workspace.deleteRecursively()
-        }
-    }
 
     @Synchronized
     fun convertInstalled(

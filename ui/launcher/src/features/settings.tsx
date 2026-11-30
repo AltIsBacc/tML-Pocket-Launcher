@@ -1,4 +1,6 @@
-﻿import { useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
+import { LaunchEmblem } from './launch/emblem';
+import { readAnimation, saveAnimation } from './launch/animation-store';
 import {
   Badge,
   Button,
@@ -19,11 +21,11 @@ import { nativeRequest } from '../native/bridge';
 import { isLanguagePreference, useTranslation } from '../i18n';
 import { hexToRgb, rgbToHex, tintGradient, tintInk, type TintRGB } from '../domain/background-tint';
 import { useNativeFileBrowser } from './native/files';
+import { NativePatchesPage } from './native/pages';
 import { LauncherNoticeContent } from './launcher-notice';
 import {
   NativeRuntimeSettings,
   NativeControlsSettings,
-  NativeLayoutManagement,
   NativeStorageSettings,
 } from './native/settings';
 
@@ -67,10 +69,10 @@ export function SettingsPage() {
     ? [
         ...settingsTabs.slice(0, 3),
         {
-          value: 'control-management',
-          label: '控制管理',
-          id: 'settings-tab-control-management',
-          content: <NativeLayoutManagement />,
+          value: 'patches',
+          label: '补丁管理',
+          id: 'settings-tab-patches',
+          content: <NativePatchesPage />,
         },
         ...settingsTabs.slice(3),
       ]
@@ -84,6 +86,44 @@ export function SettingsPage() {
     />
   );
 }
+function LoadingAnimationSetting({ motion }: { motion: boolean }) {
+  const { t } = useTranslation();
+  const { notify } = useWorkspaceActions();
+  const picker = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void readAnimation().then((data) => {
+      if (active) setName(data?.name ?? '');
+    }).catch(() => {}).finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, []);
+  const change = async (file?: File) => {
+    setBusy(true);
+    try {
+      await saveAnimation(file);
+      setName(file?.name ?? '');
+    } catch (error) {
+      notify(t(error instanceof Error && !(error instanceof DOMException) ? error.message : '加载动画保存失败'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <SettingRow title={t('游戏加载动画')} description={name || t('默认像素篝火，可选择自己的 GIF 或 WebP 动图。')}>
+    <div className="loading-animation-settings">
+      <LaunchEmblem custom animate={motion} />
+      <input ref={picker} type="file" hidden accept="image/gif,image/webp" onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (file) void change(file);
+      }} />
+      <Button disabled={busy} onClick={() => picker.current?.click()}>{t('选择动图')}</Button>
+      {name && <Button disabled={busy} variant="ghost" onClick={() => void change()}>{t('恢复默认动画')}</Button>}
+    </div>
+  </SettingRow>;
+}
+
 function Appearance() {
   const { t } = useTranslation();
   const {
@@ -210,6 +250,7 @@ function Appearance() {
               onChange={(motion) => setPreferences({ motion })}
             />
           </SettingRow>
+          <LoadingAnimationSetting motion={prefs.motion} />
         </div>
       </section>
       <section className="settings-section">
@@ -432,7 +473,7 @@ function Runtime() {
       <div className="panel">
         <LocalSwitch
           title={t('启动前校验')}
-          description={t('检查资源、模组依赖与补丁兼容状态。')}
+          description={t('检查游戏资源、运行时与启动器补丁。')}
           label={t('启动前校验')}
           action="setting-validation"
         />

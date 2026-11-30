@@ -41,6 +41,7 @@ object AssetBootstrap {
             extractRuntime(context, staging)
             replaceDirectory(staging, runtimeRoot)
         }
+        installAndroidCrypto(context, File(runtimeRoot, ANDROID_CRYPTO_LIBRARY))
         val packagedManifest =
             context.assets.open("$LAUNCHER_ASSET/manifest.json").bufferedReader().use {
                 JSONObject(it.readText().removePrefix("\uFEFF"))
@@ -67,7 +68,7 @@ object AssetBootstrap {
             installer.installation(storage.instances().versionId())
                 ?: error("请先导入 Terraria 资源包和 tModLoader 发行包")
         val controlArt = MobileTerrariaPackage.requireLaunchArt(
-            context, installed, installer.mobileTerrariaPackageName()
+            context, installed, installer
         )
         val (runtimeRoot, launcherRoot) = prepareLauncher(context)
         val assembly = File(launcherRoot, "MobileLauncher.Host.dll")
@@ -93,6 +94,22 @@ object AssetBootstrap {
         return hostfxr?.isFile == true && coreclr?.isFile == true
     }
 
+    private fun installAndroidCrypto(context: Context, target: File) {
+        val asset = "runtime/${target.name}"
+        val packagedDigest = context.assets.open(asset).use(::sha256)
+        if (target.isFile && sha256(target) == packagedDigest) return
+        val pending = File.createTempFile(".android-crypto-", ".tmp", target.parentFile)
+        try {
+            pending.outputStream().use { output ->
+                Os.fchmod(output.fd, cryptoLibraryMode)
+                context.assets.open(asset).use { it.copyTo(output) }
+            }
+            Files.move(pending.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            pending.delete()
+        }
+    }
+
     private fun launcherAssetsAreReady(root: File, manifest: JSONObject): Boolean {
         if (manifest.optInt("formatVersion") != 3) return false
         val files = manifest.optJSONObject("files") ?: return false
@@ -105,17 +122,18 @@ object AssetBootstrap {
             }
     }
 
-    private fun sha256(file: File): String =
-        file.inputStream().use { input ->
-            val digest = MessageDigest.getInstance("SHA-256")
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-            digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    private fun sha256(file: File): String = file.inputStream().use(::sha256)
+
+    private fun sha256(input: java.io.InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
         }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
 
     private fun extractRuntime(context: Context, targetRoot: File) {
         val archive = File(context.cacheDir, "dotnet.tar.xz")

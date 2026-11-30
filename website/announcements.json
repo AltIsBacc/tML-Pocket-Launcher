@@ -1,6 +1,18 @@
 {
   "zh-CN": [
     {
+      "date": "2026-11-30",
+      "category": "开发进展",
+      "title": "首页控制布局、背包触控与自定义加载动画",
+      "body": "在首页的「控制」中可以左右切换布局，查看作者、版本和简介，也可以创建、导入和导出布局。默认双摇杆、灾厄和玩家自创布局都支持在游戏内编辑。编辑时可以调整控件位置、颜色和按键映射，并在实际游戏界面上调整背包和 HUD。\n\n打开背包后可以继续使用右摇杆。启用「更好的体验」的自动丢弃功能后，点弹药栏旁的按钮，拖入物品即可添加丢弃规则，点最近丢弃的物品可取回。钓鱼机支持从背包放入钓竿和鱼饵。\n\n模组列表增加了下载入口，启停模组时减少了重复读取。游戏启动时默认显示像素篝火，可以在设置中选择任意风格的 GIF 或动态 WebP 加载动画，已移除 8 MiB 大小上限。Steam 和 GOG 默认使用启动器提供的控件，选择已转换的 PE 资源后才使用其触控贴图。本次也更新了 Android 加密运行库，以兼容部分小米系统缺少 Conscrypt 类的情况。",
+      "links": [
+        {
+          "label": "查看自动丢弃面板提交",
+          "url": "https://github.com/FireworkSky/tML-Pocket-Launcher/commit/5f982ec7cb59c8bb676521daf0ea44ff1627ca0d"
+        }
+      ]
+    },
+    {
       "date": "2026-11-27",
       "category": "开发进展",
       "title": "启动器首页接入官网公告",
@@ -37,6 +49,18 @@
     }
   ],
   "en": [
+    {
+      "date": "2026-11-30",
+      "category": "Development update",
+      "title": "Control layouts on Home, touch inventory updates and custom loading animations",
+      "body": "Open Controls on the home screen to switch layouts, read their author, version and description, or create, import and export a layout. The default dual-stick layout, Calamity layout and player-made layout support in-game editing. Adjust control positions, colors and keyboard mappings, and arrange inventory and HUD elements over the live game.\n\nThe right stick stays available with the inventory open. With ImproveGame auto-trash enabled, tap the button beside the ammo slots, then drag in an item to block its type. Tap a recently discarded stack to recover it. The fishing machine also accepts rods and bait from the inventory.\n\nThe mod list has a download shortcut and reads less data when toggling mods. Game startup shows a pixel-art campfire by default. Choose a GIF or animated WebP of any style in Settings, including files larger than 8 MiB. Steam and GOG use the launcher artwork by default. Selecting converted Terraria PE assets enables the PE touch textures. The Android crypto runtime now handles a missing Conscrypt class on affected Xiaomi systems.",
+      "links": [
+        {
+          "label": "View the auto-trash panel commit",
+          "url": "https://github.com/FireworkSky/tML-Pocket-Launcher/commit/5f982ec7cb59c8bb676521daf0ea44ff1627ca0d"
+        }
+      ]
+    },
     {
       "date": "2026-11-27",
       "category": "Development update",

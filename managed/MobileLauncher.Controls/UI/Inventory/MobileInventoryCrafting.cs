@@ -84,16 +84,18 @@ public partial class MobileInventorySystem
 		}
 		RefreshCraftingRecipes();
 		for (int cell = 0; cell < CraftPageSize; cell++) {
-			Rectangle r = layout.Recipe(cell);
+			var element = layout.Recipe(cell);
+			Rectangle r = element;
 			int index = recipeStart + cell;
 			if (index >= craftingRecipes.Count) {
-				InventorySurface(r, "Slot", Color.White * .24f);
+				if (!DrawElement(element, Color.White * .24f, "Slot")) InventorySurface(r, "Slot", Color.White * .24f);
 				InventoryGlyph("CraftEmpty", r, Color.White * .18f, .68f);
 				continue;
 			}
 			int id = craftingRecipes[index];
 			Item item = Main.recipe[id].createItem;
-			InventorySurface(r, id == selectedRecipe ? "SlotSelected" : "SlotPurple", Color.White * .86f);
+			string material = id == selectedRecipe ? "SlotSelected" : "SlotPurple";
+			if (!DrawElement(element, Color.White * .86f, material)) InventorySurface(r, material, Color.White * .86f);
 			SetSlotScale(r);
 			ItemSlot.Draw(Main.spriteBatch, ref item, ItemSlot.Context.ChatItem, r.TopLeft());
 			if (Hover(r) && !craftingCategoryOpen) {
@@ -116,24 +118,24 @@ public partial class MobileInventorySystem
 		if (craftingSearch.Length > 0) {
 			int offset = craftingExpanded ? 0 : 100;
 			Text(craftingSearch, layout.CraftAt(126 + offset, 260, 192, 44), .7f);
-			if (TextButton(layout.CraftAt(76 + offset, 260, 44, 44), "×")) { craftingSearch = ""; recipeStart = 0; }
+			if (TextButton(layout.CraftClearSearch(craftingExpanded), "×")) { craftingSearch = ""; recipeStart = 0; }
 		}
 		if (craftingRecipes.Count > CraftPageSize) {
 			int maxStart = (craftingRecipes.Count - 1) / CraftPageSize * CraftPageSize;
-			if (TextButton(layout.CraftAt(380, 312, 44, 32), "<")) recipeStart = Math.Max(0, recipeStart - CraftPageSize);
+			if (TextButton(layout.CraftPrevious, "<")) recipeStart = Math.Max(0, recipeStart - CraftPageSize);
 			Text($"{recipeStart / CraftPageSize + 1}/{maxStart / CraftPageSize + 1}", layout.CraftAt(280, 312, 90, 32), .65f);
-			if (TextButton(layout.CraftAt(230, 312, 44, 32), ">")) recipeStart = Math.Min(maxStart, recipeStart + CraftPageSize);
+			if (TextButton(layout.CraftNext, ">")) recipeStart = Math.Min(maxStart, recipeStart + CraftPageSize);
 		}
 		if (craftingRecipes.Count == 0 && !(guideSession && guideQuery && guideSlot[0].IsAir)) Text(T("NoMatchingRecipes"), layout.CraftAt(78, 108, 344, 44), .75f);
 		if (guideSession && guideQuery) DrawGuideQuerySlot();
 		else DrawCraftAction();
 		if (!itemDetailsSource.HasValue) DrawRecipeDetails();
 		if (!craftingCategoryOpen) return;
-		MobileMenuFrame.Draw(Main.spriteBatch, Texture("Tool"), layout.CraftCategoryPanel(craftingExpanded), Color.White, layout.Scale, 6);
+		InventoryFrame(layout.CraftCategoryPanel(craftingExpanded), "Tool", Color.White);
 		for (int i = 0; i < 12; i++) {
-			Rectangle r = layout.CraftCategoryButton(i, craftingExpanded);
+			var r = layout.CraftCategoryButton(i, craftingExpanded);
 			InventoryButtonSurface(r, "Tool", Color.White);
-			DrawCraftCategoryGlyph(i, r, Color.White);
+			if (!DrawElement(r, Color.White, "Category" + i)) DrawCraftCategoryGlyph(i, r, Color.White);
 			Tooltip(r, CraftCategoryName(i));
 		}
 	}
@@ -152,13 +154,14 @@ public partial class MobileInventorySystem
 		Rectangle r = layout.CraftAction;
 		bool enabled = Main.guideItem.IsAir && selectedRecipe >= 0 && Main.mouseItem.IsAir && Main.LocalPlayer.ItemSpace(Main.recipe[selectedRecipe].createItem).CanTakeItemToPersonalInventory;
 		InventoryButtonSurface(r, "SlotPurple", enabled ? Color.White * .86f : Color.White * .3f, enabled);
+		DrawElement(layout.CraftAction, enabled ? Color.White : Color.White * .4f, "Craft");
 		if (selectedRecipe >= 0) {
 			Item output = Main.recipe[selectedRecipe].createItem;
-			Rectangle icon = layout.CraftAt(14, 264, 42, 42);
+			Rectangle icon = ActionInset(r, 10, 4, 42, 42);
 			SetSlotScale(icon);
 			ItemSlot.Draw(Main.spriteBatch, ref output, ItemSlot.Context.ChatItem, icon.TopLeft(), enabled ? Color.White : Color.Gray);
 		}
-		Text(T("Craft"), layout.CraftAt(4, 302, 62, 20), .8f);
+		Text(T("Craft"), ActionInset(r, 0, 42, 62, 20), .8f);
 		Tooltip(r, T("Craft"));
 		if (!pointerDown || !Hover(r) || !enabled || craftingCategoryOpen) { heldCraftRecipe = -1; return; }
 		if (pointerPressed && !used) heldCraftRecipe = selectedRecipe;

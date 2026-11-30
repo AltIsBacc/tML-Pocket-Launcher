@@ -1,3 +1,4 @@
+import { ItemGrid } from '../components/item-grid';
 import { useEffect, useState } from 'react';
 import { Button } from '../components/ui';
 import { useTranslation, type LauncherLocale } from '../i18n';
@@ -108,15 +109,7 @@ function NewsPanel({ locale }: { locale: LauncherLocale }) {
   }, [locale, cacheKey, attempt]);
 
   return (
-    <details className="panel launcher-news">
-      <summary
-        onClick={(event) => {
-          if (!event.currentTarget.parentElement?.hasAttribute('open')) retry();
-        }}
-      >
-        <strong>{english ? 'Updates' : '更新公告'}</strong>
-        {items?.[0] && <span>{items[0].title}</span>}
-      </summary>
+    <section className="panel launcher-news">
       <div className="launcher-news-body">
         <Button className="quiet-action" onClick={retry}>
           {english ? 'Refresh' : '刷新公告'}
@@ -134,21 +127,25 @@ function NewsPanel({ locale }: { locale: LauncherLocale }) {
         )}
         {!failed && !items && <p role="status">{english ? 'Loading updates…' : '正在获取公告…'}</p>}
         {items?.length === 0 && <p>{english ? 'No updates yet.' : '暂无更新公告。'}</p>}
-        {items?.map((item, index) => (
-          <article key={item.date + '-' + index}>
-            <small>
-              <time dateTime={item.date}>{item.date}</time> · {item.category}
-            </small>
-            <h3>{item.title}</h3>
-            {item.body && <p>{item.body}</p>}
-            {item.links.map((link) => (
-              <a key={link.url} href={link.url}>
-                {link.label}
-              </a>
-            ))}
-          </article>
-        ))}
+        {items && (
+          <ItemGrid items={items} minWidth={360}>
+            {(item, index) => (
+              <article key={item.date + '-' + index}>
+                <small>
+                  <time dateTime={item.date}>{item.date}</time> · {item.category}
+                </small>
+                <h3>{item.title}</h3>
+                {item.body && <p>{item.body}</p>}
+                {item.links.map((link) => (
+                  <a key={link.url} href={link.url}>
+                    {link.label}
+                  </a>
+                ))}
+              </article>
+            )}
+          </ItemGrid>
+        )}
       </div>
-    </details>
+    </section>
   );
 }

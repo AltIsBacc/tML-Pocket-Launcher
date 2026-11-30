@@ -58,6 +58,10 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 		List<MobileSetting> result = MobileSettingsCatalog.Create(index, () => { returningFromKeybinds = true; Close(); Main.menuMode = 26; }, () => SelectCategory(8), () => SelectCategory(9), action => pendingDisplayChange = action, includeInterfaceLayoutEditor: false);
 		// The touch editor is an in-world overlay and cannot run from the title screen.
 		if (index == 5) result.RemoveAt(0);
+		if (index == 1) result.Insert(0, new MobileSetting {
+			LabelText = () => T("GameMainMenu"), Kind = MobileSettingKind.Action,
+			Activate = () => { SaveChanges(); Close(); MobileTitleEditor.Open(); }
+		});
 		return result;
 	}
 
@@ -108,6 +112,7 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 			if (active && (!Main.gameMenu || Main.menuMode != 0)) Close();
 			return;
 		}
+		if (MobileTitleEditor.Active) { ResetInput(true); return; }
 		ReadPointer();
 	}
 
@@ -156,9 +161,7 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 			int i = MobileSettingsCatalog.VisibleCategories[slot];
 			Rectangle r = layout.Tab(slot);
 			int activeTab = category == 8 ? 7 : category is 9 or 10 ? 4 : category;
-			if (i < 7) Main.spriteBatch.Draw(Texture("Tab" + i), r, i == activeTab ? Color.White : Color.White * .65f);
-			else { Nine("Button", r, i == activeTab ? Color.White : Color.White * .65f, 12); Texture2D icon = NativeControlTheme.Texture("Settings"); int size = (int)(28 * layout.Scale); Main.spriteBatch.Draw(icon, new Rectangle(r.Center.X - size / 2, r.Center.Y - size / 2, size, size), Color.White); }
-			if (i == activeTab) Main.spriteBatch.Draw(TextureAssets.MagicPixel.Value, new Rectangle(r.X + 3, r.Bottom - Math.Max(2, (int)(3 * layout.Scale)), r.Width - 6, Math.Max(2, (int)(3 * layout.Scale))), new Color(212, 220, 255));
+			MobileMenuFrame.DrawTab(Main.spriteBatch, i, r, i == activeTab, layout.Scale);
 			if (dropdown == null && !consumed && Hit(r)) {
 				SelectCategory(i);
 				consumed = true;
@@ -310,7 +313,7 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 		pos = new Vector2(MathF.Round(pos.X), MathF.Round(pos.Y));
 		Utils.DrawBorderStringFourWay(Main.spriteBatch, font, text, pos.X, pos.Y, color ?? Color.White, Color.Black, Vector2.Zero, scale);
 	}
-	private static Texture2D Texture(string name) => UiTextureAssets.Request($"MobileJoystick/Assets/MobileMenu/{name}", AssetRequestMode.ImmediateLoad).Value;
+	private static Texture2D Texture(string name) => MobileMenuFrame.MenuTexture(name);
 	private static void Nine(string name, Rectangle destination, Color tint, int border)
 	{
 		Texture2D tex = Texture(name); int src = Math.Min(border, Math.Min(tex.Width, tex.Height) / 2); int b = Math.Min(Math.Max(1, (int)(src * layout.Scale)), Math.Min(destination.Width, destination.Height) / 2);

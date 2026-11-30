@@ -25,19 +25,24 @@ public partial class MobileInventorySystem : MobileSystem
 	private Vector2 pointer, pointerReleasePosition;
 	private ulong inputVersion, drawnVersion;
 	private MobileInventoryLayout layout;
+	// Touch dispatch runs before drawing. Only the controls in the displayed frame can claim a contact.
+	private readonly List<Rectangle> visibleElements = new();
 	private readonly Dictionary<string, Texture2D> textures = new();
 	private readonly Item[] trashSlot = { new Item() };
 	private static string T(string key) => MobileSettingsCatalog.Text(key);
 	private static ulong InventoryUiTick => (ulong)(System.Diagnostics.Stopwatch.GetTimestamp() * (60.0 / System.Diagnostics.Stopwatch.Frequency));
 	private static MobileInventorySystem Instance => MobileControlsSession.Get<MobileInventorySystem>();
-	internal static bool Enabled => UiTextureAssets.Available
-		&& MobileJoystickConfig.Instance is { EnableMobileControls: true, UseMobileInventory: true };
+	internal static bool Enabled => MobileJoystickConfig.Instance is { EnableMobileControls: true, UseMobileInventory: true };
 	private static bool SpecialEditor => Main.CreativeMenu.Enabled || Main.LocalPlayer.creativeInterface
 		|| Main.LocalPlayer.tileEntityAnchor.InUse || Main.hairWindow || Main.editChest || Main.editSign;
 	private static bool MobileShop => Main.npcShop > 0 && Main.LocalPlayer.talkNPC >= 0;
-	internal static bool Active => Enabled && Main.playerInventory && !Main.gameMenu && !Main.ingameOptionsWindow && !Main.inFancyUI
-		&& !PlayerInput.UsingGamepadUI && !Instance.nativeView && !SpecialEditor && !MobileMenuSystem.EditingInterfaceLayout;
+	internal static bool CanEditMobileInventory => Enabled && !PlayerInput.UsingGamepadUI && !Instance.nativeView && !SpecialEditor;
+	internal static bool Active => Main.playerInventory && !Main.gameMenu && !Main.ingameOptionsWindow && !Main.inFancyUI
+		&& CanEditMobileInventory && !MobileMenuSystem.EditingInterfaceLayout;
 	internal static bool BlocksControl(Vector2 point) => Active && Instance.HitArea(point);
+	internal static bool AllowsWorldItem => !Main.playerInventory || Active && !Instance.inventoryToolsOpen
+		&& !Instance.craftingCategoryOpen && !Instance.splitSource.HasValue && !Instance.dragSource.HasValue;
+	internal static bool MinimapVisible => Instance.rightPage < 0 && !MobileShop && !Main.InReforgeMenu;
 	internal static bool OwnsContact(int id) => Active && Instance.touchId >= 0 && Instance.touchId == id;
 	internal static void OpenedFromControl()
 	{
@@ -52,16 +57,30 @@ public partial class MobileInventorySystem : MobileSystem
 	{
 		if (MobileExternalUiSystem.BlocksInventory(p)) return false;
 		var l = new MobileInventoryLayout(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
-		return l.Apply(MobileInterfaceRegion.InventoryItems, l.RegionBounds(MobileInterfaceRegion.InventoryItems)).Contains(p.ToPoint())
-			|| l.Apply(MobileInterfaceRegion.CoinAmmo, l.RegionBounds(MobileInterfaceRegion.CoinAmmo)).Contains(p.ToPoint())
-			|| l.Apply(MobileInterfaceRegion.InventoryActions, l.RegionBounds(MobileInterfaceRegion.InventoryActions)).Contains(p.ToPoint())
-			|| (MobileShop || Main.InReforgeMenu ? l.ShopArea.Contains(p.ToPoint())
-			: rightPage >= 0 && l.RightArea(Main.LocalPlayer.chest != -1).Contains(p.ToPoint()))
-			|| (!MobileShop && rightPage == 0 && l.Apply(MobileInterfaceRegion.Crafting, l.RegionBounds(MobileInterfaceRegion.Crafting)).Contains(p.ToPoint()))
-			|| (!MobileShop && rightPage == 1 && l.Apply(MobileInterfaceRegion.Equipment, l.RegionBounds(MobileInterfaceRegion.Equipment)).Contains(p.ToPoint()))
-			|| (MobileCalamityUiSystem.DifficultyAvailable && l.DifficultyButton.Contains(p.ToPoint()))
-			|| (recipeDetailsOpen && recipeDetailsBounds.Contains(p.ToPoint()))
-			|| l.RightTab(0).Contains(p.ToPoint()) || l.RightTab(1).Contains(p.ToPoint());
+		Point point = p.ToPoint();
+		foreach (var bounds in visibleElements) if (bounds.Contains(point)) return true;
+		for (int i = 0; i < 3; i++) if (l.LeftTab(i).Contains(point)) return true;
+		if (splitSource.HasValue && (l.PlacedBounds(MobileInterfaceRegion.StackSplit).Contains(point) || SplitTouchBounds.Contains(point))) return true;
+		if (recipeDetailsOpen && recipeDetailsBounds.Contains(point)) return true;
+		if (MobileCalamityUiSystem.DifficultyAvailable && l.DifficultyButton.Contains(point)) return true;
+		if (leftPage == 0) {
+			if (l.PlacedBounds(MobileInterfaceRegion.InventoryItems).Contains(point)
+				|| l.Within(MobileInterfaceRegion.CoinAmmo, 572, 40, 94, 214).Contains(point)
+				|| l.Within(MobileInterfaceRegion.InventoryActions, 8, 260, 548, 62).Contains(point)
+				|| inventoryToolsOpen && l.InventoryTools.Contains(point)) return true;
+		}
+		else if (l.PlacedBounds(leftPage == 1 ? MobileInterfaceRegion.Housing : MobileInterfaceRegion.Pvp).Contains(point)) return true;
+		if (MobileShop) return l.ShopArea.Contains(point);
+		if (Main.InReforgeMenu) return l.PlacedBounds(MobileInterfaceRegion.Reforge).Contains(point);
+		if (!guideSession && (l.RightTab(0).Contains(point) || l.RightTab(1).Contains(point)
+			|| Main.LocalPlayer.chest != -1 && l.RightTab(2).Contains(point))) return true;
+		return rightPage switch {
+			0 => l.PlacedBounds(MobileInterfaceRegion.Crafting).Contains(point),
+			1 => l.PlacedBounds(MobileInterfaceRegion.Equipment).Contains(point)
+				|| l.WithinRight(MobileInterfaceRegion.InventoryActions, 54, 314, 400, 28).Contains(point),
+			2 when Main.LocalPlayer.chest != -1 => l.PlacedBounds(MobileInterfaceRegion.Container).Contains(point),
+			_ => false
+		};
 	}
 
 	public override void Load()
@@ -73,6 +92,7 @@ public partial class MobileInventorySystem : MobileSystem
 	public override void Unload()
 	{
 		UnloadTrashHooks();
+		EndEditorInventory();
 		RestoreInventoryCamera();
 		if (!Main.dedServ) On_Main.DoDraw_UpdateCameraPosition -= UpdateInventoryCamera;
 		inventoryCamera.Reset();
@@ -83,6 +103,7 @@ public partial class MobileInventorySystem : MobileSystem
 	}
 	public override void OnWorldUnload()
 	{
+		EndEditorInventory();
 		if (guideSession) CloseGuideSession();
 		RestoreInventoryCamera();
 		inventoryCamera.Reset();
@@ -104,7 +125,7 @@ public partial class MobileInventorySystem : MobileSystem
 	{
 		if (!Active) return;
 		foreach (var layer in layers)
-			if (layer.Name is "Vanilla: Settings Button" or "Vanilla: Info Accessories Bar" || ((rightPage >= 0 || MobileShop || Main.InReforgeMenu) && (layer.Name == "Vanilla: Resource Bars" || layer.Name == "Vanilla: Map / Minimap"))) layer.Active = false;
+			if (layer.Name is "Vanilla: Settings Button" or "Vanilla: Info Accessories Bar" || (!MinimapVisible && (layer.Name == "Vanilla: Resource Bars" || layer.Name == "Vanilla: Map / Minimap"))) layer.Active = false;
 		// Foreign panels are normally drawn after Vanilla inventory. The held
 		// material must remain visible while crossing their query slots.
 		layers.Add(new LegacyGameInterfaceLayer("MobileJoystick: Inventory Drag", () => {
@@ -117,6 +138,17 @@ public partial class MobileInventorySystem : MobileSystem
 	internal void ReadPointer()
 	{
 		inputVersion++;
+		if (Main.ingameOptionsWindow || MobileMenuSystem.EditingInterfaceLayout) {
+			// Never deliver a menu contact (or a release from a previous drag) to an inventory slot.
+			pointerDown = pointerPressed = pointerReleased = touchInput = dragging = splitSliding = false;
+			touchId = -1;
+			dragSource = null;
+			heldCraftRecipe = -1;
+			heldShopItem = null;
+			pendingSelectedUse = explicitUseActive = false;
+			pointerNeedsRelease = true;
+			return;
+		}
 		if (!MobileShop) heldShopItem = null;
 		if (Enabled && Main.InReforgeMenu && (!Main.playerInventory || Main.LocalPlayer.talkNPC < 0
 			|| Main.LocalPlayer.chest != -1 || Main.npcShop != 0 || Main.InGuideCraftMenu))
@@ -126,6 +158,7 @@ public partial class MobileInventorySystem : MobileSystem
 		if (!Main.playerInventory || !Main.hasFocus) {
 			suppressOpeningPointer = false;
 			if (!Main.hasFocus) pointerNeedsRelease = true;
+			visibleElements.Clear();
 			wasOpen = nativeView = pointerDown = false;
 			pointerPressed = pointerReleased = touchInput = false;
 			touchId = -1;
@@ -193,8 +226,10 @@ public partial class MobileInventorySystem : MobileSystem
 
 	private void DrawInventory(On_Main.orig_DrawInventory orig, Main self)
 	{
-		UpdateGuideSession();
+		if (MobileMenuSystem.EditingInterfaceLayout || Main.ingameOptionsWindow && Enabled && Main.playerInventory) return;
+		if (!Main.ingameOptionsWindow) UpdateGuideSession();
 		if (!Active) {
+			visibleElements.Clear();
 			orig(self);
 			return;
 		}
@@ -215,33 +250,7 @@ public partial class MobileInventorySystem : MobileSystem
 		Main.inventoryBack = Color.White;
 		Begin();
 		try {
-			trashDropConsumed = false;
-			BeginInventoryGestureFrame(fresh);
-			BeginInventoryToolsFrame();
-			if (!toolsBlockFrame && TrashPanelVisible && TrashPanelBounds.Contains(pointer.ToPoint()))
-				toolsBlockFrame = true;
-			if (pointerPressed) heldHint = null;
-			if (itemDetailsSource.HasValue) ReadRecipeDetailsPointer();
-			visibilityTicks.Clear();
-			DrawNavigation();
-			if (rightPage != 0 && !itemDetailsSource.HasValue) CloseRecipeDetails();
-			if (leftPage == 0) DrawBag();
-			else if (leftPage == 1) DrawHousing();
-			else DrawPvp();
-			if (MobileShop) DrawShop();
-			else if (Main.InReforgeMenu) DrawReforge();
-			else if (rightPage == 0) DrawCrafting();
-			else if (rightPage == 1) { DrawEquipment(); DrawInfoToggles(); }
-			else if (rightPage == 2 && Main.LocalPlayer.chest != -1) DrawContainer();
-			DrawInventoryGesture(fresh);
-			if (Main.InReforgeMenu) Main.reforgeItem = reforgeSlot[0];
-			SyncGuideQuerySlot();
-			if (itemDetailsSource.HasValue) DrawRecipeDetails();
-			if (leftPage == 0) Main.LocalPlayer.trashItem = trashSlot[0];
-			foreach (var tick in visibilityTicks) InventoryGlyph(tick.hidden ? "VisibilityOff" : "VisibilityOn", tick.bounds, Color.White, 1f);
-			DrawInventoryTools(fresh);
-			if (!toolsOpenAtFrameStart) DrawTrashPanel(fresh);
-			DrawHeldInventoryHint();
+			DrawInventoryFrame(fresh);
 		}
 		finally {
 			bool consumeClick = ConsumeNativeClickRelease();
@@ -254,6 +263,47 @@ public partial class MobileInventorySystem : MobileSystem
 			Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
 				DepthStencilState.None, RasterizerState.CullCounterClockwise, null, Main.UIScaleMatrix);
 		}
+	}
+
+	private void DrawInventoryFrame(bool fresh)
+	{
+		DrawingPhoneItems = true;
+		try { DrawInventoryContents(fresh); }
+		finally { DrawingPhoneItems = false; }
+	}
+
+	internal static bool DrawingPhoneItems { get; private set; }
+
+	private void DrawInventoryContents(bool fresh)
+	{
+		visibleElements.Clear();
+		trashDropConsumed = false;
+		BeginInventoryGestureFrame(fresh);
+		BeginInventoryToolsFrame();
+		if (!toolsBlockFrame && TrashPanelVisible && TrashPanelBounds.Contains(pointer.ToPoint()))
+			toolsBlockFrame = true;
+		if (pointerPressed) heldHint = null;
+		if (itemDetailsSource.HasValue) ReadRecipeDetailsPointer();
+		visibilityTicks.Clear();
+		DrawNavigation();
+		if (rightPage != 0 && !itemDetailsSource.HasValue) CloseRecipeDetails();
+		if (leftPage == 0) DrawBag();
+		else if (leftPage == 1) DrawHousing();
+		else DrawPvp();
+		if (MobileShop) DrawShop();
+		else if (Main.InReforgeMenu) DrawReforge();
+		else if (rightPage == 0) DrawCrafting();
+		else if (rightPage == 1) { DrawEquipment(); DrawInfoToggles(); }
+		else if (rightPage == 2 && Main.LocalPlayer.chest != -1) DrawContainer();
+		DrawInventoryGesture(fresh);
+		if (!editorRendering && Main.InReforgeMenu) Main.reforgeItem = reforgeSlot[0];
+		SyncGuideQuerySlot();
+		if (itemDetailsSource.HasValue) DrawRecipeDetails();
+		if (!editorRendering && leftPage == 0) Main.LocalPlayer.trashItem = trashSlot[0];
+		foreach (var tick in visibilityTicks) InventoryGlyph(tick.hidden ? "VisibilityOff" : "VisibilityOn", tick.bounds, Color.White, 1f);
+		DrawInventoryTools(fresh);
+		if (!toolsOpenAtFrameStart) DrawTrashPanel(fresh);
+		DrawHeldInventoryHint();
 	}
 
 	private void DrawNavigation()
@@ -273,14 +323,14 @@ public partial class MobileInventorySystem : MobileSystem
 				else rightPage = rightPage == i ? -1 : i;
 			}
 		}
-		if (Main.LocalPlayer.chest != -1 && IconButton(layout.RightTabDefault(2), "Bag", T("Container"), rightPage == 2)) rightPage = 2;
+		if (Main.LocalPlayer.chest != -1 && IconButton(layout.RightTab(2), "Bag", T("Container"), rightPage == 2)) rightPage = 2;
 	}
 
 	private void DrawBag()
 	{
 		Player p = Main.LocalPlayer;
 		for (int i = 0; i < 50; i++) {
-			Rectangle r = layout.Inventory(i);
+			var r = layout.Inventory(i);
 			Slot(p.inventory, ItemSlot.Context.InventoryItem, i, r);
 		}
 		Text(T("Coins"), layout.Apply(MobileInterfaceRegion.CoinAmmo, layout.At(572, 40, 44, 20)), .65f);
@@ -299,14 +349,15 @@ public partial class MobileInventorySystem : MobileSystem
 			CancelInventoryGesture();
 			inventoryToolsOpen = true;
 		}
-		Rectangle trash = layout.Apply(MobileInterfaceRegion.InventoryActions, layout.At(512, 260, 44, 44));
+		var trash = layout.Trash;
 		trashSlot[0] = p.trashItem;
 		Slot(trashSlot, ItemSlot.Context.TrashItem, 0, trash);
 		DrawSelectedItemAction();
 	}
 
-	private void Slot(Item[] items, int context, int index, Rectangle r, bool locked = false)
+	private void Slot(Item[] items, int context, int index, InventoryElement element, bool locked = false)
 	{
+		Rectangle r = element;
 		SetSlotScale(r);
 		var slot = new InventoryGestureSlot(items, context, index, r, locked);
 		gestureSlots.Add(slot);
@@ -325,17 +376,17 @@ public partial class MobileInventorySystem : MobileSystem
 							Main.LocalPlayer.selectedItem = index;
 						}
 						BeginInventoryDrag(slot);
-						if (!items[index].IsAir) OpenItemDetails(slot);
+						if (!items[index].IsAir && !MobileExternalUiSystem.FisherOpen) OpenItemDetails(slot);
 					}
 				}
 				used = true;
 			}
 		}
 		if (Hover(r)) { Main.HoverItem = new Item(); Main.hoverItemName = ""; }
-		DrawPhoneSlot(items[index], context, index, r, locked);
+		DrawPhoneSlot(items[index], context, index, element, locked);
 	}
 	private static void SetSlotScale(Rectangle r) => Main.inventoryScale = r.Width / (float)TextureAssets.InventoryBack.Value.Width;
-	private bool Hover(Rectangle r) => !suppressOpeningPointer && (touchInput || !pointerNeedsRelease) && !toolsBlockFrame && !PlayerInput.IgnoreMouseInterface
+	private bool Hover(Rectangle r) => !editorRendering && !suppressOpeningPointer && (touchInput || !pointerNeedsRelease) && !toolsBlockFrame && !PlayerInput.IgnoreMouseInterface
 		&& !MobileExternalUiSystem.BlocksInventory(pointer) && r.Contains(pointer.ToPoint());
 	private bool Click(Rectangle r)
 	{
@@ -357,18 +408,23 @@ public partial class MobileInventorySystem : MobileSystem
 		Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
 			DepthStencilState.None, RasterizerState.CullCounterClockwise);
 	}
-	private Texture2D Texture(string name)
+	private Texture2D OriginalTexture(string name)
 	{
-		if (!textures.TryGetValue(name, out var texture)) textures[name] = texture = UiTextureAssets.Request("MobileJoystick/Assets/MobileInventory/" + name, AssetRequestMode.ImmediateLoad).Value;
-		return texture;
+		if (textures.TryGetValue(name, out var texture)) return texture;
+		string path = "MobileJoystick/Assets/MobileInventory/" + name;
+		return textures[name] = UiTextureAssets.HasAsset(path)
+			? UiTextureAssets.Request(path, AssetRequestMode.ImmediateLoad).Value : null;
 	}
-	private bool IconButton(Rectangle r, string icon, string hint, bool active = false, bool enabled = true)
+	private bool IconButton(InventoryElement r, string icon, string hint, bool active = false, bool enabled = true)
 	{
 		string material = active ? "ToolSelected" : icon is "Favorite" or "Unfavorite" or "Sort" ? "Slot"
 			: icon.StartsWith("QuickStack", StringComparison.Ordinal) || icon == "Settings" ? "SlotPink" : "Tool";
 		InventoryButtonSurface(r, material, Color.White * .86f, enabled);
-		if (icon.StartsWith("Category", StringComparison.Ordinal)) DrawCraftCategoryGlyph(int.Parse(icon.AsSpan(8)), r, enabled ? Color.White : Color.White * .3f);
-		else InventoryGlyph(icon, r, enabled ? Color.White : Color.White * .3f);
+		Color tint = enabled ? Color.White : Color.White * .3f;
+		if (!DrawElement(r, tint, icon)) {
+			if (icon.StartsWith("Category", StringComparison.Ordinal)) DrawCraftCategoryGlyph(int.Parse(icon.AsSpan(8)), r, tint);
+			else InventoryGlyph(icon, r, tint);
+		}
 		Tooltip(r, hint);
 		return enabled && Click(r);
 	}
@@ -384,10 +440,10 @@ public partial class MobileInventorySystem : MobileSystem
 		Main.LocalPlayer.mouseInterface = true;
 		if (pointerDown) { heldHint = hint; heldHintBounds = r; heldHintExpires = InventoryUiTick + 45; }
 	}
-	private bool TextButton(Rectangle r, string label, bool active = false)
+	private bool TextButton(InventoryElement r, string label, bool active = false)
 	{
 		InventoryButtonSurface(r, active ? "ToolSelected" : "Tool", Color.White * .86f);
-		Text(label, r, .75f);
+		if (!DrawElement(r, Color.White, active ? "ToolSelected" : "Tool")) Text(label, r, .75f);
 		Tooltip(r, label);
 		return Click(r);
 	}

@@ -1,3 +1,4 @@
+import { ItemGrid } from '../../components/item-grid';
 import { useEffect, useRef, useState } from 'react';
 import { NativePacks } from './packs';
 import {
@@ -53,7 +54,9 @@ export function NativeModsPage() {
       .then((loaded) => {
         setIcons((current) => ({
           ...current,
-          ...Object.fromEntries(pending.filter((mod) => loaded[mod.id]).map((mod) => [iconKey(mod), loaded[mod.id]])),
+          ...Object.fromEntries(
+            pending.filter((mod) => loaded[mod.id]).map((mod) => [iconKey(mod), loaded[mod.id]]),
+          ),
         }));
       })
       .catch(() => {
@@ -168,55 +171,65 @@ export function NativeModsPage() {
         </EmptyState>
       ) : (
         <section className="panel native-mod-list" aria-label={t('已安装模组')}>
-          {filteredMods.map((mod) => (
-            <div className="resource-row native-mod-row" key={mod.id}>
-              <span className="resource-icon">
-                {icons[iconKey(mod)] ? <img src={icons[iconKey(mod)]} alt="" /> : <Icon name="mod" />}
-              </span>
-              <div className="resource-copy">
-                <h3>
-                  {mod.title} <Badge>{mod.version || t('无法读取')}</Badge>{' '}
-                  {mod.builtin && <Badge tone="green">{t('内置触控')}</Badge>}
-                </h3>
-                <p>
-                  {mod.author || mod.id} · {(mod.size / 1048576).toFixed(1)} MB
-                </p>
-                {mod.error && <p>{mod.error}</p>}
-              </div>
-              <div className="native-mod-actions">
-                {!mod.error && (
-                  <Button
-                    aria-label={t('查看 {name} 的依赖', { name: mod.title })}
-                    onClick={() =>
-                      openDialog({
-                        title: t('{name} · 模组依赖', { name: mod.title }),
-                        description: t('根据已安装模组和启用状态检查。'),
-                        body: <ModDependencies mod={mod} />,
-                      })
-                    }
-                  >
-                    {t('依赖')}
-                  </Button>
-                )}
-                {!mod.builtin && (
-                  <>
-                    <Switch
-                      disabled={nativeState?.busy || !!mod.error}
-                      label={t('启用{name}', { name: mod.title })}
-                      checked={mod.enabled}
-                      onChange={(enabled) => run('mods.enable', { ids: [mod.id], enabled })}
-                    />
+          <ItemGrid
+            items={filteredMods}
+            key={JSON.stringify([query, filter, state.localSort])}
+            minWidth={330}
+          >
+            {(mod) => (
+              <div className="resource-row native-mod-row" key={mod.id}>
+                <span className="resource-icon">
+                  {icons[iconKey(mod)] ? (
+                    <img src={icons[iconKey(mod)]} alt="" />
+                  ) : (
+                    <Icon name="mod" />
+                  )}
+                </span>
+                <div className="resource-copy">
+                  <h3>
+                    {mod.title} <Badge>{mod.version || t('无法读取')}</Badge>{' '}
+                    {mod.builtin && <Badge tone="green">{t('内置触控')}</Badge>}
+                  </h3>
+                  <p>
+                    {mod.author || mod.id} · {(mod.size / 1048576).toFixed(1)} MB
+                  </p>
+                  {mod.error && <p>{mod.error}</p>}
+                </div>
+                <div className="native-mod-actions">
+                  {!mod.error && (
                     <Button
-                      disabled={nativeState?.busy}
-                      onClick={() => confirmDelete(mod.id, mod.title)}
+                      aria-label={t('查看 {name} 的依赖', { name: mod.title })}
+                      onClick={() =>
+                        openDialog({
+                          title: t('{name} · 模组依赖', { name: mod.title }),
+                          description: t('根据已安装模组和启用状态检查。'),
+                          body: <ModDependencies mod={mod} />,
+                        })
+                      }
                     >
-                      {t('删除')}
+                      {t('依赖')}
                     </Button>
-                  </>
-                )}
+                  )}
+                  {!mod.builtin && (
+                    <>
+                      <Switch
+                        disabled={nativeState?.busy || !!mod.error}
+                        label={t('启用{name}', { name: mod.title })}
+                        checked={mod.enabled}
+                        onChange={(enabled) => run('mods.enable', { ids: [mod.id], enabled })}
+                      />
+                      <Button
+                        disabled={nativeState?.busy}
+                        onClick={() => confirmDelete(mod.id, mod.title)}
+                      >
+                        {t('删除')}
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            )}
+          </ItemGrid>
         </section>
       )}
     </>

@@ -64,7 +64,7 @@ internal static class LauncherControlArtwork
 		if (selected) color = Color.White;
 		Vector2 center = button.Center;
 		float rotation = data.Number("rotation");
-		bool custom = CustomControlTextures.Draw(batch, button.CustomTexture, center, dimensions, held || toggled ? Color.White : color, rotation);
+		bool custom = !data.Flag("paintOverTexture") && CustomControlTextures.Draw(batch, button.CustomTexture, center, dimensions, held || toggled ? Color.White : color, rotation);
 		if (!custom && data.Type != "joystick")
 			Sprite(batch, SurfaceFor(data, dimensions, pressed: held || toggled).Texture, center, dimensions, rotation, color);
 		if (!custom && data.String("nativeTexture") is { Length: > 0 } nativeTexture && data.Type != "joystick")

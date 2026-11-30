@@ -43,7 +43,7 @@ Choose Set Up Game to open the tModLoader release list when no usable version is
 
 Terraria PE conversion is available only in arm64 APKs built with a matching mobile conversion profile. A device run converted 14,468 required resources to about 704 MiB. Actual size depends on the source game version; allow at least 2 GiB of free space while conversion is running.
 
-With a converter-enabled build, Steam and GOG installations can also use control textures extracted from Terraria PE installed on the device. The launcher logs missing default textures and skips drawing them.
+Steam and GOG use launcher-drawn touch controls by default. The launcher extracts PE touch textures only when you choose to convert Terraria PE on the Games page. The game and layout preview use those textures only while that PE source is selected.
 
 Game instances share Terraria assets and installed tML release files. Workshop reuses an existing Steam session or attempts anonymous access. Individual item permissions may block downloads, and on-device Workshop transfers still need verification.
 

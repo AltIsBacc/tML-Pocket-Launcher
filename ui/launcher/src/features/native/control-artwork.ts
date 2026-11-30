@@ -4,18 +4,17 @@ import type { NativeSnapshot } from '../../native/models';
 
 export type ControlArtworkMap = Record<string, string>;
 const empty: ControlArtworkMap = {};
-let cache: { key: string; request: Promise<ControlArtworkMap> } | undefined;
+let cache: { key: string; request: Promise<ControlArtworkMap>; textures?: ControlArtworkMap } | undefined;
 
-function preload(key: string) {
+function preload(key: string, svg: boolean) {
   if (cache?.key === key) return cache.request;
-  const request = nativeRequest<ControlArtworkMap>('controls.art').then((textures) => {
-    if (cache?.request === request) {
-      for (const src of new Set(Object.values(textures))) {
-        const image = new Image();
-        image.src = src;
-        void image.decode().catch(() => {});
-      }
-    }
+  const request = nativeRequest<ControlArtworkMap>('controls.art', { style: svg ? 'svg' : '' }).then(async (textures) => {
+    await Promise.all(Array.from(new Set(Object.values(textures)), async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode().catch(() => {});
+    }));
+    if (cache?.request === request) cache.textures = textures;
     return textures;
   });
   cache = { key, request };
@@ -25,20 +24,23 @@ function preload(key: string) {
   return request;
 }
 
-export function useControlArtwork(snapshot: NativeSnapshot | null, editing: boolean) {
-  const key = snapshot && JSON.stringify([
+export function useControlArtwork(snapshot: NativeSnapshot | null, profile?: { InterfaceLayout?: { Style?: string } }) {
+  const svg = profile?.InterfaceLayout?.Style === 'svg';
+  const key = profile && snapshot && JSON.stringify([
     snapshot.activeInstance, snapshot.packageRevision, snapshot.terrariaSource, snapshot.tml,
-    snapshot.ready, snapshot.storageGranted,
+    snapshot.ready, snapshot.storageGranted, svg,
   ]);
   const [loaded, setLoaded] = useState<{ key: string; textures: ControlArtworkMap }>();
   useEffect(() => {
     if (!key) return;
     let active = true;
-    void preload(key).then((textures) => {
+    void preload(key, svg).then((textures) => {
       if (active) setLoaded({ key, textures });
-    }, () => {});
+    }, () => {
+      if (active) setLoaded({ key, textures: empty });
+    });
     return () => { active = false; };
-    // Opening the editor retries a failed prefetch and joins an in-flight one.
-  }, [key, editing]);
-  return loaded && loaded.key === key ? loaded.textures : empty;
+  }, [key, svg]);
+  if (loaded && loaded.key === key) return loaded.textures;
+  return cache && cache.key === key ? cache.textures : undefined;
 }

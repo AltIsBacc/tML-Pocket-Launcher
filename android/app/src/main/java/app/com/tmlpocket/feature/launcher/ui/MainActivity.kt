@@ -3,11 +3,14 @@ package app.com.tmlpocket.feature.launcher.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -43,12 +46,12 @@ import app.com.tmlpocket.BuildConfig
 import app.com.tmlpocket.R
 import app.com.tmlpocket.feature.files.FileBrowserAccess
 import app.com.tmlpocket.feature.game.GameActivity
+import app.com.tmlpocket.feature.game.GameLayoutEditor
 import app.com.tmlpocket.feature.game.GameCrashReports
 import app.com.tmlpocket.feature.installation.GameStorage
 import app.com.tmlpocket.feature.installation.MobileTerrariaChannel
 import app.com.tmlpocket.feature.launcher.LauncherController
 import app.com.tmlpocket.feature.launcher.LauncherDiagnostics
-import app.com.tmlpocket.feature.launcher.ControlLayoutArchive
 import app.com.tmlpocket.feature.launcher.MobileControlsSettings
 import app.com.tmlpocket.feature.mods.ModRepository.Companion.strings
 import app.com.tmlpocket.feature.stores.GogLoginActivity
@@ -61,8 +64,7 @@ class MainActivity : Activity() {
     private var updateRequired = false
     private var channel: JavaScriptReplyProxy? = null
     private var gogRequestId: String? = null
-    private var packRequest: Pair<String, String?>? = null
-    private var controlPngCallback: ValueCallback<Array<Uri>>? = null
+    private var imageChooserCallback: ValueCallback<Array<Uri>>? = null
     private val gameStorage by lazy { GameStorage(applicationContext) }
     private var hadFileAccess = false
     private var launchPending = false
@@ -74,9 +76,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        savedInstanceState?.getString("packRequestId")?.let {
-            packRequest = it to savedInstanceState.getString("packExportId")
-        }
         Log.i("tMLPocketLauncher", "Launcher created; version=${BuildConfig.VERSION_NAME}; pid=${android.os.Process.myPid()}")
         controller =
             (lastNonConfigurationInstance as? LauncherController)
@@ -91,14 +90,6 @@ class MainActivity : Activity() {
             ) {
                 handleBack()
             }
-        }
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        packRequest?.let { (id, exportId) ->
-            outState.putString("packRequestId", id)
-            outState.putString("packExportId", exportId)
         }
     }
 
@@ -234,8 +225,8 @@ class MainActivity : Activity() {
     override fun onRetainNonConfigurationInstance(): Any = controller
 
     override fun onDestroy() {
-        controlPngCallback?.onReceiveValue(null)
-        controlPngCallback = null
+        imageChooserCallback?.onReceiveValue(null)
+        imageChooserCallback = null
         crashWorker.shutdown()
         channel = null
         if (::web.isInitialized) {
@@ -408,21 +399,23 @@ class MainActivity : Activity() {
                         callback: ValueCallback<Array<Uri>>,
                         params: FileChooserParams,
                     ): Boolean {
+                        val types = params.acceptTypes.flatMap { it.split(',') }.map { it.trim() }.toSet()
                         if (params.mode != FileChooserParams.MODE_OPEN ||
-                            params.acceptTypes.singleOrNull() != "image/png" ||
+                            (types != setOf("image/png") && types != setOf("image/gif", "image/webp")) ||
                             Uri.parse(view.url).let { it.scheme != "https" || it.host != HOST }
                         ) return false
-                        if (controlPngCallback != null) {
+                        if (imageChooserCallback != null) {
                             callback.onReceiveValue(null)
                             return true
                         }
-                        controlPngCallback = callback
+                        imageChooserCallback = callback
                         try {
                             val open = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                                .addCategory(Intent.CATEGORY_OPENABLE).setType("image/png")
-                            startActivityForResult(open, CONTROL_PNG)
+                                .addCategory(Intent.CATEGORY_OPENABLE).setType(types.singleOrNull() ?: "image/*")
+                            if (types.size > 1) open.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+                            startActivityForResult(open, IMAGE_CHOOSER)
                         } catch (_: ActivityNotFoundException) {
-                            controlPngCallback = null
+                            imageChooserCallback = null
                             callback.onReceiveValue(null)
                         }
                         return true
@@ -453,7 +446,7 @@ class MainActivity : Activity() {
                 id = request.getString("id")
                 require(id.length <= 80)
                 val method = request.getString("method")
-                require(method == "controls.save" || text.length <= 256 * 1024) { "请求内容过大" }
+                require(method == "controls.save" || method == "controls.packs.edit" || text.length <= 256 * 1024) { "请求内容过大" }
                 dispatch(
                     id,
                     method,
@@ -605,8 +598,12 @@ class MainActivity : Activity() {
                     respond(id, Result.failure(IllegalStateException("游戏启动正在进行")))
                     return
                 }
+                val editor = params.optString("editor").takeIf { it.isNotEmpty() }?.let {
+                    GameLayoutEditor.valueOf(it.uppercase(java.util.Locale.ROOT))
+                }
                 launchPending = true
-                controller.request("launch.check", JSONObject()) { result ->
+                fun launchChecked() {
+                  controller.request("launch.check", params) { result ->
                     if (isDestroyed || isFinishing) return@request
                     val launched =
                         result.mapCatching {
@@ -626,6 +623,9 @@ class MainActivity : Activity() {
                                     .putExtra("launcherArguments", args)
                                     .putExtra("launchProgress", launchProgressReceiver())
                                     .putExtra("crashSession", crashSession)
+                                    .putExtra("layoutEditor", editor?.code ?: 0)
+                                    .putExtra("instance", plan.getString("instance"))
+                                    .putExtra("packId", plan.getString("packId"))
                                     .putExtra("tmlVersion", it.optString("version")),
                                 ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle(),
                             )
@@ -636,6 +636,38 @@ class MainActivity : Activity() {
                         }
                     launchPending = false
                     respond(id, launched)
+                  }
+                }
+                if (editor == null) launchChecked()
+                else {
+                    val request = Intent(GameActivity.EDITOR_REJOIN).setPackage(packageName)
+                        .addFlags(Intent.FLAG_RECEIVER_FOREGROUND or Intent.FLAG_RECEIVER_REGISTERED_ONLY)
+                        .putExtra("instance", params.getString("instance"))
+                        .putExtra("layoutEditor", editor.code)
+                    if (params.has("packId")) request.putExtra("packId", params.getString("packId"))
+                    sendOrderedBroadcast(request, null, object : BroadcastReceiver() {
+                        @Suppress("DEPRECATION")
+                        override fun onReceive(context: Context, intent: Intent) {
+                            if (isFinishing || isDestroyed) return
+                            if (resultCode == Activity.RESULT_CANCELED) {
+                                launchChecked()
+                                return
+                            }
+                            launchPending = false
+                            respond(id, runCatching {
+                                check(resultCode == Activity.RESULT_OK) { resultData ?: "无法返回游戏" }
+                                val rejoin = requireNotNull(getResultExtras(false))
+                                val game = requireNotNull(rejoin.getParcelable<Intent>("game"))
+                                val task = requireNotNull(getSystemService(ActivityManager::class.java)).appTasks
+                                    .firstOrNull { it.taskInfo?.id == rejoin.getInt("task") }
+                                checkNotNull(task) { "游戏已退出，请重试" }
+                                task.startActivity(this@MainActivity, game, ActivityOptions.makeCustomAnimation(this@MainActivity, 0, 0).toBundle())
+                                returningFromGame = true
+                                controller.gameHandedOff()
+                                JSONObject().put("handedOff", true)
+                            })
+                        }
+                    }, null, Activity.RESULT_CANCELED, null, null)
                 }
             }
             "terraria.mobile.openStore" -> {
@@ -646,34 +678,10 @@ class MainActivity : Activity() {
                 openExternal(params.getString("url"))
                 respond(id, Result.success(true))
             }
-            "controls.packs.import", "controls.packs.export" -> {
-                check(packRequest == null) { "文件选择器已经打开" }
-                val exportId = if (method.endsWith(".export")) params.getString("id") else null
-                val intent = if (exportId == null) Intent(Intent.ACTION_OPEN_DOCUMENT)
-                else Intent(Intent.ACTION_CREATE_DOCUMENT).putExtra(Intent.EXTRA_TITLE,
-                    ControlLayoutArchive.filename(params.optString("name", "Control Layout")))
-                intent.addCategory(Intent.CATEGORY_OPENABLE).type = "application/zip"
-                if (exportId == null) {
-                    // Prefer the same document browser used for export so the saved ZIP is visible.
-                    val saveIntent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                    val browser = saveIntent.resolveActivity(packageManager)?.packageName
-                    if (browser != null && Intent(intent).setPackage(browser).resolveActivity(packageManager) != null)
-                        intent.setPackage(browser)
-                    if (Build.VERSION.SDK_INT >= 26)
-                        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                            DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download"))
-                }
-                startActivityForResult(intent, PACK_DOCUMENT)
-                packRequest = id to exportId
-            }
-            "controls.packs.share" -> controller.controlPackShare(params.getString("id")) { result ->
+            "controls.packs.copy" -> controller.controlPackShare(params.getString("id")) { result ->
                 if (!isDestroyed && !isFinishing) respond(id, result.mapCatching { uri ->
-                    val intent = Intent(Intent.ACTION_SEND).setType("application/zip")
-                        .putExtra(Intent.EXTRA_STREAM, uri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    intent.clipData = ClipData.newRawUri(null, uri)
-                    startActivity(Intent.createChooser(intent, controller.settings.localizedContext().getString(R.string.share)))
+                    getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newUri(contentResolver, params.optString("name"), uri))
                     JSONObject().put("completed", true)
                 })
             }
@@ -812,20 +820,9 @@ class MainActivity : Activity() {
     @Deprecated("GOG authorization Activity callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == PACK_DOCUMENT) {
-            val (id, exportId) = packRequest ?: return
-            packRequest = null
-            val uri = data?.data
-            if (resultCode == RESULT_OK && uri != null) {
-                controller.controlPackDocument(uri, exportId) { respond(id, it) }
-            } else if (exportId == null) {
-                controller.request("controls.packs.list", JSONObject()) { respond(id, it) }
-            } else respond(id, Result.success(JSONObject().put("completed", false)))
-            return
-        }
-        if (requestCode == CONTROL_PNG) {
-            val callback = controlPngCallback
-            controlPngCallback = null
+        if (requestCode == IMAGE_CHOOSER) {
+            val callback = imageChooserCallback
+            imageChooserCallback = null
             val uri = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" }
             callback?.onReceiveValue(uri?.let { arrayOf(it) })
             return
@@ -876,8 +873,7 @@ class MainActivity : Activity() {
         private const val ORIGIN = "https://appassets.androidplatform.net"
         private const val GOG_LOGIN = 103
         private const val FILE_ACCESS = 104
-        private const val PACK_DOCUMENT = 108
         private val BRIDGE_ID = Regex("^\\{\"id\":\"([\\w.-]{1,80})\"")
-        private const val CONTROL_PNG = 107
+        private const val IMAGE_CHOOSER = 107
     }
 }

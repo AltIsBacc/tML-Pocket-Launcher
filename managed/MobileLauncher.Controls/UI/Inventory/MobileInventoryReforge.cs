@@ -23,15 +23,16 @@ public partial class MobileInventorySystem
 
 	private void DrawReforge()
 	{
-		if (TextButton(layout.RightTabDefault(0), "×")) {
+		if (TextButton(layout.ReforgeClose, "×")) {
 			Main.LocalPlayer.SetTalkNPC(-1);
 			CloseReforge();
 			return;
 		}
 		reforgeSlot[0] = Main.reforgeItem;
-		Slot(reforgeSlot, ItemSlot.Context.PrefixItem, 0, layout.Right(90, 62, 62, 62));
-		Item item = Main.reforgeItem = reforgeSlot[0];
-		Rectangle info = layout.Right(54, 142, 320, 44);
+		Slot(reforgeSlot, ItemSlot.Context.PrefixItem, 0, layout.ReforgeSlot);
+		Item item = reforgeSlot[0];
+		if (!editorRendering) Main.reforgeItem = item;
+		Rectangle info = layout.WithinRight(MobileInterfaceRegion.Reforge, 54, 142, 320, 44);
 		if (item.IsAir) {
 			Text(Lang.inter[20].Value, info, .8f);
 			return;
@@ -44,7 +45,7 @@ public partial class MobileInventorySystem
 			price = (int)(price * player.currentShoppingSettings.PriceAdjustment) / 3;
 		}
 		Text(Lang.inter[46].Value + " " + CoinPrice(Math.Max(1, price)), info);
-		if (!TextButton(layout.Right(192, 62, 128, 62), Lang.inter[19].Value)
+		if (!TextButton(layout.ReforgeAction, Lang.inter[19].Value)
 			|| !player.CanAfford(price) || !ItemLoader.CanReforge(item) || !player.BuyItem(price)) return;
 		ItemLoader.PreReforge(item);
 		item.ResetPrefix();

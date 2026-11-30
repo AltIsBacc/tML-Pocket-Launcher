@@ -23,7 +23,26 @@ internal object ControlLayoutArchive {
     private const val FORMAT = "tml-pocket-controls"
     private val assetName = Regex("""assets/[0-9]{1,4}\.png""")
 
-    data class Pack(val name: String, val profile: JSONObject)
+    private const val MANIFEST_BYTES = 32 * 1024
+    data class Metadata(val name: String, val author: String, val layoutVersion: String,
+                        val description: String, val skippedControls: Int = 0) {
+        fun json() = JSONObject().put("name", name).put("author", author)
+            .put("layoutVersion", layoutVersion).put("description", description).put("skippedControls", skippedControls)
+    }
+    data class Pack(val metadata: Metadata, val profile: JSONObject)
+
+    fun metadata(json: JSONObject, versionKey: String = "layoutVersion"): Metadata {
+        fun field(key: String, max: Int, fallback: String = ""): String {
+            if (json.isNull(key)) return fallback
+            val text = (json.get(key) as? String ?: error("布局包字段无效：$key")).trim()
+            require(text.length <= max && text.none { it.isISOControl() && !(key == "description" && it in "\n\r\t") }) {
+                "布局包字段过长或无效：$key"
+            }
+            return text
+        }
+        return Metadata(name(field("name", 80)), field("author", 128), field(versionKey, 64, "1.0"),
+            field("description", 4096), json.optInt("skippedControls", 0).coerceIn(0, 256))
+    }
 
     fun name(value: String): String = value.trim().also {
         require(it.length in 1..80 && it.none(Char::isISOControl)) { "请输入 1 至 80 个字符的布局包名称" }
@@ -37,8 +56,7 @@ internal object ControlLayoutArchive {
     }
 
     fun write(file: File, pack: Pack) {
-        val profile = pack.profile
-        MobileControlsSettings.boundedJson(profile)
+        val profile = JSONObject(MobileControlsSettings.boundedJson(MobileControlsSettings.layoutOf(pack.profile)))
         validateProfile(profile)
         val assets = mutableMapOf<String, String>()
         ZipOutputStream(file.outputStream().buffered()).use { zip ->
@@ -47,17 +65,16 @@ internal object ControlLayoutArchive {
                 zip.write(bytes)
                 zip.closeEntry()
             }
-            val manifest = JSONObject().put("format", FORMAT).put("version", 1).put("name", name(pack.name))
+            val manifest = pack.metadata.json().put("format", FORMAT).put("version", 1)
             entry("manifest.json", manifest.toString().toByteArray())
-            for (control in controls(profile)) {
-                validateControl(control)
-                val uri = texture(control) ?: continue
+            for ((owner, key) in textureFields(profile)) {
+                val uri = owner.getString(key)
                 val path = assets.getOrPut(uri) {
                     val path = "assets/${assets.size}.png"
                     entry(path, decodeTexture(uri))
                     path
                 }
-                control.put("CustomTexture", path)
+                owner.put(key, path)
             }
             entry("profile.json", profile.toString().toByteArray())
         }
@@ -66,12 +83,12 @@ internal object ControlLayoutArchive {
     fun read(file: File): Pack {
         require(file.length() <= MAX_ARCHIVE_BYTES) { "布局包过大" }
         return ZipFile(file).use { zip ->
-            require(zip.size() <= 1026) { "布局包文件过多" }
+            require(zip.size() <= 4 * 256 + 256 + 1024 + 2) { "布局包文件过多" }
             val paths = mutableSetOf<String>()
             var total = 0L
             for (entry in zip.entries()) {
                 val limit = when (entry.name) {
-                    "manifest.json" -> 4096
+                    "manifest.json" -> MANIFEST_BYTES
                     "profile.json" -> MobileControlsSettings.MAX_BYTES
                     else -> {
                         require(assetName.matches(entry.name)) { "布局包文件路径无效" }
@@ -82,14 +99,13 @@ internal object ControlLayoutArchive {
                 total += entry.size
                 require(total <= MAX_ARCHIVE_BYTES) { "布局包解压大小超限" }
             }
-            val name = manifestName(zip)
+            val metadata = manifest(zip)
             val profile = readJson(bytes(zip, "profile.json", MobileControlsSettings.MAX_BYTES))
             validateProfile(profile)
             val assets = mutableMapOf<String, String>()
             var expandedBytes = profile.toString().toByteArray().size
-            for (control in controls(profile)) {
-                validateControl(control)
-                val path = texture(control) ?: continue
+            for ((owner, key) in textureFields(profile)) {
+                val path = owner.getString(key)
                 require(assetName.matches(path)) { "贴图路径无效" }
                 val uri = assets.getOrPut(path) {
                     val png = bytes(zip, path, MAX_IMAGE_BYTES)
@@ -98,24 +114,28 @@ internal object ControlLayoutArchive {
                 }
                 expandedBytes += uri.length - path.length
                 require(expandedBytes <= MobileControlsSettings.MAX_BYTES) { "触控配置文件过大（上限 2 MiB）" }
-                control.put("CustomTexture", uri)
+                owner.put(key, uri)
             }
             require(paths.size == assets.size + 2) { "布局包包含未使用的文件" }
             MobileControlsSettings.boundedJson(profile)
-            Pack(name, profile)
+            Pack(metadata, MobileControlsSettings.layoutOf(profile))
         }
     }
 
-    fun manifestName(zip: ZipFile): String {
-        val manifest = readJson(bytes(zip, "manifest.json", 4096))
+    fun hasLegacyManifest(zip: ZipFile) = !readManifest(zip).has("layoutVersion")
+
+    fun manifest(zip: ZipFile) = metadata(readManifest(zip))
+
+    private fun readManifest(zip: ZipFile): JSONObject {
+        val manifest = readJson(bytes(zip, "manifest.json", MANIFEST_BYTES))
         require(manifest.opt("format") == FORMAT && manifest.opt("version") == 1L) { "不支持的布局包格式或版本" }
-        return name(manifest.opt("name") as? String ?: error("布局包缺少名称"))
+        return manifest
     }
 
     fun validateTextures(profile: JSONObject) {
         val checked = mutableSetOf<String>()
-        for (control in controls(profile)) {
-            val uri = texture(control) ?: continue
+        for ((owner, key) in textureFields(profile)) {
+            val uri = owner.getString(key)
             if (checked.add(uri)) decodeTexture(uri)
         }
     }
@@ -187,9 +207,39 @@ internal object ControlLayoutArchive {
         }
     }
 
-    private fun texture(control: JSONObject): String? {
-        if (control.isNull("CustomTexture")) return null
-        return (control.get("CustomTexture") as? String ?: error("自定义贴图无效")).ifEmpty { null }
+    private fun textureFields(profile: JSONObject): Sequence<Pair<JSONObject, String>> = sequence {
+        for (control in controls(profile)) {
+            validateControl(control)
+            if (control.isNull("CustomTexture")) continue
+            val value = control.get("CustomTexture") as? String ?: error("自定义贴图无效")
+            if (value.isNotEmpty()) yield(control to "CustomTexture")
+        }
+        val layout = profile.optJSONObject("InterfaceLayout") ?: return@sequence
+        if (!layout.isNull("InventoryElements")) {
+            val elements = layout.getJSONObject("InventoryElements")
+            require(elements.length() <= 1024) { "背包元素数量过多" }
+            for (id in elements.keys()) {
+                require(validElementId(id)) { "背包元素编号无效" }
+                val placement = elements.getJSONObject(id)
+                for (property in listOf("CenterX", "CenterY", "Scale")) {
+                    require((placement.opt(property) as? Number)?.toDouble()?.isFinite() == true) { "背包元素坐标无效" }
+                }
+            }
+        }
+        for (field in listOf("InventoryTextures", "InventoryElementTextures")) {
+            if (layout.isNull(field)) continue
+            val inventory = layout.getJSONObject(field)
+            val limit = if (field == "InventoryTextures") 256 else 1024
+            require(inventory.length() <= limit) { "背包贴图数量过多" }
+            for (key in inventory.keys()) {
+                require(validElementId(key) && inventory.get(key) is String) { "背包贴图字段无效" }
+                yield(inventory to key)
+            }
+        }
+    }
+
+    private fun validElementId(key: String) = key.length in 1..64 && key.all {
+        it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '_'
     }
 
     private fun decodeTexture(uri: String): ByteArray {
@@ -207,8 +257,9 @@ internal object ControlLayoutArchive {
         requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) { "PNG 贴图损坏" }.recycle()
     }
 
-    private fun bytes(zip: ZipFile, path: String, limit: Int): ByteArray {
+    internal fun bytes(zip: ZipFile, path: String, limit: Int): ByteArray {
         val entry = zip.getEntry(path) ?: error("布局包缺少文件：$path")
+        require(entry.size in 0..limit.toLong()) { "布局包文件过大" }
         val output = ByteArrayOutputStream()
         zip.getInputStream(entry).use { copyBounded(it, output, limit) }
         val bytes = output.toByteArray()
@@ -228,7 +279,7 @@ internal object ControlLayoutArchive {
         }
     }
 
-    private fun readJson(bytes: ByteArray): JSONObject = JsonReader(bytes.inputStream().reader(Charsets.UTF_8)).use { reader ->
+    internal fun readJson(bytes: ByteArray): JSONObject = JsonReader(bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").reader()).use { reader ->
         fun value(depth: Int): Any {
             require(depth <= 40) { "布局包 JSON 层级过深" }
             return when (reader.peek()) {

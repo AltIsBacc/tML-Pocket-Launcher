@@ -1,4 +1,5 @@
 import shell from './en-shell';
+import controlPacks from './en-control-packs';
 import demo from './en-demo';
 import editors from './en-editors';
 import library from './en-library';
@@ -6,6 +7,7 @@ import settings from './en-settings';
 import stores from './en-stores';
 
 const english: Record<string, string> = {
+  ...controlPacks,
   ...demo,
   ...editors,
   ...library,
@@ -46,7 +48,7 @@ const english: Record<string, string> = {
   '操作等待超时，请查看任务或重试':
     'The operation timed out. Check Downloads and tasks or try again.',
   '正在通过 Steam 验证 Terraria 所有权…': 'Verifying Terraria ownership with Steam…',
-  '正在检查模组与补丁…': 'Checking mods and patches…',
+  '正在准备触控布局与启动参数…': 'Preparing touch controls and launch arguments…',
   'Steam 未能确认 Terraria 所有权，请登录拥有游戏的账户后重试':
     'Steam could not verify Terraria ownership. Sign in with an account that owns the game and try again.',
   '关闭启动器会取消当前操作，请在下载与任务中先完成或取消。':

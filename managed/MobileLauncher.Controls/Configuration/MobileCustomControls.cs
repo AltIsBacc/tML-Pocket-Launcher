@@ -27,6 +27,7 @@ public enum MobileJoystickRole
 
 public sealed class MobileCustomControl
 {
+	public string Name { get; set; }
 	public MobileLauncherControl Launcher { get; set; }
 	public string Id { get; set; } = string.Empty;
 	public MobileCustomControlKind Kind { get; set; }
@@ -48,6 +49,7 @@ public sealed class MobileCustomControl
 
 public sealed class MobileCustomPreset
 {
+	public bool UseMobileLayoutPositions { get; set; }
 	public string Name { get; set; } = string.Empty;
 	public List<MobileCustomControl> Controls { get; set; } = new();
 }
@@ -128,6 +130,7 @@ internal static class MobileCustomControls
 	{
 		if (preset == null) return null;
 		return new MobileCustomPreset {
+			UseMobileLayoutPositions = preset.UseMobileLayoutPositions,
 			Name = preset.Name ?? string.Empty,
 			Controls = preset.Controls?.Select(CloneControl).ToList() ?? new List<MobileCustomControl>()
 		};
@@ -207,6 +210,7 @@ internal static class MobileCustomControls
 	{
 		if (control == null) return null;
 		return new MobileCustomControl {
+			Name = control.Name,
 			Launcher = control.Launcher?.Clone(),
 			Id = control.Id,
 			Kind = control.Kind,

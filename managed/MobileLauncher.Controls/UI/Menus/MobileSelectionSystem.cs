@@ -96,7 +96,7 @@ public class MobileSelectionSystem : MobileSystem
 			state = Main.MenuUI.CurrentState; nativeView = false; selected = null; scroll = 0; previews.Clear(); CancelPress();
 		}
 		RefreshItems();
-		if (!Main.hasFocus) { CancelPress(); return; }
+		if (!Main.hasFocus || MobileTitleEditor.Active) { CancelPress(); return; }
 		bool escape = Keyboard.GetState().IsKeyDown(Keys.Escape);
 		if (escape && !escapeDown && !nativeView) { escapeDown = escape; InvokeState("GoBackClick"); return; }
 		escapeDown = escape;
@@ -206,6 +206,7 @@ public class MobileSelectionSystem : MobileSystem
 		try {
 			if (!nativeView) DrawSelection(time);
 		} finally { Main.spriteBatch.End(); }
+		if (!nativeView) MobileTitleEditor.AfterScreen(state is UIWorldSelect ? MobileInterfaceRegion.WorldSelect : MobileInterfaceRegion.CharacterSelect);
 	}
 	private static void Begin() => Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullCounterClockwise);
 	private void DrawSelection(GameTime time)
@@ -260,7 +261,7 @@ public class MobileSelectionSystem : MobileSystem
 		}
 		Label(name, layout.CardAt(card, 96, 9, 385, 30), 1.25f, false, display: true);
 		Icon("Images/UI/ButtonFavorite" + (favorite ? "Active" : "Inactive"), layout.CardAt(card, 489, 9, 22, 22), favorite ? Color.White : Color.White * .5f);
-		Main.spriteBatch.Draw(TextureAssets.MagicPixel.Value, layout.CardAt(card, 86, 40, 430, 2), new Color(37, 53, 99));
+		Main.spriteBatch.Draw(TextureAssets.MagicPixel.Value, layout.CardAt(card, 86, 40, 430, 2), new Color(63, 91, 100));
 		if (item is UICharacterListItem) {
 			DrawCharacterResources((UICharacterListItem)item, layout.CardAt(card, 96, 51, 194, 26));
 			Info(difficulty, layout.CardAt(card, 296, 51, 110, 26), difficultyColor);
@@ -283,15 +284,15 @@ public class MobileSelectionSystem : MobileSystem
 	private void DrawCharacterResources(UICharacterListItem player, Rectangle bounds)
 	{
 		Player character = player.Data.Player;
-		Main.spriteBatch.Draw(TextureAssets.MagicPixel.Value, bounds, new Color(37, 53, 99));
+		Nine("Stat", bounds, Color.White);
 		float iconSize = 17 * layout.Scale;
 		int iconWidth = Math.Max(1, (int)iconSize);
 		Rectangle heart = new(bounds.X + (int)(10 * layout.Scale), bounds.Center.Y - iconWidth / 2,
 			iconWidth, iconWidth);
 		Rectangle mana = new(bounds.X + (int)(103 * layout.Scale), bounds.Center.Y - iconWidth / 2,
 			iconWidth, iconWidth);
-		DrawResourceIcon(TextureAssets.Heart.Value, heart);
-		DrawResourceIcon(TextureAssets.Mana.Value, mana);
+		DrawResourceIcon(Tex("Heart"), heart);
+		DrawResourceIcon(Tex("Mana"), mana);
 		Label($"{character.statLifeMax} HP", new Rectangle(heart.Right + (int)(4 * layout.Scale), bounds.Y,
 			Math.Max(1, mana.X - heart.Right - (int)(7 * layout.Scale)), bounds.Height), .95f, false);
 		Label($"{character.statManaMax} MP", new Rectangle(mana.Right + (int)(4 * layout.Scale), bounds.Y,
@@ -318,7 +319,7 @@ public class MobileSelectionSystem : MobileSystem
 		Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, clip);
 	}
 	private static Rectangle Inset(Rectangle r, float padding) => new(r.X + (int)padding, r.Y + (int)padding, Math.Max(1, r.Width - (int)(2 * padding)), Math.Max(1, r.Height - (int)(2 * padding)));
-	private void Info(string text, Rectangle r, Color? color = null) { Main.spriteBatch.Draw(TextureAssets.MagicPixel.Value, r, new Color(37, 53, 99)); Label(text, r, .95f, true, color); }
+	private void Info(string text, Rectangle r, Color? color = null) { Nine("Stat", r, Color.White); Label(text, r, .95f, true, color); }
 	private void Button(string text, Rectangle r, float size, string icon = null)
 	{
 		Nine("MultiplayerButton", r, Color.White);
@@ -342,20 +343,20 @@ public class MobileSelectionSystem : MobileSystem
 			_ => null
 		};
 		Texture2D tex = mobile == null ? Main.Assets.Request<Texture2D>(asset).Value
-			: UiTextureAssets.Request("MobileJoystick/Assets/MobileMenu/" + mobile, AssetRequestMode.ImmediateLoad).Value;
+			: MobileMenuFrame.MenuTexture(mobile);
 		if (asset == "Images/UI/ButtonFavoriteInactive") color *= .45f;
 		float fit = Math.Min(bounds.Width / (float)tex.Width, bounds.Height / (float)tex.Height);
 		Main.spriteBatch.Draw(tex, bounds.Center.ToVector2(), null, color, 0, tex.Size() / 2, fit, SpriteEffects.None, 0);
 	}
 	private Texture2D Tex(string name)
-	{ if (!textures.TryGetValue(name, out var tex)) textures[name] = tex = UiTextureAssets.Request("MobileJoystick/Assets/MobileMenu/" + name, AssetRequestMode.ImmediateLoad).Value; return tex; }
+	{ if (!textures.TryGetValue(name, out var tex)) textures[name] = tex = MobileMenuFrame.MenuTexture(name); return tex; }
 	private void Nine(string name, Rectangle r, Color color)
 	{
 		int requestedCorner = name switch {
 			"MultiplayerTitle" or "MultiplayerPanel" or "MultiplayerButton" or "SelectionSelected" or "SelectionNormal" or "PreviewFrame" => 20,
 			_ => 8
 		};
-		MobileMenuFrame.Draw(Main.spriteBatch, Tex(name), r, color, layout.Scale, requestedCorner);
+		MobileMenuFrame.DrawTexture(Main.spriteBatch, Tex(name), r, color, layout.Scale, requestedCorner);
 	}
 	private void Label(string text, Rectangle r, float size, bool center = true, Color? color = null, bool display = false)
 	{

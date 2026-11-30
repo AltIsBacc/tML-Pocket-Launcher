@@ -15,6 +15,7 @@ internal static class MobileWorldInteraction
 	private static Vector2 target;
 	private static bool tilePending, syntheticWasDown, rightDown, rightPressed;
 	private static bool directToolPress, directToolStarted;
+	private static bool startedInInventory;
 	private static double toolPressStart;
 	internal static bool DirectUseHeld => OwnsWorldPress && directToolPress;
 	internal static bool PrecisionHeld => DirectUseHeld && IsPrecisionItem(Main.LocalPlayer.HeldItem);
@@ -51,8 +52,7 @@ internal static class MobileWorldInteraction
 		bool wasDown = syntheticWasDown;
 		directToolStarted = false;
 		rightDown = rightPressed = false;
-		if (!MobileJoystickInput.EnabledThisFrame || Main.playerInventory || Main.LocalPlayer.talkNPC >= 0 || Main.mapFullscreen
-			|| !Main.mouseItem.IsAir || Main.ingameOptionsWindow || Main.inFancyUI) {
+		if (!MobileJoystickInput.CanUseWorldItem || MobileJoystickInput.WasActionPressed(MobileControlAction.Inventory)) {
 			Reset();
 			return;
 		}
@@ -60,7 +60,7 @@ internal static class MobileWorldInteraction
 		bool found = false;
 		foreach (MobileTouchContact contact in MobileJoystickInput.ActiveContacts) {
 			if (contact.Id != contactId) continue;
-			found = !contact.IsReleased;
+			found = !contact.IsReleased && startedInInventory == Main.playerInventory;
 			if (found && directToolPress) target = contact.Position;
 			break;
 		}
@@ -70,13 +70,18 @@ internal static class MobileWorldInteraction
 		if (!MobileTrackpad.Enabled && contactId == NoContact) foreach (MobileTouchContact contact in MobileJoystickInput.ActiveContacts) {
 			if (contact.State != TouchLocationState.Pressed || MobileJoystickInput.ContactBelongsToControl(contact)
 				|| contact.Position.X < 0 || contact.Position.Y < 0 || contact.Position.X >= PlayerInput.RealScreenWidth || contact.Position.Y >= PlayerInput.RealScreenHeight
-				|| MobileInventorySystem.BlocksControl(contact.Position) || OverUi(contact.Position)) continue;
-			Vector2 world = ToWorld(contact.Position);
-			Point tile = world.ToTileCoordinates();
-			bool nonTile = HasChatTarget(world) || HasProjectileTarget(world);
-			bool hasTile = WorldGen.InWorld(tile.X, tile.Y, 10) && Main.tile[tile.X, tile.Y].HasTile;
+				|| MobileInventorySystem.OwnsContact(contact.Id) || MobileInventorySystem.BlocksControl(contact.Position)
+				|| OverUi(contact.Position)) continue;
+			bool nonTile = false, hasTile = false;
+			if (!Main.playerInventory) {
+				Vector2 world = ToWorld(contact.Position);
+				Point tile = world.ToTileCoordinates();
+				nonTile = HasChatTarget(world) || HasProjectileTarget(world);
+				hasTile = WorldGen.InWorld(tile.X, tile.Y, 10) && Main.tile[tile.X, tile.Y].HasTile;
+			}
 			if (!nonTile && !hasTile && Main.LocalPlayer.HeldItem.IsAir) continue;
 			contactId = contact.Id;
+			startedInInventory = Main.playerInventory;
 			startedContact = true;
 			target = contact.Position;
 			tilePending = !nonTile && hasTile;
@@ -100,7 +105,7 @@ internal static class MobileWorldInteraction
 			|| (MobileJoystickInput.IsActionDown(MobileControlAction.SwapUseInteract)
 				&& (Main.HasSmartInteractTarget || Main.HoveringOverAnNPC));
 		if (DirectUseHeld) SetPointer(target);
-		rightDown = OwnsWorldPress && !directToolPress || (explicitRight && !MobileInventorySystem.BlocksWorldUse);
+		rightDown = OwnsWorldPress && !directToolPress || (!Main.playerInventory && explicitRight && !MobileInventorySystem.BlocksWorldUse);
 		rightPressed = rightDown && (!wasDown || startedContact);
 		if (rightDown) {
 			if (OwnsWorldPress) SetPointer(target);
@@ -216,7 +221,13 @@ internal static class MobileWorldInteraction
 
 	private static bool OverUi(Vector2 point)
 	{
-		if (Main.blockMouse || Main.LocalPlayer.lastMouseInterface && !MobileJoystickInput.HasAnyControlTouch) return true;
+		// The bag hit-tests each finger. Vanilla's hover flags can still refer to a slot
+		// even when the next finger starts on an uncovered tile.
+		if (Main.playerInventory) {
+			if (MobileChatSystem.BlocksControl(point)) return true;
+			if (!MobileInventorySystem.MinimapVisible) return false;
+		}
+		else if (Main.blockMouse || Main.LocalPlayer.lastMouseInterface && !MobileJoystickInput.HasAnyControlTouch) return true;
 		return Main.mapStyle == 1 && MobileJoystickLayout.GetMinimapBounds(MobileJoystickConfig.Instance,
 			PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight).Contains(point.ToPoint());
 	}

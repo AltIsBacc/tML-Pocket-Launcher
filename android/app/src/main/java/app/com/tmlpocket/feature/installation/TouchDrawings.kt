@@ -5,10 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.RectF
+import androidx.core.graphics.PathParser
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -71,7 +68,8 @@ internal class TouchDrawings private constructor(val recipes: JSONObject, privat
         check(root.isDirectory || root.mkdirs())
         val aliases = context.assets.open("mobile-controls/asset-aliases.json").bufferedReader().use { JSONObject(it.readText()) }
         for (name in recipes.keys()) {
-            if (originalRoot.isNotEmpty() && File(originalRoot, aliases.optString(name, name) + ".rawimg").isFile) continue
+            val layoutArt = name.startsWith("MobileControls/") || name.startsWith("MobileInventory/")
+            if (!layoutArt && originalRoot.isNotEmpty() && File(originalRoot, aliases.optString(name, name) + ".rawimg").isFile) continue
             val destination = File(root, "$name.rawimg")
             val size = recipes.getJSONArray(name).getJSONArray(0)
             if (destination.length() == 12L + size.getInt(0) * size.getInt(1) * 4) continue
@@ -82,62 +80,24 @@ internal class TouchDrawings private constructor(val recipes: JSONObject, privat
 
     private fun JSONArray.number(index: Int) = getDouble(index).toFloat()
 
-    private fun draw(canvas: Canvas, commands: JSONArray, silhouette: String? = null) {
-        val paint = Paint().apply { isAntiAlias = false; strokeJoin = Paint.Join.ROUND }
-        for (i in 0 until commands.length()) {
-            val op = commands.getJSONArray(i)
-            val type = op.getString(0)
-            if (type == "layer") {
-                val box = op.getJSONArray(1)
-                canvas.save()
-                canvas.translate(box.number(0), box.number(1))
-                canvas.scale(box.number(2) / 32f, box.number(3) / 32f)
-                canvas.rotate(op.number(2), 16f, 16f)
-                if (op.getBoolean(3)) canvas.scale(-1f, 1f, 16f, 16f)
-                draw(canvas, op.getJSONArray(4), silhouette ?: op.optString(5).takeIf { it.isNotEmpty() })
-                canvas.restore()
-                continue
+    private fun draw(canvas: Canvas, paths: JSONArray) {
+        val brush = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        for (index in 0 until paths.length()) {
+            val op = paths.getJSONArray(index)
+            val path = PathParser.createPathFromPathData(op.getString(1))
+            if (!op.isNull(2)) {
+                brush.style = Paint.Style.FILL
+                brush.color = Color.parseColor(op.getString(2))
+                canvas.drawPath(path, brush)
             }
-            if (type == "tint") {
-                val rgb = Color.parseColor(op.getString(1)) and 0xffffff
-                canvas.drawColor(rgb or (op.getInt(2) shl 24), PorterDuff.Mode.SRC_ATOP)
-                continue
-            }
-            val coords = op.getJSONArray(1)
-            val path = Path()
-            when (type) {
-                "line", "polygon" -> {
-                    for (j in 0 until coords.length()) {
-                        val point = coords.getJSONArray(j)
-                        if (j == 0) path.moveTo(point.number(0), point.number(1))
-                        else path.lineTo(point.number(0), point.number(1))
-                    }
-                    if (type == "polygon") path.close()
-                }
-                "box", "oval", "arc" -> {
-                    val bounds = RectF(coords.number(0), coords.number(1), coords.number(2) + 1, coords.number(3) + 1)
-                    when (type) {
-                        "box" -> path.addRoundRect(bounds, op.number(4), op.number(4), Path.Direction.CW)
-                        "oval" -> path.addOval(bounds, Path.Direction.CW)
-                        else -> path.addArc(bounds, op.number(3), op.number(4))
-                    }
-                }
-                else -> error("Unknown touch drawing command $type")
-            }
-            fun paintPath(index: Int, style: Paint.Style, width: Float = 1f) {
-                if (op.isNull(index)) return
-                val color = Color.parseColor(op.getString(index))
-                paint.color = if (silhouette != null && Color.alpha(color) != 0) Color.parseColor(silhouette) else color
-                paint.xfermode = if (Color.alpha(color) == 0) PorterDuffXfermode(PorterDuff.Mode.CLEAR) else null
-                paint.style = style
-                paint.strokeWidth = width
-                canvas.drawPath(path, paint)
-            }
-            if (type == "line" || type == "arc") {
-                paintPath(2, Paint.Style.STROKE, op.number(op.length() - 1))
-            } else {
-                paintPath(2, Paint.Style.FILL)
-                paintPath(3, Paint.Style.STROKE, if (type == "polygon") 1f else op.number(op.length() - 1))
+            if (!op.isNull(3)) {
+                brush.style = Paint.Style.STROKE
+                brush.color = Color.parseColor(op.getString(3))
+                brush.strokeWidth = op.number(4)
+                canvas.drawPath(path, brush)
             }
         }
     }

@@ -45,7 +45,9 @@ internal static class MobileInventoryNative
 
 	internal static void DrawModSlot(AccessorySlotLoader loader, Item[] items, int context, int index, Point position, bool enabled, bool skipInput)
 	{
+		object previousCounter = DrawCounter.GetValue(loader);
 		DrawCounter.SetValue(loader, 0);
-		DrawSlot(loader, items, context, index, !enabled, position.X, position.Y, skipInput);
+		try { DrawSlot(loader, items, context, index, !enabled, position.X, position.Y, skipInput); }
+		finally { DrawCounter.SetValue(loader, previousCounter); }
 	}
 }

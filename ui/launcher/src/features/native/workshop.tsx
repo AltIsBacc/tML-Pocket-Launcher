@@ -1,3 +1,4 @@
+import { ItemGrid } from '../../components/item-grid';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, EmptyState, Icon } from '../../components/ui';
 import { LabeledSelect } from '../../components/form-controls';
@@ -298,6 +299,15 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
     }
   };
 
+  function downloadItem(item: WorkshopItem) {
+    downloads.start({
+      method: 'workshop.download',
+      params: { appId: item.appId, id: item.id, title: item.title },
+      name: item.title || t('工坊项目 {id}', { id: item.id }),
+      source: t('{game} 创意工坊', { game: item.appId === 1281930 ? 'tModLoader' : 'Terraria' }),
+    });
+  }
+
   const declaredReferences = Object.entries(detail?.keyValues ?? {}).find(
     ([name]) => name.toLowerCase() === 'modreferences',
   )?.[1];
@@ -541,16 +551,7 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
                 {t('查看 Steam 页面')}
               </Button>
               <Button
-                onClick={() =>
-                  downloads.start({
-                    method: 'workshop.download',
-                    params: { appId: detail.appId, id: detail.id, title: detail.title },
-                    name: detail.title || t('工坊项目 {id}', { id: detail.id }),
-                    source: t('{game} 创意工坊', {
-                      game: detail.appId === 1281930 ? 'tModLoader' : 'Terraria',
-                    }),
-                  })
-                }
+                onClick={() => downloadItem(detail)}
                 disabled={nativeState?.busy}
               >
                 <Icon name="download" />
@@ -562,30 +563,47 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
       )}
       {!detail && !loading && result && (
         <div className="workshop-results-grid">
-          {result.items.map((item) => (
-            <button
-              className="workshop-item"
-              key={`${item.appId}:${item.id}`}
-              onClick={() => void openDetail(item)}
-              disabled={loadingMore}
-            >
-              <span className="workshop-item-image">
-                <WorkshopPreview item={item} />
-              </span>
-              <span className="workshop-item-copy">
-                <strong>{item.title || t('工坊项目 {id}', { id: item.id })}</strong>
-                {item.tags.length > 0 && (
-                  <span className="workshop-item-tags">{item.tags.slice(0, 3).join(' · ')}</span>
-                )}
-                <span>
-                  ★ {item.votesUp.toLocaleString(locale)}　
-                  {t('{count} 人订阅', {
-                    count: item.subscriptions.toLocaleString(locale),
-                  })}
-                </span>
-              </span>
-            </button>
-          ))}
+          <ItemGrid items={result.items} minWidth={230}>
+            {(item) => {
+              const name = item.title || t('工坊项目 {id}', { id: item.id });
+              return (
+                <div className="workshop-result" key={`${item.appId}:${item.id}`}>
+                  <button
+                    className="workshop-item"
+                    onClick={() => void openDetail(item)}
+                    disabled={loadingMore}
+                  >
+                    <span className="workshop-item-image">
+                      <WorkshopPreview item={item} />
+                    </span>
+                    <span className="workshop-item-copy">
+                      <strong>{name}</strong>
+                      {item.tags.length > 0 && (
+                        <span className="workshop-item-tags">{item.tags.slice(0, 3).join(' · ')}</span>
+                      )}
+                      <span>
+                        ★ {item.votesUp.toLocaleString(locale)}　
+                        {t('{count} 人订阅', {
+                          count: item.subscriptions.toLocaleString(locale),
+                        })}
+                      </span>
+                    </span>
+                  </button>
+                  {item.appId === 1281930 && (
+                    <Button
+                      className="workshop-download"
+                      aria-label={t('下载{mod}', { mod: name })}
+                      title={t('下载并安装')}
+                      disabled={isLoading || downloads.activeCount > 0}
+                      onClick={() => downloadItem(item)}
+                    >
+                      <Icon name="download" />
+                    </Button>
+                  )}
+                </div>
+              );
+            }}
+          </ItemGrid>
           {result.items.length === 0 && (
             <EmptyState
               symbol="search"

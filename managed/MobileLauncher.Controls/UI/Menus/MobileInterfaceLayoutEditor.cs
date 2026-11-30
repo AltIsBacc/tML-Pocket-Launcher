@@ -11,8 +11,7 @@ internal sealed class MobileInterfaceLayoutEditor
 	private const MobileInterfaceRegion ModLayoutRegion = MobileInterfaceRegion.CalamityDifficulty;
 	private readonly record struct ExternalEdit(MobileInterfaceRegionLayout ModLayout, Dictionary<string, (Vector2 Center, float Scale)> Panels);
 	private readonly List<ExternalEdit> externalUndo = new(), externalRedo = new();
-	private readonly List<ExternalUiBounds> pausePanels = new();
-	private readonly List<ExternalUiBounds> openingPanels = new();
+	internal readonly Dictionary<MobileInterfaceRegion, Rectangle> RenderedRegions = new();
 	private readonly List<ExternalUiBounds> livePanels = new();
 	private ExternalEdit externalOpening;
 	private bool externalSaveAttempted;
@@ -22,14 +21,20 @@ internal sealed class MobileInterfaceLayoutEditor
 	public MobileInterfaceLayoutProfile Opening { get; private set; }
 	public MobileInterfaceRegion Selected { get; set; } = MobileInterfaceRegion.Hotbar;
 	public bool InventoryView { get; set; }
+	private static readonly MobileInterfaceRegion[] BagRegions = {
+		MobileInterfaceRegion.InventoryItems, MobileInterfaceRegion.CoinAmmo, MobileInterfaceRegion.Equipment,
+		MobileInterfaceRegion.Crafting, MobileInterfaceRegion.InventoryActions, MobileInterfaceRegion.Housing, MobileInterfaceRegion.Pvp,
+		MobileInterfaceRegion.Container, MobileInterfaceRegion.Shop, MobileInterfaceRegion.Reforge, MobileInterfaceRegion.StackSplit
+	};
+	public MobileInterfaceRegion[] SceneRegions => InventoryView
+		? Array.FindAll(BagRegions, MobileInventorySystem.EditorRegionVisible)
+		: new List<MobileInterfaceRegion>(RenderedRegions.Keys).ToArray();
+
 	public bool ExternalView { get; set; }
 	public string SelectedExternalUiId { get; set; }
 	public bool IsOpen { get; private set; }
-	public Rectangle HotbarEditorBounds { get; set; }
 	public bool CanUndo => ExternalView ? externalUndo.Count > 0 : undo.Count > 0;
 	public bool CanRedo => ExternalView ? externalRedo.Count > 0 : redo.Count > 0;
-
-	internal void CaptureBeforePause() => MobileExternalUiSystem.CollectBounds(pausePanels);
 
 	public void Open(MobileInterfaceLayoutProfile profile)
 	{
@@ -39,13 +44,11 @@ internal sealed class MobileInterfaceLayoutEditor
 		InventoryView = false;
 		ExternalView = false;
 		SelectedExternalUiId = null;
-		HotbarEditorBounds = Rectangle.Empty;
 		undo.Clear(); redo.Clear();
 		externalUndo.Clear(); externalRedo.Clear();
 		externalSaveAttempted = false;
 		externalOpening = CaptureExternalEdit();
-		MobileExternalUiSystem.CollectBounds(openingPanels);
-		AppendMissingPanels(openingPanels, pausePanels);
+		RenderedRegions.Clear();
 		IsOpen = true;
 		ExternalUiLayoutRegistry.SetEditing(true);
 	}
@@ -68,7 +71,7 @@ internal sealed class MobileInterfaceLayoutEditor
 		undo.Clear(); redo.Clear();
 		externalUndo.Clear(); externalRedo.Clear();
 		externalOpening = default;
-		openingPanels.Clear();
+		RenderedRegions.Clear();
 		livePanels.Clear();
 	}
 
@@ -89,13 +92,13 @@ internal sealed class MobileInterfaceLayoutEditor
 	public Rectangle Bounds(MobileInterfaceRegion region, int width, int height)
 	{
 		Rectangle defaults = DefaultBounds(region, width, height);
+		if (Draft?.Has(region) != true) return defaults;
 		return MobileInterfaceLayoutProfile.Transform(Resolve(region, width, height), defaults, defaults,
 			new Rectangle(0, 0, width, height), SafeBoundsFor(region, width, height));
 	}
 
 	public Rectangle SafeBoundsFor(MobileInterfaceRegion region, int width, int height)
-		=> region == MobileInterfaceRegion.Hotbar && !HotbarEditorBounds.IsEmpty
-			? HotbarEditorBounds : DefaultSafeBounds(region, width, height);
+		=> DefaultSafeBounds(region, width, height);
 
 	public void Move(MobileInterfaceRegion region, Vector2 delta, int width, int height, bool record = true)
 	{
@@ -112,6 +115,41 @@ internal sealed class MobileInterfaceLayoutEditor
 		cx = Math.Clamp(cx + delta.X, safe.Left + halfWidth, safe.Right - halfWidth);
 		cy = Math.Clamp(cy + delta.Y, safe.Top + halfHeight, safe.Bottom - halfHeight);
 		Draft.Set(region, new MobileInterfaceRegionLayout { CenterX = cx / Math.Max(1f, width), CenterY = cy / Math.Max(1f, height), Scale = entry.Scale });
+	}
+
+	public void SetInventoryTexture(string key, string uri)
+	{
+		PushUndo();
+		if (uri == null) Draft.InventoryTextures?.Remove(key);
+		else (Draft.InventoryTextures ??= new(StringComparer.Ordinal))[key] = uri;
+	}
+
+	public void SetElementTexture(string id, string uri)
+	{
+		PushUndo();
+		if (uri == null) Draft.InventoryElementTextures?.Remove(id);
+		else (Draft.InventoryElementTextures ??= new(StringComparer.Ordinal))[id] = uri;
+	}
+
+	public float ElementScale(string id)
+		=> id != null && Draft.InventoryElements?.TryGetValue(id, out var entry) == true ? entry.Scale : 1f;
+
+	public void PlaceElement(string id, Vector2 center, float scale, Vector2 baseSize, int width, int height)
+	{
+		var safe = new MobileInventoryLayout(width, height, -1, Draft).SafeViewport;
+		scale = Math.Clamp(scale, .5f, 2f);
+		Vector2 half = Vector2.Min(baseSize * (scale / 2f), new Vector2(safe.Width, safe.Height) / 2f);
+		center = Vector2.Clamp(center, new Vector2(safe.Left, safe.Top) + half, new Vector2(safe.Right, safe.Bottom) - half);
+		(Draft.InventoryElements ??= new(StringComparer.Ordinal))[id] = new MobileInterfaceRegionLayout {
+			CenterX = center.X / width, CenterY = center.Y / height, Scale = scale
+		};
+	}
+
+	public void ResetElement(string id)
+	{
+		if (id == null || Draft.InventoryElements?.ContainsKey(id) != true) return;
+		PushUndo();
+		Draft.InventoryElements.Remove(id);
 	}
 
 	public void BeginGesture()
@@ -138,7 +176,9 @@ internal sealed class MobileInterfaceLayoutEditor
 	public void RestoreDefaults()
 	{
 		PushUndo();
-		RestoreBaseLayout(new MobileInterfaceLayoutProfile());
+		RestoreBaseLayout(new MobileInterfaceLayoutProfile {
+			Style = Draft.Style, InventoryTextures = Draft.InventoryTextures, InventoryElementTextures = Draft.InventoryElementTextures
+		});
 	}
 
 	public void Undo()
@@ -201,25 +241,7 @@ internal sealed class MobileInterfaceLayoutEditor
 	internal IReadOnlyList<ExternalUiBounds> PreviewPanels()
 	{
 		MobileExternalUiSystem.CollectBounds(livePanels);
-		AppendMissingPanels(livePanels, openingPanels);
-		foreach (var panel in pausePanels) {
-			if (panel.AdapterId == null || livePanels.Exists(current => current.AdapterId == panel.AdapterId)) continue;
-			var adapter = ExternalUiLayoutRegistry.Find(panel.AdapterId);
-			if (adapter != null && !adapter.Bounds.IsEmpty)
-				livePanels.Add(panel with { Bounds = adapter.Bounds });
-		}
 		return livePanels;
-	}
-
-	internal bool WasPanelVisible(string id)
-		=> pausePanels.Exists(panel => panel.AdapterId == id) || openingPanels.Exists(panel => panel.AdapterId == id);
-
-	private static void AppendMissingPanels(List<ExternalUiBounds> panels, List<ExternalUiBounds> snapshots)
-	{
-		int liveCount = panels.Count;
-		foreach (var snapshot in snapshots)
-			if (snapshot.AdapterId == null && panels.FindIndex(0, liveCount, panel => panel.Name == snapshot.Name) < 0)
-				panels.Add(snapshot);
 	}
 
 	private ExternalEdit CaptureExternalEdit()
@@ -282,6 +304,14 @@ internal sealed class MobileInterfaceLayoutEditor
 
 	internal static Rectangle DefaultBounds(MobileInterfaceRegion region, int width, int height)
 	{
+		if (region == MobileInterfaceRegion.PauseMenu) {
+			int rows = MobilePauseMenu.Create(Terraria.Social.SocialAPI.Network?.CanInvite() == true, Terraria.Main.LocalPlayer.difficulty == 3).Length;
+			var layout = new MobileMenuLayout(width, height, false, rows, editing: true);
+			return Rectangle.Union(layout.Panel, layout.Title);
+		}
+		if (!MobileMenuPanelGeometry.Design(region).IsEmpty) return MobileMenuPanelGeometry.DefaultBounds(region, width, height);
+		if (Array.IndexOf(MobileTitleLayout.Regions, region) >= 0) return MobileTitleLayout.DefaultBounds(region, width, height);
+		if (region == MobileInterfaceRegion.PerformanceHud) return MobilePerformanceHud.DefaultBounds(width, height);
 		if (region == MobileInterfaceRegion.Hotbar) {
 			MobileHotbarLayout hotbar = MobileJoystickLayout.CreateHotbarLayout(MobileJoystickConfig.Instance, width, height, false);
 			Rectangle buttons = Rectangle.Union(hotbar.InventoryButton, hotbar.SettingsButton);
@@ -293,6 +323,7 @@ internal sealed class MobileInterfaceLayoutEditor
 
 	internal static Rectangle DefaultSafeBounds(MobileInterfaceRegion region, int width, int height)
 	{
+		if (!MobileMenuPanelGeometry.Design(region).IsEmpty) return new Rectangle(0, 0, width, height);
 		if (region != MobileInterfaceRegion.Hotbar) return new MobileInventoryLayout(width, height).SafeViewport;
 		float scale = MobileJoystickLayout.GetControlScale(MobileJoystickConfig.Instance, width, height);
 		int inset = Math.Max(4, (int)((MobileJoystickConfig.Instance?.EdgePadding ?? 18) * scale * .5f));

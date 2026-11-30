@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
+import { HexColorInput, HexColorPicker } from 'react-colorful';
+import { KeyMapping } from './key-mapping';
 import { Button } from '../../components/ui';
 import { useTranslation } from '../../i18n';
-import { LabeledSelect, Slider } from '../../components/form-controls';
+import { LabeledSelect } from '../../components/form-controls';
 
 export const componentTypes = [
   ['joystick', '按键摇杆'],
@@ -63,31 +65,21 @@ async function readControlPng(file: File) {
 }
 
 export function ControlTexturePicker({
-  value,
   onChange,
+  label = '控件贴图',
 }: {
-  value?: string;
-  onChange: (texture?: string) => void;
+  onChange: (texture: string) => void;
+  label?: string;
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState(false);
   return (
     <div className="controls-field">
-      <span>{t('控件贴图')}</span>
+      <span>{t(label)}</span>
       <small>{t('PNG，最大 256 × 256 像素、128 KiB')}</small>
       <div className="controls-editor-actions">
         <Button onClick={() => input.current?.click()}>{t('选择 PNG')}</Button>
-        {value && (
-          <Button
-            onClick={() => {
-              setError(false);
-              onChange();
-            }}
-          >
-            {t('恢复默认贴图')}
-          </Button>
-        )}
       </div>
       <input
         hidden
@@ -131,18 +123,73 @@ export function Range({
 }) {
   const { t } = useTranslation();
   const translatedLabel = t(label);
+  const touch = useRef<{ id: number; x: number; y: number; horizontal: boolean } | null>(null);
+  const changeAt = (clientX: number, track: HTMLElement) => {
+    const bounds = track.getBoundingClientRect();
+    const fraction = Math.max(0, Math.min(1, (clientX - bounds.left) / bounds.width));
+    const next = Number((min + Math.round((fraction * (max - min)) / step) * step).toFixed(6));
+    if (next !== value) onChange(next);
+  };
   return (
     <div className="controls-field">
       <span>{translatedLabel}</span>
-      <Slider
-        label={translatedLabel}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        unit=""
-        onChange={onChange}
-      />
+      <div className="range-control">
+        <div className="controls-range-track" onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          touch.current = { id: event.pointerId, x: event.clientX, y: event.clientY, horizontal: false };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }} onPointerMove={(event) => {
+          const start = touch.current;
+          if (!start || start.id !== event.pointerId) return;
+          if (!start.horizontal) {
+            const dx = Math.abs(event.clientX - start.x);
+            const dy = Math.abs(event.clientY - start.y);
+            if (Math.max(dx, dy) < 8) return;
+            if (dy >= dx) { touch.current = null; return; }
+            start.horizontal = true;
+          }
+          changeAt(event.clientX, event.currentTarget);
+        }} onPointerUp={(event) => {
+          const start = touch.current;
+          if (start?.id !== event.pointerId) return;
+          if (start.horizontal || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 8)
+            changeAt(event.clientX, event.currentTarget);
+          touch.current = null;
+        }} onLostPointerCapture={() => { touch.current = null; }}>
+          <input type="range" aria-label={translatedLabel} min={min} max={max} step={step} value={value}
+            onChange={(event) => onChange(event.currentTarget.valueAsNumber)} />
+        </div>
+        <output>{Number(value.toFixed(3))}</output>
+      </div>
+    </div>
+  );
+}
+
+function ControlColor({ label, value, onChange }: {
+  label: string; value: number; onChange: (value: number) => void;
+}) {
+  const { t } = useTranslation();
+  const hex = '#' + (value & 0xffffff).toString(16).padStart(6, '0');
+  const [draft, setDraft] = useState<string>();
+  return (
+    <div className="controls-color">
+      <button type="button" className="controls-color-trigger" aria-label={label}
+        aria-expanded={draft !== undefined} onClick={() => setDraft(draft === undefined ? hex : undefined)}>
+        <span className="controls-color-chip" style={{ backgroundColor: hex }} />
+        <span>{label}</span><code>{hex.toUpperCase()}</code>
+      </button>
+      {draft !== undefined && (
+        <div className="controls-color-picker">
+          <HexColorPicker color={draft} onChange={setDraft} />
+          <div className="controls-color-footer">
+            <HexColorInput aria-label={label + ' HEX'} color={draft} onChange={setDraft} prefixed />
+            <Button onClick={() => {
+              onChange((value & 0xff000000) | parseInt(draft.slice(1), 16));
+              setDraft(undefined);
+            }}>{t('确定')}</Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -160,18 +207,7 @@ export function ControlBindings({
   const { type } = data;
   const actionOptions = actions.map(([key, name]) => [key, t(name)] as const);
   const binding = (label: string, value: string, update: (key: string) => void) => (
-    <LabeledSelect
-      key={label}
-      className="controls-field"
-      label={label}
-      value={value}
-      onChange={update}
-      options={
-        actionOptions.some(([key]) => key === value)
-          ? actionOptions
-          : [[value, value], ...actionOptions]
-      }
-    />
+    <KeyMapping key={label} label={label} value={value} options={actionOptions} onChange={update} />
   );
   const toggle = (key: string, label: string, fallback = false) => (
     <label className="controls-check">
@@ -218,20 +254,8 @@ export function ControlBindings({
     />
   );
   const color = (key: string, label: string, fallback: number) => (
-    <label className="controls-color">
-      {t(label)}
-      <input
-        type="color"
-        value={'#' + (Number(data[key] ?? fallback) >>> 0).toString(16).padStart(8, '0').slice(-6)}
-        onChange={(event) =>
-          edit({
-            [key]:
-              (Number(data[key] ?? fallback) & 0xff000000) |
-              parseInt(event.target.value.slice(1), 16),
-          })
-        }
-      />
-    </label>
+    <ControlColor label={t(label)} value={Number(data[key] ?? fallback)}
+      onChange={(value) => edit({ [key]: value })} />
   );
   const directions = [
     ['上', 'KEYBOARD_W'],
@@ -263,7 +287,7 @@ export function ControlBindings({
         />
       </label>
       {type === 'button' &&
-        binding(t('按键绑定'), String(data.keycode ?? 'UNKNOWN'), (keycode) => edit({ keycode }))}
+        binding(t('按键映射'), String(data.keycode ?? 'UNKNOWN'), (keycode) => edit({ keycode }))}
       {type === 'button' && (
         <>
           <LabeledSelect className="controls-field" label={t('形状')}

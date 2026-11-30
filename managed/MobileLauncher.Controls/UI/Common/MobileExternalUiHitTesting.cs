@@ -33,6 +33,7 @@ public sealed partial class MobileExternalUiSystem
 	{
 		FindLegacyViews();
 		if (ModLoader.TryGetMod("ImproveGame", out Mod improve)) {
+			LoadImproveGame(improve.Code);
 			improvePanelType = improve.Code.GetType("ImproveGame.UIFramework.BaseViews.BaseBody");
 			improveEnabled = improvePanelType?.GetProperty("Enabled");
 			improveNotSelectable = improvePanelType?.GetProperty("IsNotSelectable");
@@ -65,6 +66,7 @@ public sealed partial class MobileExternalUiSystem
 			On_UIElement.Draw -= RecordImprovePanel;
 		}
 		improvePanelType = silkyLayerType = null;
+		UnloadImproveGame();
 		silkyGetElement = null;
 		improveEnabled = improveNotSelectable = silkyUi = silkyRoot = silkyEnabled = silkyInteractable = null;
 		FindSilkyBounds(null);
@@ -100,8 +102,20 @@ public sealed partial class MobileExternalUiSystem
 		drawingLegacyBounds.Clear();
 	}
 
+	private static bool DrewRoot(UIElement root)
+		=> drawingInterfaces.Exists(panel => ReferenceEquals(panel.State, root)) || drawingImprovePanels.Exists(panel => ReferenceEquals(panel.Root, root));
+
 	private static bool DrawInterfaceLayer(On_GameInterfaceLayer.orig_Draw orig, GameInterfaceLayer layer)
 	{
+		// Mods can process clicks during Draw as well as Update. Each background
+		// layer gets read-only mouse input and the inventory visibility of this view.
+		bool passive = MobileMenuSystem.DrawingEditorScene && layer.Name != MobileMenuSystem.EditorLayerName;
+		bool left = Main.mouseLeft, right = Main.mouseRight, leftRelease = Main.mouseLeftRelease, rightRelease = Main.mouseRightRelease;
+		bool inventory = Main.playerInventory;
+		if (passive) {
+			Main.playerInventory = MobileMenuSystem.DrawingEditorInventory;
+			Main.mouseLeft = Main.mouseRight = Main.mouseLeftRelease = Main.mouseRightRelease = false;
+		}
 		string previous = drawingUiLayer;
 		drawingUiLayer = layer.Active && layer.ScaleType == InterfaceScaleType.UI && !Main.gameMenu
 			&& MobileJoystickConfig.Instance?.EnableMobileControls == true ? layer.Name : null;
@@ -112,7 +126,14 @@ public sealed partial class MobileExternalUiSystem
 				drawingSilkyPanels.Add((ui, Main.UIScale, layer.Name));
 			return result;
 		}
-		finally { drawingUiLayer = previous; }
+		finally {
+			drawingUiLayer = previous;
+			if (passive) {
+				Main.mouseLeft = left; Main.mouseRight = right;
+				Main.mouseLeftRelease = leftRelease; Main.mouseRightRelease = rightRelease;
+				Main.playerInventory = inventory;
+			}
+		}
 	}
 
 	private static void RecordDrawnInterface(On_UserInterface.orig_Draw orig, UserInterface ui, SpriteBatch batch, GameTime time)
@@ -141,6 +162,7 @@ public sealed partial class MobileExternalUiSystem
 
 	private static void RecordImprovePanel(On_UIElement.orig_Draw orig, UIElement element, SpriteBatch batch)
 	{
+		if (fisherType != null && element.GetType() == fisherType) PlaceFisherBelowBag(element);
 		orig(element, batch);
 		if (drawingUiLayer == null) return;
 		// Optimized mod callers can inline UserInterface.Draw and skip its detour.

@@ -1,3 +1,4 @@
+import { ItemGrid } from '../../components/item-grid';
 import { useState } from 'react';
 import { Badge, Button, EmptyState, Icon } from '../../components/ui';
 import { useTranslation } from '../../i18n';
@@ -72,77 +73,79 @@ export function NativePacks({ catalog = false }: { catalog?: boolean }) {
     </EmptyState>
   ) : (
     <div className={catalog ? 'resource-pack-list' : 'panel'}>
-      {visible.map((pack) => (
-        <article
-          className={catalog ? 'resource-catalog-card resource-pack-card' : 'resource-row'}
-          key={pack.name}
-        >
-          <span className={catalog ? 'resource-cover' : 'resource-icon'}>
-            <Icon name="folder" />
-          </span>
-          <div className={catalog ? 'resource-card-copy' : 'resource-copy'}>
-            <h3>{pack.name}</h3>
-            <p>{t('{count} 个模组 · 启用清单预设', { count: pack.mods.length })}</p>
-            {catalog && <Badge>{t('本地模组包')}</Badge>}
-          </div>
-          <div className="resource-pack-actions">
-            <Button
-              disabled={nativeState?.busy}
-              onClick={() =>
-                openDialog({
-                  title: t('应用 {name}', { name: pack.name }),
-                  description: t('将替换当前启用清单并检查依赖；缺失模组时保留原清单。'),
-                  actions: (
-                    <>
-                      <Button onClick={() => closeDialog()}>{t('取消')}</Button>
-                      <Button
-                        onClick={() => {
-                          closeDialog();
-                          run('packs.apply', { name: pack.name });
-                        }}
-                      >
-                        {t('应用')}
-                      </Button>
-                    </>
-                  ),
-                })
-              }
-            >
-              {t('应用')}
-            </Button>
-            <Button
-              disabled={nativeState?.busy}
-              onClick={() => exportJson(pack.name, JSON.stringify(pack.mods, null, 2))}
-            >
-              {t('导出')}
-            </Button>
-            <Button
-              disabled={nativeState?.busy}
-              onClick={() =>
-                openDialog({
-                  title: t('删除模组包 {name}', { name: pack.name }),
-                  description: t('仅删除此预设清单，已安装模组和存档保留。'),
-                  actions: (
-                    <>
-                      <Button onClick={() => closeDialog()}>{t('取消')}</Button>
-                      <Button
-                        onClick={() => {
-                          closeDialog();
-                          run('packs.delete', { name: pack.name });
-                        }}
-                      >
-                        {t('删除清单')}
-                      </Button>
-                    </>
-                  ),
-                })
-              }
-            >
-              {t('删除')}
-            </Button>
-          </div>
-        </article>
-      ))}
+      <ItemGrid items={visible} key={JSON.stringify([query, sort])}>
+        {(pack) => (
+          <article
+            className={catalog ? 'resource-catalog-card resource-pack-card' : 'resource-row'}
+            key={pack.name}
+          >
+            <span className={catalog ? 'resource-cover' : 'resource-icon'}>
+              <Icon name="folder" />
+            </span>
+            <div className={catalog ? 'resource-card-copy' : 'resource-copy'}>
+              <h3>{pack.name}</h3>
+              <p>{t('{count} 个模组 · 启用清单预设', { count: pack.mods.length })}</p>
+              {catalog && <Badge>{t('本地模组包')}</Badge>}
+            </div>
+            <div className="resource-pack-actions">
+              <Button
+                disabled={nativeState?.busy}
+                onClick={() =>
+                  openDialog({
+                    title: t('应用 {name}', { name: pack.name }),
+                    description: t('将替换当前启用清单并检查依赖；缺失模组时保留原清单。'),
+                    actions: (
+                      <>
+                        <Button onClick={() => closeDialog()}>{t('取消')}</Button>
+                        <Button
+                          onClick={() => {
+                            closeDialog();
+                            run('packs.apply', { name: pack.name });
+                          }}
+                        >
+                          {t('应用')}
+                        </Button>
+                      </>
+                    ),
+                  })
+                }
+              >
+                {t('应用')}
+              </Button>
+              <Button
+                disabled={nativeState?.busy}
+                onClick={() => exportJson(pack.name, JSON.stringify(pack.mods, null, 2))}
+              >
+                {t('导出')}
+              </Button>
+              <Button
+                disabled={nativeState?.busy}
+                onClick={() =>
+                  openDialog({
+                    title: t('删除模组包 {name}', { name: pack.name }),
+                    description: t('仅删除此预设清单，已安装模组和存档保留。'),
+                    actions: (
+                      <>
+                        <Button onClick={() => closeDialog()}>{t('取消')}</Button>
+                        <Button
+                          onClick={() => {
+                            closeDialog();
+                            run('packs.delete', { name: pack.name });
+                          }}
+                        >
+                          {t('删除清单')}
+                        </Button>
+                      </>
+                    ),
+                  })
+                }
+              >
+                {t('删除')}
+              </Button>
+            </div>
+          </article>
+        )}
+      </ItemGrid>
     </div>
   );
   if (!catalog)

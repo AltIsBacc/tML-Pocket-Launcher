@@ -124,12 +124,8 @@ public partial class MobileJoystickSystem : MobileSystem
 	{
 		if (HideNativeCursor) foreach (var layer in layers)
 			if (layer.Name == "Vanilla: Cursor") layer.Active = false;
-		if (MobileMenuSystem.EditingCustomControls) {
-			foreach (var layer in layers)
-				if (layer.Name is "Vanilla: Map / Minimap" or "Vanilla: Hotbar" or "Vanilla: Resource Bars") layer.Active = false;
-		}
 		MobileJoystickConfig config = MobileJoystickConfig.Instance;
-		if (config != null && config.EnableMobileControls && !Main.playerInventory && !Main.gameMenu) {
+		if (config != null && config.EnableMobileControls && (!Main.playerInventory || MobileMenuSystem.DrawingEditorHud) && !Main.gameMenu) {
 			int hotbarIndex = layers.FindIndex(layer => layer.Name.Equals("Vanilla: Hotbar"));
 			if (hotbarIndex != -1) {
 				layers[hotbarIndex] = new LegacyGameInterfaceLayer(
@@ -160,13 +156,15 @@ public partial class MobileJoystickSystem : MobileSystem
 	private void DrawControls()
 	{
 		MobileJoystickConfig config = MobileJoystickConfig.Instance;
-		if (!MobileJoystickInput.EnabledThisFrame || config == null) {
+		bool editingHud = MobileMenuSystem.DrawingEditorHud;
+		if ((!MobileJoystickInput.EnabledThisFrame && !editingHud) || config == null || MobileMenuSystem.UsesDirectEditorTouch && !MobileMenuSystem.EditingInterfaceLayout
+			|| editingHud && (Main.LocalPlayer.dead || Main.LocalPlayer.ghost || Main.LocalPlayer.talkNPC >= 0)) {
 			return;
 		}
 
 		SpriteBatch spriteBatch = Main.spriteBatch;
 		BeginSmoothControls(spriteBatch);
-		MobileControlLayout layout = MobileJoystickInput.Layout;
+		MobileControlLayout layout = editingHud ? MobileJoystickLayout.CreateControlsLayout(config, Main.screenWidth, Main.screenHeight) : MobileJoystickInput.Layout;
 		Color color = Color.White * config.Opacity;
 
         foreach (MobileControlStick stick in layout.Sticks) {
@@ -245,7 +243,7 @@ public partial class MobileJoystickSystem : MobileSystem
 			}
 
 			if (button.Action == MobileControlAction.Heal) {
-				Item heal = FindHealingItem();
+				Item heal = MobileControlArtwork.GetActionItem(MobileControlAction.Heal);
 				if (heal != null) {
 					MobileControlArtwork.DrawButton(spriteBatch, button.Action, button.Center, button.Radius, color, active, heal, GetButtonTexture(button));
 				}
@@ -300,9 +298,11 @@ public partial class MobileJoystickSystem : MobileSystem
 				DrawHotbarIcon(spriteBatch, layout.SettingsButton, "Settings", MobileJoystickInput.IsActionDown(MobileControlAction.Settings), buttonColor);
 		}
 
+		bool drewSlot = false;
 		for (int i = 0; i < 10; i++) {
 			Rectangle slot = layout.GetSlot(i);
 			if (MobileControlAvoidance.Obscures(slot)) continue;
+			drewSlot = true;
 			bool selected = player.selectedItem == i;
 			Item item = player.inventory[i];
 			MobileInventorySystem.DrawMobileHotbarBackground(spriteBatch, slot, selected, item);
@@ -318,6 +318,7 @@ public partial class MobileJoystickSystem : MobileSystem
 				}
 			}
 		}
+		if (drewSlot) MobileMenuSystem.RecordHudRegion(MobileInterfaceRegion.Hotbar);
 	}
 
 	private void DrawHotbarIcon(SpriteBatch spriteBatch, Rectangle bounds, string textureName, bool active, Color color)
@@ -371,33 +372,10 @@ public partial class MobileJoystickSystem : MobileSystem
 		DrawItemIcon(spriteBatch, Main.LocalPlayer.HeldItem, center, maxSize, color);
 	}
 
-	private static Item FindHealingItem()
-	{
-		Item best = null;
-		foreach (Item item in Main.LocalPlayer.inventory) {
-			if (item != null && !item.IsAir && item.healLife > 0 && (best == null || item.healLife > best.healLife)) {
-				best = item;
-			}
-		}
-		return best;
-	}
-
 	internal static void DrawItemIcon(SpriteBatch spriteBatch, Item item, Vector2 center, float maxSize, Color color)
 	{
-		if (item == null) {
-			return;
-		}
-
-		if (item.IsAir) {
-			return;
-		}
-
-		Main.instance.LoadItem(item.type);
-		Texture2D texture = TextureAssets.Item[item.type].Value;
-		Rectangle frame = Main.itemAnimations[item.type]?.GetFrame(texture) ?? texture.Frame();
-		float scale = Math.Min(maxSize / frame.Width, maxSize / frame.Height);
-		Vector2 origin = frame.Size() * 0.5f;
-		spriteBatch.Draw(texture, center, frame, color, 0f, origin, scale, SpriteEffects.None, 0f);
+		if (item is { IsAir: false })
+			MobileControlArtwork.DrawItemTypeIcon(spriteBatch, item.type, center, maxSize, color);
 	}
 
 	private static void DrawItemInSlot(SpriteBatch spriteBatch, Item item, Rectangle slot, float scale)

@@ -1,3 +1,4 @@
+import { ItemGrid } from '../../components/item-grid';
 import { useState } from 'react';
 import { LabeledSelect } from '../../components/form-controls';
 import { Badge, Button, EmptyState } from '../../components/ui';
@@ -69,82 +70,84 @@ export function NativeVersionManager({ compact = false }: { compact?: boolean })
             })}
           </p>
           <div className="version-list">
-            {versions.map((version) => (
-              <div className="version-item" key={version.id} data-version-id={version.id}>
-                <div className="version-summary">
-                  <span className="resource-icon">
-                    <img src="/tmodloader.png" alt="" width={40} height={40} />
-                  </span>
-                  <div className="resource-copy">
-                    <h3>{version.version}</h3>
-                    <p>
-                      {t(version.available ? '发行文件已校验' : '文件缺失或校验失败，请重新安装')}
-                    </p>
-                  </div>
-                  {version.active && (
-                    <Badge tone={version.available ? 'green' : ''}>{t('当前版本')}</Badge>
-                  )}
-                </div>
-                <div className="version-actions">
-                  {(!compact || !version.active) && (
-                    <Button
-                      disabled={busy || version.active || !version.available}
-                      onClick={() => void run('versions.select', version.id)}
-                    >
-                      {t(
-                        pending === version.id && removing !== version.id
-                          ? '正在切换…'
-                          : version.active
-                            ? '已选为启动版本'
-                            : '设为启动版本',
-                      )}
-                    </Button>
-                  )}
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      setRemoving(version.id);
-                      setFailure(undefined);
-                    }}
-                  >
-                    {t('卸载')}
-                  </Button>
-                </div>
-                {removing === version.id && (
-                  <div
-                    className="version-confirm"
-                    role="group"
-                    aria-label={t('确认卸载 {version}', { version: version.version })}
-                  >
-                    <strong>{t('卸载 {version}？', { version: version.version })}</strong>
-                    <p>
-                      {t(
-                        version.active
-                          ? '仅删除此版本的发行文件，保留存档、模组和 Terraria 资源。卸载后自动选择其他可用版本；没有可用版本时需重新安装。'
-                          : '仅删除此版本的发行文件，保留存档、模组和 Terraria 资源。当前启动版本不受影响。',
-                      )}
-                    </p>
-                    <div className="version-actions">
-                      <Button
-                        disabled={busy}
-                        onClick={() => {
-                          setRemoving(null);
-                          setFailure(undefined);
-                        }}
-                      >
-                        {t('取消卸载')}
-                      </Button>
-                      <Button
-                        disabled={busy}
-                        onClick={() => void run('versions.uninstall', version.id)}
-                      >
-                        {t(pending === version.id ? '正在卸载…' : '确认卸载')}
-                      </Button>
+            <ItemGrid items={versions} minWidth={245}>
+              {(version) => (
+                <div className="version-item" key={version.id} data-version-id={version.id}>
+                  <div className="version-summary">
+                    <span className="resource-icon">
+                      <img src="/tmodloader.png" alt="" width={40} height={40} />
+                    </span>
+                    <div className="resource-copy">
+                      <h3>{version.version}</h3>
+                      <p>
+                        {t(version.available ? '发行文件已校验' : '文件缺失或校验失败，请重新安装')}
+                      </p>
                     </div>
+                    {version.active && (
+                      <Badge tone={version.available ? 'green' : ''}>{t('当前版本')}</Badge>
+                    )}
                   </div>
-                )}
-              </div>
-            ))}
+                  <div className="version-actions">
+                    {(!compact || !version.active) && (
+                      <Button
+                        disabled={busy || version.active || !version.available}
+                        onClick={() => void run('versions.select', version.id)}
+                      >
+                        {t(
+                          pending === version.id && removing !== version.id
+                            ? '正在切换…'
+                            : version.active
+                              ? '已选为启动版本'
+                              : '设为启动版本',
+                        )}
+                      </Button>
+                    )}
+                    <Button
+                      disabled={busy}
+                      onClick={() => {
+                        setRemoving(version.id);
+                        setFailure(undefined);
+                      }}
+                    >
+                      {t('卸载')}
+                    </Button>
+                  </div>
+                  {removing === version.id && (
+                    <div
+                      className="version-confirm"
+                      role="group"
+                      aria-label={t('确认卸载 {version}', { version: version.version })}
+                    >
+                      <strong>{t('卸载 {version}？', { version: version.version })}</strong>
+                      <p>
+                        {t(
+                          version.active
+                            ? '仅删除此版本的发行文件，保留存档、模组和 Terraria 资源。卸载后自动选择其他可用版本；没有可用版本时需重新安装。'
+                            : '仅删除此版本的发行文件，保留存档、模组和 Terraria 资源。当前启动版本不受影响。',
+                        )}
+                      </p>
+                      <div className="version-actions">
+                        <Button
+                          disabled={busy}
+                          onClick={() => {
+                            setRemoving(null);
+                            setFailure(undefined);
+                          }}
+                        >
+                          {t('取消卸载')}
+                        </Button>
+                        <Button
+                          disabled={busy}
+                          onClick={() => void run('versions.uninstall', version.id)}
+                        >
+                          {t(pending === version.id ? '正在卸载…' : '确认卸载')}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </ItemGrid>
           </div>
         </>
       ) : (

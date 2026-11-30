@@ -7,18 +7,11 @@ import java.io.DataInputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal object MobileControlArtPreview {
-    private val inventoryTextures = listOf(
-        "Slot", "SlotSelected", "SlotOccupied", "SlotGreen", "SlotTeal", "SlotPurple",
-        "EmptyCoin", "EmptyAmmo", "EmptyHead", "EmptyBody", "EmptyLegs", "EmptyAccessory", "EmptyDye",
-        "EmptyGrapple", "EmptyMount", "EmptyPet", "EmptyLightPet", "Settings", "Craft",
-        "Category0", "Category2", "Category4", "Category5", "Category8", "Category9",
-        "QuickStack", "Sort", "Restock", "DepositAll", "LootAll", "CraftLock", "Trash",
-    )
-
-    fun read(context: Context, root: File?, content: File?): JSONObject {
+    fun read(context: Context, root: File?, drawnLayout: Boolean = false): JSONObject {
         val result = JSONObject()
         val manifest = context.assets.open("mobile-controls/control-textures.json").bufferedReader().use {
             JSONObject(it.readText())
@@ -35,24 +28,27 @@ internal object MobileControlArtPreview {
         for (name in mappings.keys()) {
             paths[name] = paths.getValue(mappings.getString(name))
         }
-        for (name in inventoryTextures) {
+        val inventoryTextures = context.assets.open("ui/inventory-skins/catalog.json").bufferedReader().use {
+            JSONArray(it.readText())
+        }
+        for (index in 0 until inventoryTextures.length()) {
+            val name = inventoryTextures.getString(index)
             val path = "MobileInventory/$name"
             paths[path] = "$path.rawimg"
         }
         val drawings by lazy { TouchDrawings.load(context) }
         val images = paths.values.toSet().associateWith { path ->
             val name = path.removeSuffix(".rawimg")
-            val original = root?.resolve(aliases.optString(name, name) + ".rawimg")
+            val preferDrawn = drawnLayout && (name.startsWith("MobileControls/") || name.startsWith("MobileInventory/"))
+            val original = if (preferDrawn && drawings.recipes.has(name)) null else root?.resolve(aliases.optString(name, name) + ".rawimg")
             original?.takeIf { it.isFile }?.let { runCatching { encodePng(it) }.getOrNull() }
                 ?: name.takeIf { drawings.recipes.has(it) }?.let { encodePng(drawings.render(it)) }
         }
         for ((name, path) in paths) images[path]?.let { result.put(name, it) }
+        // The launcher preview has no active Terraria player or asset repository.
         for (id in listOf(28, 110, 2349)) {
-            if (content != null) runCatching {
-                encodePng(ConvertedTexturePreview.rawImage(File(content, "Images/Item_$id.xnb")))
-            }.getOrNull()?.let { result.put("Items/Item_$id", it) }
             val path = "Items/Item_$id"
-            if (!result.has(path)) result.put(path, encodePng(drawings.render(path)))
+            result.put(path, encodePng(drawings.render(path)))
         }
         return result
     }

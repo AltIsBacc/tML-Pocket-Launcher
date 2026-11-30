@@ -10,5 +10,12 @@
     <EmbeddedResource Include="Assets/asset-aliases.json;Assets/TexturePacks/AndroidMobileControls.json;Localization/*.hjson">
       <LogicalName>%(Identity)</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="../../ui/launcher/public/inventory-skins/catalog.json" LogicalName="InventorySkins/catalog.json" />
+    <EmbeddedResource Include="../../ui/launcher/public/inventory-skins/calamity/*.png">
+      <LogicalName>InventorySkins/calamity/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../../ui/launcher/public/inventory-skins/player/*.png">
+      <LogicalName>InventorySkins/player/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 </Project>

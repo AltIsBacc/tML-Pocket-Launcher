@@ -41,7 +41,7 @@ internal static class MobileKeyboardBindings
 	private static bool RouteBack()
 	{
 		if (Main.gameMenu) {
-			if (MobileTitleSettingsSystem.HandleBack()) return true;
+			if (MobileTitleEditor.Close() || MobileTitleSettingsSystem.HandleBack()) return true;
 			// Escape can leave the title screen. Android Back stays in the game.
 			return Main.menuMode == 0;
 		}

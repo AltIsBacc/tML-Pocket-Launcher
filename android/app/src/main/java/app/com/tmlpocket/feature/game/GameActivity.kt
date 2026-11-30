@@ -1,5 +1,10 @@
 package app.com.tmlpocket.feature.game
 
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.graphics.Rect
 import android.os.Build
@@ -19,6 +24,7 @@ import android.view.WindowManager
 import android.webkit.WebView
 import app.com.tmlpocket.R
 import app.com.tmlpocket.core.platform.AndroidBridge
+import app.com.tmlpocket.core.platform.NativeCoreClr
 import app.com.tmlpocket.core.runtime.GameRuntime
 import app.com.tmlpocket.feature.launcher.LauncherSettings
 import java.util.concurrent.CountDownLatch
@@ -35,6 +41,21 @@ class GameActivity : SDLActivity() {
     private var crashSession: String? = null
     @Volatile private var failed = false
     private var bridgeAttached = false
+    private val editorRejoin = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, request: Intent) {
+            if (isFinishing || failed || !bridgeAttached) return
+            val packId = request.getStringExtra("packId")
+            if (request.getStringExtra("instance") != intent.getStringExtra("instance") ||
+                (packId != null && packId != intent.getStringExtra("packId"))) {
+                setResult(Activity.RESULT_FIRST_USER, "请先退出正在运行的游戏，再切换实例或布局包", null)
+                return
+            }
+            // Give the foreground launcher the existing, validated game intent to reorder.
+            val game = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                .putExtra("layoutEditor", request.getIntExtra("layoutEditor", 0))
+            setResult(Activity.RESULT_OK, null, Bundle().apply { putParcelable("game", game); putInt("task", taskId) })
+        }
+    }
     override fun getMainThreadStackSize(): Long = GameRuntime.THREAD_STACK_BYTES
     @Suppress("DEPRECATION")
     private val launchProgress by lazy { intent.getParcelableExtra<ResultReceiver>("launchProgress") }
@@ -86,6 +107,12 @@ class GameActivity : SDLActivity() {
         updateStartupStatus(strings.getString(R.string.launch_prepare), -1)
         AndroidBridge.attach(this)
         bridgeAttached = true
+        val filter = IntentFilter(EDITOR_REJOIN)
+        if (Build.VERSION.SDK_INT >= 33)
+            registerReceiver(editorRejoin, filter, Context.RECEIVER_NOT_EXPORTED)
+        else
+            registerReceiver(editorRejoin, filter, "$packageName.permission.GAME_SESSION", null)
+        queueEditor(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.decorView.setOnApplyWindowInsetsListener { view, insets ->
                 if (!overlay.showingTextPrompt) AndroidBridge.postImeVisibility(insets.isVisible(WindowInsets.Type.ime()))
@@ -102,6 +129,16 @@ class GameActivity : SDLActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (bridgeAttached) queueEditor(intent)
+    }
+
+    private fun queueEditor(source: Intent) {
+        val editor = source.getIntExtra("layoutEditor", 0)
+        if (editor != 0) NativeCoreClr.nativeRequestControlEditor(editor, true)
     }
 
     override fun loadLibraries() {
@@ -127,6 +164,11 @@ class GameActivity : SDLActivity() {
 
     // SDL enables text events during window creation, before a game text field is focused.
     override fun shouldShowTextInput(): Boolean = AndroidBridge.isImeRequestedVisible() && !(::overlay.isInitialized && overlay.showingTextPrompt)
+
+    internal fun setTouchMouseEnabled(enabled: Boolean) {
+        mSurface.setTouchMouseEnabled(enabled)
+        NativeCoreClr.nativeSetTouchMouseEnabled(enabled)
+    }
 
     fun hideGameKeyboard() {
         sendCommand(COMMAND_TEXTEDIT_HIDE, null)
@@ -197,6 +239,7 @@ class GameActivity : SDLActivity() {
     }
 
     override fun onPause() {
+        mSurface?.releaseTouchMouse()
         if (::overlay.isInitialized) overlay.onPause()
         if (bridgeAttached) AndroidBridge.postLifecycle(true)
         super.onPause()
@@ -210,6 +253,7 @@ class GameActivity : SDLActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) mSurface?.releaseTouchMouse()
         super.onWindowFocusChanged(hasFocus)
         if (startupVisible) Log.i(TAG, "Startup window focus=$hasFocus alpha=${window.attributes.alpha} flags=0x${window.attributes.flags.toString(16)}")
         if (hasFocus) {
@@ -329,9 +373,13 @@ class GameActivity : SDLActivity() {
 
     override fun onDestroy() {
         if (!failed) crashSession?.let { GameCrashReports.normalExit(this, it) }
+        toolsOverlay?.closeMenu()
         failureDismissed?.countDown()
         if (::overlay.isInitialized) overlay.release()
-        if (bridgeAttached) AndroidBridge.detach(this)
+        if (bridgeAttached) {
+            unregisterReceiver(editorRejoin)
+            AndroidBridge.detach(this)
+        }
         super.onDestroy()
         // CoreCLR and SDL cannot be initialized twice in this process.
         Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 100)
@@ -396,6 +444,7 @@ class GameActivity : SDLActivity() {
     }
 
     companion object {
+        internal const val EDITOR_REJOIN = "app.com.tmlpocket.REJOIN_LAYOUT_EDITOR"
         private var profileConfigured = false
         private const val TAG = "tMLPocketCoreClr"
     }

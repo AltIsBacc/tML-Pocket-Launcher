@@ -14,7 +14,7 @@ namespace MobileJoystick;
 
 public partial class MobileInventorySystem
 {
-	private void DrawHousing()
+	private static List<(int npc, int head)> HousingHeads()
 	{
 		var heads = new List<(int npc, int head)> { (-1, 0) };
 		var types = new HashSet<int>();
@@ -26,14 +26,21 @@ public partial class MobileInventorySystem
 			if (head <= 0 || NPCHeadID.Sets.CannotBeDrawnInHousingUI[head] || !drawnHeads.Add(head)) continue;
 			types.Add(npc.type); heads.Add((i, head));
 		}
+		return heads;
+	}
+
+	private void DrawHousing()
+	{
+		var heads = HousingHeads();
 		int pages = Math.Max(1, (heads.Count + 49) / 50);
 		housingPage = Math.Clamp(housingPage, 0, pages - 1);
 		for (int cell = 0; cell < 50 && housingPage * 50 + cell < heads.Count; cell++) {
-			var entry = heads[housingPage * 50 + cell]; Rectangle r = layout.InventoryDefault(cell);
+			var entry = heads[housingPage * 50 + cell]; var element = layout.Housing(cell); Rectangle r = element;
 			bool selected = Main.instance.mouseNPCIndex == entry.npc && Main.instance.mouseNPCType >= 0;
-			InventorySurface(r, selected ? "SlotSelected" : "Slot", Color.White * .86f);
+			string material = selected ? "SlotSelected" : "Slot";
+			if (!DrawElement(element, Color.White * .86f, material)) InventorySurface(r, material, Color.White * .86f);
 			Texture2D head = TextureAssets.NpcHead[entry.head].Value;
-			float scale = Math.Min(1f, 36f / Math.Max(head.Width, head.Height)) * layout.Scale;
+			float scale = Math.Min(1f, 36f / Math.Max(head.Width, head.Height)) * (r.Width / 48f);
 			Main.spriteBatch.Draw(head, r.Center.ToVector2(), null, Color.White, 0, head.Size() / 2, scale, SpriteEffects.None, 0);
 			Tooltip(r, entry.npc < 0 ? Lang.inter[8].Value : Main.npc[entry.npc].FullName);
 			if (!Main.mouseItem.IsAir || !Click(r)) continue;
@@ -41,49 +48,61 @@ public partial class MobileInventorySystem
 			else Main.instance.SetMouseNPC(entry.npc, Main.npc[entry.npc].type);
 		}
 		if (pages > 1) {
-			if (TextButton(layout.LeftActionDefault(2), "<")) housingPage = Math.Max(0, housingPage - 1);
-			Text($"{housingPage + 1}/{pages}", layout.LeftActionDefault(3), .65f);
-			if (TextButton(layout.LeftActionDefault(4), ">")) housingPage = Math.Min(pages - 1, housingPage + 1);
+			if (TextButton(layout.HousingPrevious, "<")) housingPage = Math.Max(0, housingPage - 1);
+			Text($"{housingPage + 1}/{pages}", layout.Apply(MobileInterfaceRegion.Housing, layout.LeftActionDefault(3)), .65f);
+			if (TextButton(layout.HousingNext, ">")) housingPage = Math.Min(pages - 1, housingPage + 1);
 		}
-		Text(T("SelectAHeadThenClickARoom"), layout.At(58, 314, 490, 32), .7f);
+		Text(T("SelectAHeadThenClickARoom"), layout.Within(MobileInterfaceRegion.Housing, 58, 314, 490, 32), .7f);
 	}
 
 	private void DrawPvp()
 	{
-		Player p = Main.LocalPlayer; Rectangle hostile = layout.At(62, 28, 54, 60);
+		Player p = Main.LocalPlayer; Rectangle hostile = layout.PvpToggle;
 		Texture2D pvp = TextureAssets.Pvp[0].Value;
 		Rectangle frame = pvp.Frame(4, 6, (p.hostile ? 2 : 0) + (Hover(hostile) && Main.teamCooldown == 0 ? 1 : 0), p.team);
 		frame.Width -= 2; frame.Height--;
-		Main.spriteBatch.Draw(pvp, hostile, frame, Color.White); Tooltip(hostile, T("TogglePvP"));
+		if (!DrawElement(layout.PvpToggle, Color.White, "Pvp")) Main.spriteBatch.Draw(pvp, hostile, frame, Color.White);
+		Tooltip(hostile, T("TogglePvP"));
 		if (Click(hostile) && Main.teamCooldown == 0) {
 			Main.teamCooldown = Main.teamCooldownLen; p.hostile = !p.hostile;
 			NetMessage.SendData(MessageID.TogglePVP, -1, -1, null, Main.myPlayer);
 		}
 		for (int i = 0; i < 6; i++) {
-			Rectangle r = layout.At(148 + i % 3 * 56, 28 + i / 3 * 56);
+			Rectangle r = layout.Team(i);
 			Texture2D teams = TextureAssets.Pvp[1].Value; Rectangle teamFrame = teams.Frame(6, 1, i, 0); teamFrame.Width -= 2;
 			if (p.team == i || Hover(r)) Main.spriteBatch.Draw(TextureAssets.Pvp[2].Value, r, Color.White);
-			Main.spriteBatch.Draw(teams, r, teamFrame, Color.White); Tooltip(r, T("Team") + " " + i);
+			if (!DrawElement(layout.Team(i), Color.White, "Pvp")) Main.spriteBatch.Draw(teams, r, teamFrame, Color.White);
+			Tooltip(r, T("Team") + " " + i);
 			if (!Click(r) || Main.teamCooldown != 0 || p.team == i) continue;
 			if (!p.TeamChangeAllowed()) Main.NewText(Lang.misc[84].Value, 255, 240, 20);
 			else { Main.teamCooldown = Main.teamCooldownLen; p.team = i; NetMessage.SendData(MessageID.PlayerTeam, -1, -1, null, Main.myPlayer); }
 		}
 	}
 
+	private static List<int> VisibleModSlots(ModAccessorySlotPlayer player, AccessorySlotLoader loader)
+	{
+		var slots = new List<int>();
+		for (int i = 0; i < player.SlotCount; i++)
+			if (!loader.IsHidden(i) && (loader.ModdedIsItemSlotUnlockedAndUsable(i, Main.LocalPlayer) || loader.ModdedCanSlotBeShown(i))) slots.Add(i);
+		return slots;
+	}
+
 	private void DrawEquipment()
 	{
 		Player p = Main.LocalPlayer;
 		DrawLoadoutButton();
-		var modPlayer = p.GetModPlayer<ModAccessorySlotPlayer>(); var loader = LoaderManager.Get<AccessorySlotLoader>(); var slots = new List<int>();
-		for (int i = 0; i < modPlayer.SlotCount; i++) if (!loader.IsHidden(i) && (loader.ModdedIsItemSlotUnlockedAndUsable(i, p) || loader.ModdedCanSlotBeShown(i))) slots.Add(i);
-		int pages = 1 + (slots.Count + 9) / 10; equipmentPage = Math.Clamp(equipmentPage, 0, pages - 1);
+		var modPlayer = p.GetModPlayer<ModAccessorySlotPlayer>();
+		var loader = LoaderManager.Get<AccessorySlotLoader>();
+		var slots = VisibleModSlots(modPlayer, loader);
+		int pages = 1 + (slots.Count + 9) / 10;
+		equipmentPage = Math.Clamp(equipmentPage, 0, pages - 1);
 		if (pages > 1 && IconButton(layout.ModEquipmentButton, "Grid", T("ExtraSlotsPrefix") + $"{equipmentPage + 1}/{pages}", equipmentPage > 0)) equipmentPage = (equipmentPage + 1) % pages;
 		if (equipmentPage > 0) { DrawModEquipment(slots, loader, modPlayer); return; }
 		for (int i = 0; i < 8; i++) DrawArmorRow(i);
 		if (p.CanDemonHeartAccessoryBeShown()) DrawArmorRow(8);
 		if (p.CanMasterModeAccessoryBeShown()) DrawArmorRow(9);
 		for (int i = 0; i < 5; i++) {
-			int context = i switch { 0 => 19, 1 => 20, 2 => 18, 3 => 17, _ => 16 }; Rectangle r = layout.MiscEquipment(i);
+			int context = i switch { 0 => 19, 1 => 20, 2 => 18, 3 => 17, _ => 16 }; var r = layout.MiscEquipment(i);
 			if (i < 2) Visibility(r, p.hideMisc[i], () => { if (i == 0) p.TogglePet(); else p.ToggleLight(); SyncAppearance(); });
 			if (i == 2 && p.unlockedSuperCart) Visibility(r, !p.enabledSuperCart, () => { p.enabledSuperCart = !p.enabledSuperCart; SyncAppearance(); });
 			Slot(p.miscEquips, context, i, r); Slot(p.miscDyes, 33, i, layout.MiscEquipment(i, dye: true));
@@ -92,7 +111,7 @@ public partial class MobileInventorySystem
 
 	private void DrawArmorRow(int slot)
 	{
-		Player p = Main.LocalPlayer; bool locked = !p.IsItemSlotUnlockedAndUsable(slot); Rectangle functional = layout.Armor(slot, 0);
+		Player p = Main.LocalPlayer; bool locked = !p.IsItemSlotUnlockedAndUsable(slot); var functional = layout.Armor(slot, 0);
 		if (slot >= 3) Visibility(functional, p.hideVisibleAccessory[slot], () => { p.hideVisibleAccessory[slot] = !p.hideVisibleAccessory[slot]; SyncAppearance(); });
 		Slot(p.armor, slot < 3 ? 8 : 10, slot, functional, locked);
 		Slot(p.armor, slot < 3 ? 9 : 11, slot + 10, layout.Armor(slot, 1), locked);
@@ -112,7 +131,7 @@ public partial class MobileInventorySystem
 			int slot = slots[index], column = cell / 5 * 4, row = cell % 5; ModAccessorySlot definition = loader.Get(slot);
 			for (int kind = 0; kind < 3; kind++) {
 				if (kind == 0 && !definition.DrawFunctionalSlot || kind == 1 && !definition.DrawVanitySlot || kind == 2 && !definition.DrawDyeSlot) continue;
-				Rectangle r = layout.Gear(column + 2 - kind, row); SetSlotScale(r);
+				var element = layout.Gear(column + 2 - kind, row); Rectangle r = element; SetSlotScale(r);
 				if (kind == 0 && hidden != null) Visibility(r, hidden[slot], () => hidden[slot] = !hidden[slot]);
 				bool enabled = kind == 2 ? definition.IsEnabled() : loader.ModdedIsSpecificItemSlotUnlockedAndUsable(slot, Main.LocalPlayer, kind == 1);
 				Color back = Main.inventoryBack; if (!enabled) Main.inventoryBack = new Color(80, 80, 80, 80);
@@ -132,6 +151,8 @@ public partial class MobileInventorySystem
 				}
 				finally { Main.mouseLeft = left; }
 				Main.inventoryBack = back;
+				if (DrawElement(element, enabled ? Color.White : Color.White * .4f, "Equipment") && !items[itemIndex].IsAir)
+					ItemSlot.Draw(Main.spriteBatch, ref items[itemIndex], ItemSlot.Context.ChatItem, r.TopLeft());
 				if (hover) used = true;
 			}
 		}
@@ -160,7 +181,8 @@ public partial class MobileInventorySystem
 	private readonly List<(Rectangle bounds, bool hidden)> visibilityTicks = new();
 	private void Visibility(Rectangle slot, bool hidden, Action toggle)
 	{
-		Rectangle r = new(slot.Right - (int)(16 * layout.Scale), slot.Top, Math.Max(1, (int)(16 * layout.Scale)), Math.Max(1, (int)(16 * layout.Scale)));
+		int size = Math.Max(1, slot.Width / 3);
+		Rectangle r = new(slot.Right - size, slot.Top, size, size);
 		visibilityTicks.Add((r, hidden)); Tooltip(r, hidden ? T("Show") : T("Hide")); if (Click(r)) toggle();
 	}
 	private static void SyncAppearance() { if (Main.netMode == NetmodeID.MultiplayerClient) NetMessage.SendData(MessageID.SyncPlayer, -1, -1, null, Main.myPlayer); }
@@ -177,16 +199,16 @@ public partial class MobileInventorySystem
 		ChestUI.GetContainerUsageInfo(out _, out Item[] items); int context = p.chest >= 0 ? 3 : p.chest == -5 ? 32 : 4;
 		for (int i = 0; i < Math.Min(40, items.Length); i++) Slot(items, context, i, layout.Container(i));
 		string name = p.chest >= 0 ? Main.chest[p.chest].name : p.chest switch { -2 => Lang.inter[32].Value, -3 => Lang.inter[33].Value, -4 => Lang.GetItemNameValue(3813), _ => Lang.GetItemNameValue(4076) };
-		Text(string.IsNullOrWhiteSpace(name) ? T("Chest") : name, layout.Right(54, 4, 498, 28), .8f);
+		Text(string.IsNullOrWhiteSpace(name) ? T("Chest") : name, layout.WithinRight(MobileInterfaceRegion.Container, 54, 4, 498, 28), .8f);
 		string[] icons = { "Loot", "Deposit", "QuickStack", "Restock", "Sort" };
 		string[] hints = { T("LootAll"), T("DepositAll"), T("QuickStack"), T("Restock"), T("SortContainer") };
 		for (int i = 0; i < icons.Length; i++) {
-			if (!IconButton(layout.RightActionDefault(i + 1), icons[i], hints[i])) continue;
+			if (!IconButton(layout.ContainerAction(i), icons[i], hints[i])) continue;
 			switch (i) { case 0: ChestUI.LootAll(); break; case 1: ChestUI.DepositAll(ContainerTransferContext.FromUnknown(p)); break; case 2: ChestUI.QuickStack(ContainerTransferContext.FromUnknown(p)); break; case 3: ChestUI.Restock(); break; case 4: ItemSorting.SortChest(); break; }
 			Recipe.FindRecipes();
 		}
-		if (p.chest >= 0 && TextButton(layout.Right(354, 260, 90, 44), T("Rename"))) ChestUI.RenameChest();
-		if (p.chest == -5 && TextButton(layout.Right(354, 260, 90, 44), T("Vacuum"), p.IsVoidVaultEnabled)) p.IsVoidVaultEnabled = !p.IsVoidVaultEnabled;
-		if (TextButton(layout.RightActionDefault(0), "×")) { p.chest = -1; Recipe.FindRecipes(); }
+		if (p.chest >= 0 && TextButton(layout.ContainerOption, T("Rename"))) ChestUI.RenameChest();
+		if (p.chest == -5 && TextButton(layout.ContainerOption, T("Vacuum"), p.IsVoidVaultEnabled)) p.IsVoidVaultEnabled = !p.IsVoidVaultEnabled;
+		if (TextButton(layout.ContainerClose, "×")) { p.chest = -1; Recipe.FindRecipes(); }
 	}
 }

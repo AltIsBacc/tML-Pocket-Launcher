@@ -7,6 +7,16 @@ namespace MobileJoystick;
 // Draw the original pixel-art corners without stretching them into the edges.
 internal static class MobileMenuFrame
 {
+	internal static Texture2D MenuTexture(string name) => UiTextureAssets.Request("MenuChrome/" + name).Value;
+
+	internal static void DrawTab(SpriteBatch batch, int category, Rectangle bounds, bool selected, float scale)
+	{
+		DrawTexture(batch, MenuTexture(selected ? "SelectionSelected" : "Button"), bounds, Color.White, scale, 8);
+		int size = (int)(Math.Min(bounds.Width, bounds.Height) * .64f);
+		batch.Draw(MenuTexture("Tab" + category), new Rectangle(bounds.Center.X - size / 2, bounds.Center.Y - size / 2, size, size),
+			selected ? Color.White : Color.White * .78f);
+	}
+
 	internal static void ToggleBounds(Rectangle row, float scale, out Rectangle off, out Rectangle on)
 	{
 		int width = Math.Max(2, (int)(130 * scale));
@@ -20,8 +30,8 @@ internal static class MobileMenuFrame
 	{
 		int inset = Math.Max(1, (int)(4 * scale));
 		Rectangle background = new(off.X, off.Y + inset, off.Width + on.Width, Math.Max(1, off.Height - 2 * inset));
-		Draw(batch, button, background, new Color(90, 99, 125), scale, 8);
-		Draw(batch, enabled ? selectedOn : button, enabled ? on : off,
+		DrawTexture(batch, button, background, new Color(90, 99, 125), scale, 8);
+		DrawTexture(batch, enabled ? selectedOn : button, enabled ? on : off,
 			enabled ? Color.White : new Color(165, 174, 190), scale, 8);
 	}
 
@@ -51,6 +61,12 @@ internal static class MobileMenuFrame
 	}
 
 	internal static void Draw(SpriteBatch batch, Texture2D texture, Rectangle destination, Color tint, float scale, int corner = 20, Color? bottomTint = null)
+	{
+		if (MobileInterfaceSkin.DrawPanel(batch, destination, tint, bottomTint.HasValue)) return;
+		DrawTexture(batch, texture, destination, tint, scale, corner, bottomTint);
+	}
+
+	internal static void DrawTexture(SpriteBatch batch, Texture2D texture, Rectangle destination, Color tint, float scale, int corner, Color? bottomTint = null)
 	{
 		int sourceX = Math.Min(corner, texture.Width / 2);
 		int sourceY = Math.Min(corner, texture.Height / 2);

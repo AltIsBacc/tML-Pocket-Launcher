@@ -18,10 +18,13 @@ Preserve upstream copyright, license and notice files when distributing this pro
 | System.IO.Hashing | NuGet, .NET runtime libraries | GOG resource ZIP CRC verification; MIT |
 | protobuf-net / ZstdSharp.Port | SteamKit2 NuGet dependencies | Steam protocol serialization / content decompression; upstream package licenses apply |
 | React / React DOM | `ui/launcher/package-lock.json` | Web UI rendering; MIT |
+| Pixelarticons 2.4.2 | [Gerrit Halfmann / Pixelarticons](https://github.com/halfmage/pixelarticons/tree/c9ecc2da61afde85dbe539025e3d931c6152ad75) | Selected pixel icons adapted for game menus and the default touch layout. The SVG groups identify their upstream icons with `data-pixelarticons`. The MIT notice ships in `assets/ui/pixelarticons-license.txt`. |
+| 16x16 RPG items | [Jetrel on OpenGameArt](https://opengameart.org/content/16x16-rpg-items) | Equipment placeholders and crafting categories in the default inventory. Selected tiles were cropped and converted to SVG paths. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). |
 | Motion | `ui/launcher/package-lock.json` | Web interaction and animation; MIT |
 | Radix UI | `ui/launcher/package-lock.json` | Accessible Web controls; MIT |
 | Animate UI 2.4.5 | [Animate UI](https://animate-ui.com/docs), `ui/launcher/public/animate-ui-license.txt` | Animated Web primitives; MIT + Commons Clause |
 | Inspira UI LiquidGlass | [Upstream source](https://github.com/unovue/inspira-ui/blob/main/app/components/inspira/ui/liquid-glass/LiquidGlass.vue), `ui/launcher/public/inspira-ui-license.txt` | Legacy SVG backdrop-refraction notice retained with the Web assets; the current control lens is a WebGL reimplementation; MIT |
+| RAL control layouts | [RAL-ControlPacks](https://github.com/RotatingArtDev/RAL-ControlPacks/tree/6d3979f1bb426867c7d669c73bb307625426b5ee), Calamity layout by 阳光下 | Starter control preset. MIT license included in `assets/licenses/ral-control-packs.txt`. |
 | Lucide icons | [Lucide](https://lucide.dev), `ui/launcher/public/lucide-license.txt` | Menu, LayoutTemplate, Cog and Settings from Animate UI's official icon registry, Wallpaper from Lucide; ISC/MIT |
 | Terraria icon | Windows Steam release, `Terraria.exe` icon resource; `ui/launcher/public/terraria.png` | Terraria identification in the launcher UI; artwork by Re-Logic |
 | LZ4 1.10.0 | [LZ4](https://github.com/lz4/lz4) | UnityFS block decompression in the optional Android converter; BSD-2-Clause |

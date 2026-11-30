@@ -3,16 +3,42 @@ using Microsoft.Xna.Framework;
 
 namespace MobileJoystick;
 
-internal readonly struct MobileTitleLayout
+internal static class MobileTitleLayout
 {
-	public readonly float Scale;
-	public readonly int Width, Height;
-	public MobileTitleLayout(int width, int height)
+	internal static readonly MobileInterfaceRegion[] Regions = {
+		MobileInterfaceRegion.TitleSinglePlayer, MobileInterfaceRegion.TitleMultiplayer,
+		MobileInterfaceRegion.TitleAchievements, MobileInterfaceRegion.TitleWorkshop,
+		MobileInterfaceRegion.TitleSettings, MobileInterfaceRegion.TitleCredits, MobileInterfaceRegion.TitleExit
+	};
+
+	private static readonly Rectangle[] nativeBounds = new Rectangle[Regions.Length];
+	private static Point screen;
+
+	internal static void RecordBounds(int slot, Rectangle bounds, int width, int height)
 	{
-		Width = width; Height = height;
-		Scale = Math.Min(width / 1280f, height / 576f);
+		var current = new Point(width, height);
+		if (screen != current) {
+			Array.Clear(nativeBounds);
+			screen = current;
+		}
+		nativeBounds[slot] = bounds;
 	}
-	public Rectangle Entry(int index) => Center(168 + index * 54, 380, 44);
-	private Rectangle Center(float y, float width, float height) => new((int)(Width / 2f - width * Scale / 2),
-		(int)((Height - 576 * Scale) / 2 + y * Scale), Math.Max(1, (int)(width * Scale)), Math.Max(1, (int)(height * Scale)));
+
+	internal static Rectangle DefaultBounds(MobileInterfaceRegion region, int width, int height)
+	{
+		int slot = Array.IndexOf(Regions, region);
+		if (slot < 0) return Rectangle.Empty;
+		if (screen == new Point(width, height) && !nativeBounds[slot].IsEmpty) return nativeBounds[slot];
+		float scale = Math.Min(width / 1280f, height / 576f);
+		return new Rectangle((int)MathF.Round(width / 2f - 190 * scale),
+			(int)MathF.Round((height - 576 * scale) / 2 + (158 + slot * 42) * scale),
+			Math.Max(1, (int)MathF.Round(380 * scale)), Math.Max(1, (int)MathF.Round(38 * scale)));
+	}
+
+	internal static Rectangle Bounds(MobileInterfaceRegion region, int width, int height, MobileInterfaceLayoutProfile profile)
+	{
+		Rectangle defaults = DefaultBounds(region, width, height);
+		return MobileInterfaceLayoutProfile.Transform(profile?.Get(region), defaults, defaults,
+			new Rectangle(0, 0, width, height), new MobileInventoryLayout(width, height).SafeViewport);
+	}
 }

@@ -20,7 +20,7 @@ export type FileKind =
   | 'backup-import'
   | 'backup-export'
   | 'export';
-interface FileRoot {
+export interface FileRoot {
   id: string;
   label: string;
   path: string;
@@ -37,7 +37,7 @@ interface FileEntry {
   size: number;
   modified: number;
 }
-interface Listing {
+export interface Listing {
   entries: FileEntry[];
   total: number;
   hasMore: boolean;

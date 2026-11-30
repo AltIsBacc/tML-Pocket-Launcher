@@ -9,13 +9,21 @@ internal readonly struct MobileMenuLayout
 	public readonly Rectangle Panel;
 	public readonly bool Settings;
 
-	public MobileMenuLayout(int width, int height, bool settings, int pauseRows = 6)
+	public MobileMenuLayout(int width, int height, bool settings, int pauseRows = 6, bool editing = false)
 	{
 		Settings = settings;
 		Scale = Math.Min(width / 1280f, height / 576f);
 		int w = (int)((settings ? 536 : 336) * Scale);
 		int h = (int)((settings ? 480 : 20 + 60 * Math.Clamp(pauseRows, 6, 8)) * Scale);
 		Panel = new Rectangle((width - w) / 2, (height - h) / 2 + (settings ? (int)(10 * Scale) : 0), w, h);
+		var region = settings ? MobileInterfaceRegion.SettingsMenu : MobileInterfaceRegion.PauseMenu;
+		var profile = MobileTitleEditor.Draft ?? MobileMenuSystem.InterfaceLayoutDraft ?? MobileJoystickConfig.Instance?.InterfaceLayout;
+		if (!editing && profile?.Has(region) == true) {
+			var group = Rectangle.Union(Panel, Title);
+			var placed = MobileInterfaceLayoutProfile.Transform(profile.Get(region), Panel, group, new Rectangle(0, 0, width, height));
+			Scale *= placed.Width / (float)Math.Max(1, Panel.Width);
+			Panel = placed;
+		}
 	}
 
 	public Rectangle At(float x, float y, float width, float height) => new(

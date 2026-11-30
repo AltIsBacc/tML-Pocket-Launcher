@@ -1,5 +1,4 @@
 #include "converter.h"
-#include "control_art.h"
 
 #include <jni.h>
 
@@ -12,21 +11,6 @@ std::string path(JNIEnv *env, jstring value)
     env->ReleaseStringUTFChars(value, chars);
     return result;
 }
-}
-
-extern "C" JNIEXPORT jint JNICALL
-Java_app_com_tmlpocket_feature_installation_MobileTerrariaConverter_extractControlsNative(
-    JNIEnv *env, jobject, jstring workspace, jstring output)
-{
-    try {
-        const auto directory = terraria::fs::path(path(env, workspace));
-        const terraria::UnityResources unity(directory, [](auto, auto, auto) {}, false);
-        return terraria::extractControlArt(unity, terraria::readAtlasRegions(unity),
-            directory / "control-recipes", path(env, output));
-    } catch (const std::exception &failure) {
-        if (!env->ExceptionCheck()) env->ThrowNew(env->FindClass("java/io/IOException"), failure.what());
-        return 0;
-    }
 }
 
 extern "C" JNIEXPORT jstring JNICALL

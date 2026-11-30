@@ -14,7 +14,11 @@ public enum MobileInterfaceRegion
 	InventoryActions,
 	Equipment,
 	Crafting,
-	CalamityDifficulty
+	CalamityDifficulty,
+	Housing, Pvp, Container, Shop, Reforge, StackSplit,
+	Life, Mana, Buffs, Chat, Emotes, Minimap, InfoDisplays,
+	TitleSinglePlayer, TitleMultiplayer, TitleAchievements, TitleWorkshop, TitleSettings, TitleCredits, TitleExit,
+	CharacterSelect, WorldSelect, MultiplayerBrowser, CharacterCreate, WorldCreate, PauseMenu, SettingsMenu, NpcDialog, PerformanceHud
 }
 
 public sealed class MobileInterfaceRegionLayout
@@ -32,6 +36,10 @@ public sealed class MobileInterfaceLayoutProfile
 	private const float MinimumScale = .5f;
 	private const float MaximumScale = 2f;
 	public int FormatVersion { get; set; } = CurrentFormatVersion;
+	public string Style { get; set; }
+	public Dictionary<string, string> InventoryTextures { get; set; }
+	public Dictionary<string, MobileInterfaceRegionLayout> InventoryElements { get; set; }
+	public Dictionary<string, string> InventoryElementTextures { get; set; }
 	public Dictionary<string, JToken> Regions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
 	public MobileInterfaceRegionLayout Get(MobileInterfaceRegion region)
@@ -54,7 +62,16 @@ public sealed class MobileInterfaceLayoutProfile
 
 	public MobileInterfaceLayoutProfile Clone()
 	{
-		var clone = new MobileInterfaceLayoutProfile { FormatVersion = CurrentFormatVersion };
+		var clone = new MobileInterfaceLayoutProfile { FormatVersion = CurrentFormatVersion, Style = Style };
+		if (InventoryTextures != null) clone.InventoryTextures = new(InventoryTextures, StringComparer.Ordinal);
+		if (InventoryElementTextures != null) clone.InventoryElementTextures = new(InventoryElementTextures, StringComparer.Ordinal);
+		if (InventoryElements != null) {
+			clone.InventoryElements = new(StringComparer.Ordinal);
+			foreach (var pair in InventoryElements) {
+				if (pair.Value != null && IsFinite(pair.Value.CenterX) && IsFinite(pair.Value.CenterY) && IsFinite(pair.Value.Scale))
+					clone.InventoryElements.Add(pair.Key, Normalize(pair.Value));
+			}
+		}
 		if (Regions != null)
 			foreach (var pair in Regions)
 				if (Enum.TryParse(pair.Key, true, out MobileInterfaceRegion region) && Enum.IsDefined(typeof(MobileInterfaceRegion), region)
@@ -65,6 +82,7 @@ public sealed class MobileInterfaceLayoutProfile
 
 	public void Validate()
 	{
+		if (Style is not ("calamity" or "player" or "svg")) Style = null;
 		if (FormatVersion != CurrentFormatVersion || Regions == null) {
 			FormatVersion = CurrentFormatVersion;
 			Regions = new Dictionary<string, JToken>(StringComparer.OrdinalIgnoreCase);

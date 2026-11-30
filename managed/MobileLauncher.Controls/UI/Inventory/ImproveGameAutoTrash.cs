@@ -76,7 +76,7 @@ public partial class MobileInventorySystem
 		float unit = ammo.Width / 44f;
 		int Px(int value) => (int)MathF.Round(value * unit);
 		int left = ammo.Right + Px(11);
-		if (left + Px(94) > safe.Right) left = layout.CoinAmmo(50).Left - Px(105);
+		if (left + Px(94) > safe.Right) left = layout.CoinAmmo(50).Bounds.Left - Px(105);
 		left = Math.Clamp(left, safe.Left, Math.Max(safe.Left, safe.Right - Px(94)));
 		int top = Math.Clamp(ammo.Top, safe.Top, Math.Max(safe.Top, safe.Bottom - Px(274)));
 		return new Rectangle(left + Px(x), top + Px(y), Math.Max(1, Px(width)), Math.Max(1, Px(height)));
@@ -89,6 +89,7 @@ public partial class MobileInventorySystem
 	{
 		if (TrashPlayer == null) { trashOpen = false; return; }
 		var button = TrashPart(0, 0);
+		if (!editorRendering) visibleElements.Add(button);
 		InventoryButtonSurface(button, trashOpen ? "ToolSelected" : "Tool", Color.White * .86f);
 		Text(T("AutoTrashButton"), button, .75f);
 		Tooltip(button, T("AutoTrash"));
@@ -102,6 +103,7 @@ public partial class MobileInventorySystem
 	private void DrawTrashPanel(bool fresh)
 	{
 		if (!TrashPanelVisible || inventoryToolsOpen) return;
+		if (!editorRendering) visibleElements.Add(TrashPanelBounds);
 		var player = TrashPlayer;
 		var recent = (List<Item>)recentTrash.GetValue(player);
 		var blocked = (List<Item>)blockedTrash.GetValue(player);

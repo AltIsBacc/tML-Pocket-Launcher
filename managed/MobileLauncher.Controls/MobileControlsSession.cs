@@ -60,8 +60,12 @@ public sealed class MobileControlsSession : IDisposable
         }
     }
 
+    private const string TrackpadInputKey = "MobileLauncher.TrackpadInput";
+
     private void Install()
     {
+        // The touch patch asks for this sample even before mod content finishes loading.
+        AppContext.SetData(TrackpadInputKey, (Func<(Vector2 Position, bool Pressed)?>)MobileTrackpad.Sample);
         Hook(typeof(ModContent), "Load", (LoadHook)AfterLoad, typeof(CancellationToken));
         Hook(typeof(ModLoader), "Unload", (UnloadHook)BeforeUnload);
         Hook(typeof(SystemLoader), "PostUpdateInput", (Action<Action>)PostInput);
@@ -90,12 +94,12 @@ public sealed class MobileControlsSession : IDisposable
         {
             try
             {
-                MobileJoystickConfig.Load();
                 var types = typeof(MobileSystem).Assembly.GetTypes().Where(type => !type.IsAbstract && type.IsSubclassOf(typeof(MobileSystem)))
                     .OrderBy(type => type == typeof(MobileJoystickSystem) ? 0 : type == typeof(MobileMenuSystem) ? 2 : 1)
                     .ThenBy(type => type.Name, StringComparer.Ordinal);
                 foreach (var type in types)
                     instances.Add(type, (MobileSystem)Activator.CreateInstance(type, nonPublic: true));
+                MobileJoystickConfig.Load();
                 foreach (var system in instances.Values)
                 {
                     loaded.Add(system);
@@ -185,6 +189,7 @@ public sealed class MobileControlsSession : IDisposable
 
     public void Dispose()
     {
+        AppContext.SetData(TrackpadInputKey, null);
         Stop();
         for (int index = hooks.Count - 1; index >= 0; index--) hooks[index].Dispose();
         hooks.Clear();

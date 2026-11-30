@@ -49,9 +49,15 @@ internal class LauncherController(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private val gameStorage = GameStorage(context)
     private val installer get() = GamePackageInstaller(gameStorage.packageRoot)
-    private val mods get() = ModRepository(gameStorage.userData())
+    private var activeModRepository: ModRepository? = null
+    private val mods: ModRepository
+        @Synchronized get() {
+            val directory = gameStorage.userData()
+            return activeModRepository?.takeIf { it.userData == directory }
+                ?: ModRepository(directory).also { activeModRepository = it }
+        }
     private val mobileControls get() = MobileControlsSettings(gameStorage.userData())
-    private val controlPacks = ControlLayoutPacks(File(context.filesDir, "control-layout-packs"))
+    private val controlPacks = ControlLayoutPacks(File(context.filesDir, "control-layout-packs"), context.assets)
     private val instances get() = gameStorage.instances()
     private val backups get() = SaveBackupRepository(gameStorage.userData(), File(gameStorage.root(), "backups/${instances.activeId()}"))
     private fun currentInstallation() = installer.installation(instances.versionId())
@@ -146,7 +152,7 @@ internal class LauncherController(private val context: Context) {
     }
 
     fun request(name: String, params: JSONObject, reply: (Result<Any>) -> Unit) {
-        if (name in setOf("files.roots", "files.list", "files.image", "files.export", "mods.icons", "import", "controls.read", "controls.packs.list")) {
+        if (name in setOf("files.roots", "files.list", "files.image", "files.export", "mods.icons", "import", "controls.read", "controls.packs.read", "controls.packs.list", "controls.packs.preview")) {
             if (!closed)
                 filesWorker.execute {
                     if (name == "import") {
@@ -177,7 +183,9 @@ internal class LauncherController(private val context: Context) {
                                     "files.image" -> fileBrowser.image(params)
                                     "mods.icons" -> mods.icons(params.getJSONArray("ids").strings())
                                     "controls.read" -> mobileControls.read()
-                                    "controls.packs.list" -> controlPacks.list()
+                                    "controls.packs.read" -> controlPacks.readForEdit(params.getString("id"), mobileControls)
+                                    "controls.packs.preview" -> controlPacks.preview(params.getString("id"), mobileControls)
+                                    "controls.packs.list" -> controlPacks.list(mobileControls)
                                     else ->
                                         fileBrowser
                                             .repository()
@@ -206,13 +214,10 @@ internal class LauncherController(private val context: Context) {
                             when (name) {
                                 "logs" -> JSONObject().put("text", GameCrashReports.readLogs(context))
                                 "storage" -> storage()
-                                // Texture conversion can run while filesWorker reads the editable layout.
                                 "controls.art" -> {
-                                    val gameRoot = currentInstallation()?.terrariaRoot
-                                    val art = gameRoot?.let {
-                                        runCatching { MobileTerrariaPackage.controlArt(context, it) }.getOrNull()
-                                    }
-                                    MobileControlArtPreview.read(context, art, gameRoot?.resolve("Content"))
+                                    val game = currentInstallation()
+                                    val art = runCatching { MobileTerrariaPackage.controlArt(game) }.getOrNull()
+                                    MobileControlArtPreview.read(context, art, params.optString("style") == "svg")
                                 }
                                 "terraria.mobile.inspect" -> MobileTerrariaPackage.inspect(context)
                                     .put("targetTml", MobileTerrariaPackage.TARGET_TML)
@@ -301,7 +306,7 @@ internal class LauncherController(private val context: Context) {
             }
             if (canStart) {
                 launchWorker.execute {
-                    val result = runCatching { checkLaunch { token.get() || closed } }
+                    val result = runCatching { checkLaunch(params) { token.get() || closed } }
                     main.post {
                         try {
                             if (!closed) reply(if (token.get()) Result.failure(IllegalStateException("启动已取消")) else result)
@@ -345,6 +350,8 @@ internal class LauncherController(private val context: Context) {
                     "workshop.details",
                     "workshop.download",
                     "controls.save",
+                    "controls.packs.edit",
+                    "controls.packs.save",
                     "controls.packs.apply",
                     "storage.enable",
                     "launch.check",
@@ -409,9 +416,31 @@ internal class LauncherController(private val context: Context) {
                     true
                 }
                 "controls.save" -> mobileControls.save(params)
-                "controls.packs.save" -> controlPacks.save(params.getString("name"), mobileControls.snapshot())
-                "controls.packs.apply" -> mobileControls.applyPack(ControlLayoutArchive.read(controlPacks.archive(params.getString("id"))).profile)
-                "controls.packs.delete" -> controlPacks.delete(params.getString("id"))
+                "controls.packs.edit" -> {
+                    controlPacks.saveEdits(params.getString("id"), params, mobileControls)
+                    true
+                }
+                "controls.packs.save" -> controlPacks.save(params, mobileControls)
+                "controls.packs.apply" -> controlPacks.apply(params.getString("id"), mobileControls)
+                "controls.packs.import" -> {
+                    val source = fileBrowser.repository().selection("control-layout", JSONArray().put(params)).single()
+                    source.inputStream().use { controlPacks.import(it, mobileControls, source.name) }
+                }
+                "controls.packs.export" -> {
+                    val folder = fileBrowser.repository().resolve(params.getString("root"), params.optString("path"), true)
+                    val source = controlPacks.forExport(params.getString("id"), mobileControls)
+                    val name = ControlLayoutArchive.filename(params.getString("name"))
+                    val target = File(folder, name)
+                    require(target.createNewFile()) { "同名文件已存在，请更换名称" }
+                    try {
+                        source.inputStream().use { input -> target.outputStream().use { input.copyTo(it) } }
+                    } catch (failure: Throwable) {
+                        target.delete()
+                        throw failure
+                    }
+                    JSONObject().put("completed", true).put("path", target.absolutePath)
+                }
+                "controls.packs.delete" -> controlPacks.delete(params.getString("id"), mobileControls)
                 "store.status",
                 "store.steam.login",
                 "store.steam.guard",
@@ -649,7 +678,7 @@ internal class LauncherController(private val context: Context) {
                     prepareMobileTerraria(cancelled, info)
                     true
                 }
-                "launch.check" -> checkLaunch(cancelled)
+                "launch.check" -> checkLaunch(params, cancelled)
                 else -> error("未知启动器操作：$name")
             }
         }
@@ -670,7 +699,9 @@ internal class LauncherController(private val context: Context) {
         if (cancelled()) throw InterruptedIOException("已取消")
     }
 
-    private fun checkLaunch(cancelled: () -> Boolean): JSONObject {
+    private fun checkLaunch(params: JSONObject, cancelled: () -> Boolean): JSONObject {
+        val instance = instances.activeId()
+        require(!params.has("instance") || params.getString("instance") == instance) { "当前游戏实例已更改，请重新打开布局编辑器" }
         launchProgress("resources", "正在检查游戏资源…")
         backups.recover()
         val installed =
@@ -679,7 +710,7 @@ internal class LauncherController(private val context: Context) {
             launchProgress("resources", "正在检查手机版触控资源…")
             try {
                 MobileTerrariaPackage.requireLaunchArt(
-                    settings.localizedContext(), installed, installer.mobileTerrariaPackageName()
+                    settings.localizedContext(), installed, installer
                 )
             } catch (_: MobileTerrariaPackage.NotInstalled) {
                 return JSONObject().put("missingTerrariaPe", true)
@@ -697,40 +728,29 @@ internal class LauncherController(private val context: Context) {
             launchProgress("resources", "正在备份角色和世界…")
             backups.create(cancelled)
         }
-        launchProgress("mods", "正在检查模组与补丁…")
-        AssetBootstrap.migrateTouchMod(gameStorage.userData())
-        mods.validateForLaunch(installed.version)
+        launchProgress("controls", "正在准备触控布局与启动参数…")
+        controlPacks.prepareBundled(mobileControls)
         val args =
             settings.read().optJSONArray("launchArguments")?.strings().orEmpty() +
                 patches.arguments(installed.version)
         PatchRepository.validateArguments(args)
         check(!cancelled()) { "启动已取消" }
+        val pack = params.optString("packId")
+        val active = mobileControls.snapshot().optString(MobileControlsSettings.ACTIVE_PACK)
+        if (pack.isNotEmpty() && active != pack) {
+            require(params.optBoolean("applyPack")) { "当前布局包已更改，请重新打开布局编辑器" }
+            controlPacks.apply(pack, mobileControls)
+        }
         launchProgress("handoff", "正在进入游戏…")
         return JSONObject().put("arguments", JSONArray(args)).put("version", installed.version)
-    }
-
-    fun controlPackDocument(uri: Uri, exportId: String?, reply: (Result<Any>) -> Unit) {
-        if (!closed) filesWorker.execute {
-            val result = runCatching {
-                require(uri.scheme == "content" && uri.authority != "${context.packageName}.controlpacks") { "文件地址无效" }
-                if (exportId == null) {
-                    requireNotNull(context.contentResolver.openInputStream(uri)).use(controlPacks::import)
-                } else {
-                    controlPacks.archive(exportId).inputStream().use { input ->
-                        requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { input.copyTo(it) }
-                    }
-                    JSONObject().put("completed", true)
-                }
-            }
-            main.post { if (!closed) reply(result) }
-        }
+            .put("instance", instance).put("packId", pack.ifEmpty { active })
     }
 
     fun controlPackShare(id: String, reply: (Result<Uri>) -> Unit) {
         if (!closed) filesWorker.execute {
             val result = runCatching {
-                val file = controlPacks.archive(id)
-                val name = java.util.zip.ZipFile(file).use(ControlLayoutArchive::manifestName)
+                val file = controlPacks.forExport(id, mobileControls)
+                val name = java.util.zip.ZipFile(file).use(ControlLayoutArchive::manifest).name
                 val filename = ControlLayoutArchive.filename(name)
                 androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.controlpacks", file, filename)
             }
@@ -904,14 +924,16 @@ internal class LauncherController(private val context: Context) {
         cancellation = token
         emit()
         val browsingWorkshop = name == "workshop.query" || name == "workshop.details"
+        var refreshModsOnly = name == "mods.enable" && data.has("activeInstance")
         worker.execute {
             var result = runCatching {
                 val cancelled = { token.get() || Thread.currentThread().isInterrupted }
                 if (!browsingWorkshop && !gameRunning() && !gameStorage.sharedEnabled && gameStorage.granted && name != "storage.enable") {
                     progress("正在准备共享游戏目录…", -1)
+                    refreshModsOnly = false
                     gameStorage.enableShared(cancelled)
                 }
-                if (!browsingWorkshop && !gameRunning() && name != "storage.enable") gameStorage.preparePackages(cancelled, ::progress)
+                if (!refreshModsOnly && !browsingWorkshop && !gameRunning() && name != "storage.enable") gameStorage.preparePackages(cancelled, ::progress)
                 action(cancelled)
             }
             // A failed transfer touched only staging files. Avoid recovery writes
@@ -920,7 +942,11 @@ internal class LauncherController(private val context: Context) {
                 transferring.also { transferring = false }
             }
             val refreshed = runCatching {
-                if (browsingWorkshop || failedDuringTransfer || concurrentLaunch != null || handedOff) null else readState()
+                when {
+                    browsingWorkshop || failedDuringTransfer || concurrentLaunch != null || handedOff -> null
+                    refreshModsOnly -> JSONObject().put("mods", mods.list())
+                    else -> readState()
+                }
             }
             if (refreshed.isFailure && result.isSuccess)
                 result = Result.failure(refreshed.exceptionOrNull()!!)
@@ -938,7 +964,10 @@ internal class LauncherController(private val context: Context) {
             }
             main.post {
                 if (closed) return@post
-                refreshed.getOrNull()?.let { data = it }
+                refreshed.getOrNull()?.let { updated ->
+                    if (refreshModsOnly) data.put("mods", updated.getJSONArray("mods"))
+                    else data = updated
+                }
                 operationBusy = false
                 val failure = result.exceptionOrNull()
                 error =
@@ -1025,7 +1054,7 @@ internal class LauncherController(private val context: Context) {
     private fun prepareMobileTerraria(cancelled: () -> Boolean, info: PackageInfo) {
         val target = MobileTerrariaPackage.TARGET_TML
         val fingerprint = MobileTerrariaPackage.fingerprint(info)
-        if (!installer.mobileTerrariaIsCurrent(fingerprint, target)) {
+        if (!installer.mobileTerrariaIsCurrent(context, fingerprint, target)) {
             installer.installMobileTerraria(
                 info.versionName.orEmpty().ifBlank { info.longVersionCode.toString() },
                 fingerprint,

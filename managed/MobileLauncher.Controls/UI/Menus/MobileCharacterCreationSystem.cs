@@ -38,7 +38,7 @@ public sealed class MobileCharacterCreationSystem : MobileSystem
 	public override void Unload() { if (Main.dedServ) return; FinishInput(false); On_UserInterface.Draw -= DrawNative; On_UserInterface.Update -= UpdateNative; On_Main.DrawMenu -= DrawMenu; }
 	private void DrawNative(On_UserInterface.orig_Draw orig, UserInterface self, SpriteBatch sb, GameTime time) { if (self != Main.MenuUI || !Active) orig(self, sb, time); }
 	private void UpdateNative(On_UserInterface.orig_Update orig, UserInterface self, GameTime time) { if (self != Main.MenuUI || !Active) orig(self, time); else self.CurrentState.Update(time); }
-	private void Geometry() { scale = Math.Min(PlayerInput.RealScreenWidth / 1280f, PlayerInput.RealScreenHeight / 576f); ox = (PlayerInput.RealScreenWidth - 1280 * scale) / 2; oy = (PlayerInput.RealScreenHeight - 576 * scale) / 2; }
+	private void Geometry() => (scale, ox, oy) = MobileMenuPanelGeometry.Canvas(MobileInterfaceRegion.CharacterCreate, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
 	private Rectangle R(float x, float y, float w, float h) => new((int)(ox + x * scale), (int)(oy + y * scale), Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale)));
 	private void Invoke(string method, params object[] args) => StateType.GetMethod(method, Hidden).Invoke(state, args);
 	private void Click(string method) { if (method == "Click_GoBack") MobileSelectionSystem.SuppressEscapeUntilRelease(); Invoke(method, new UIMouseEvent(state, pointer / Main.UIScale), state); }
@@ -48,7 +48,7 @@ public sealed class MobileCharacterCreationSystem : MobileSystem
 		if (!Active) { FinishInput(false); state = null; player = null; preview = null; ResetPress(); return; }
 		Geometry();
 		if (state != Main.MenuUI.CurrentState) { FinishInput(false); state = (UICharacterCreation)Main.MenuUI.CurrentState; player = (Player)StateType.GetField("_player", Hidden).GetValue(state); if (randomizedState != state) { Invoke("Click_RandomizePlayer", null, null); randomizedState = state; } preview = null; tab = hairRow = 0; popup = false; ResetPress(); }
-		if (!Main.hasFocus) { ResetPress(); return; }
+		if (!Main.hasFocus || MobileTitleEditor.Active) { ResetPress(); return; }
 		bool esc = Keyboard.GetState().IsKeyDown(Keys.Escape);
 		if (esc && !escape) { if (editing) FinishInput(false); else if (popup) popup = false; else Click("Click_GoBack"); ResetPress(); }
 		escape = esc;
@@ -100,6 +100,7 @@ public sealed class MobileCharacterCreationSystem : MobileSystem
 		if (editing && Main.hasFocus) { PlayerInput.WritingText = true; Main.instance.HandleIME(); input = Main.GetInputText(input); if (input.Length > 20) input = input[..20]; if (Main.inputTextEnter) FinishInput(true); else if (Main.inputTextEscape) FinishInput(false); }
 		Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullCounterClockwise);
 		try { Draw(time); } finally { Main.spriteBatch.End(); }
+		MobileTitleEditor.AfterScreen(MobileInterfaceRegion.CharacterCreate);
 	}
 	private void Draw(GameTime time)
 	{

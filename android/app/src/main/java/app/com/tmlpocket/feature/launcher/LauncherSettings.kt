@@ -22,6 +22,7 @@ class LauncherSettings(private val context: Context) {
         runCatching { JSONObject(storage.getString("preferences", "{}") ?: "{}") }
             .getOrDefault(JSONObject())
             .also { result ->
+                if (result.optString("themeStyle") == "steam") result.put("themeStyle", "tml")
                 result.remove("threadStackMiB")
                 result.remove("renderScale")
                 result.remove("controlTextureSource")

@@ -1,6 +1,7 @@
 package app.com.tmlpocket.core.runtime
 
 import android.content.Context
+import android.os.Build
 import android.system.Os
 import android.util.Log
 import app.com.tmlpocket.feature.installation.TouchDrawings
@@ -31,6 +32,7 @@ object GameRuntime {
         )
         val prepared = AssetBootstrap.prepare(context, arguments)
         loadAndroidCryptoProvider(prepared.runtimeRoot)
+        configureXiaomiStartup(context, forStore = false)
         setEnvironment("DOTNET_ROOT", prepared.runtimeRoot)
         setEnvironment("DOTNET_ROOT_ARM64", prepared.runtimeRoot)
         setEnvironment("HOME", prepared.userDataDirectory)
@@ -82,7 +84,8 @@ object GameRuntime {
             )
         if (result != 0) {
             val detail = NativeCoreClr.nativeLastError().ifBlank { "no native diagnostic" }
-            error("CoreCLR launch failed with exit code $result: $detail")
+            val hint = recordStartupFailure(context, result, forStore = false)
+            error("CoreCLR launch failed with exit code $result: $detail$hint")
         }
     }
 
@@ -102,6 +105,34 @@ object GameRuntime {
 
     private fun setEnvironment(name: String, value: String) {
         check(NativeCoreClr.nativeSetEnv(name, value) == 0) { "runtime: failed to set $name" }
+    }
+
+    private fun isXiaomi() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
+        Build.BRAND.equals("Redmi", ignoreCase = true) || Build.BRAND.equals("POCO", ignoreCase = true)
+
+    // Store and game run in separate processes. Keep the fallback local to the failing host and OS build.
+    private fun compatPrefs(context: Context, forStore: Boolean) =
+        context.getSharedPreferences(if (forStore) "coreclr-store-compat" else "coreclr-game-compat", Context.MODE_PRIVATE)
+
+    internal fun recordStartupFailure(context: Context, code: Int, forStore: Boolean): String {
+        if (code != -2147450743 || !isXiaomi()) return "" // hostfxr CoreClrInitFailure
+        val prefs = compatPrefs(context, forStore)
+        if (prefs.getString("fingerprint", null) == Build.FINGERPRINT) return ""
+        if (!prefs.edit().putString("fingerprint", Build.FINGERPRINT).commit()) return ""
+        return if (forStore) "。请完全退出并重新打开启动器，再进入商店以使用小米兼容模式。"
+            else "。再次启动游戏时将使用小米兼容模式。"
+    }
+
+    internal fun configureXiaomiStartup(context: Context, forStore: Boolean) {
+        if (!isXiaomi() || compatPrefs(context, forStore).getString("fingerprint", null) != Build.FINGERPRINT) return
+        // Avoid starting diagnostics IPC threads in the embedded Android host.
+        setEnvironment("DOTNET_EnableDiagnostics", "0")
+        if (forStore) {
+            setEnvironment("DOTNET_gcConcurrent", "0")
+            setEnvironment("DOTNET_TieredCompilation", "0")
+            setEnvironment("DOTNET_Thread_DefaultStackSize", "100000") // 1 MiB, hexadecimal
+        }
+        Log.i(TAG, "Xiaomi CoreCLR startup profile enabled (store=$forStore)")
     }
 
     private fun applyRendererSelection(context: Context) {

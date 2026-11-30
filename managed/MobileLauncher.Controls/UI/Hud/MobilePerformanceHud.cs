@@ -15,17 +15,21 @@ internal static class MobilePerformanceHud
 	internal static readonly PerformanceHudDrag Drag = new();
 	private static ulong lastDraw;
 	private static bool hasBounds;
+	private static Rectangle measuredDefault;
+	private static Point measuredViewport;
 	private static bool ShowInWorld => Visible && !Main.gameMenu && Main.hasFocus
-		&& !Main.ingameOptionsWindow && !Main.inFancyUI && !Main.playerInventory && !Main.mapFullscreen
+		&& (!Main.ingameOptionsWindow || MobileMenuSystem.DrawingEditorHud) && !Main.inFancyUI && !Main.playerInventory && !Main.mapFullscreen
 		&& !Main.drawingPlayerChat && !MobileChatSystem.IsOpen && !Main.editSign && !Main.editChest
 		&& Main.LocalPlayer.talkNPC < 0 && MobileJoystickConfig.Instance?.EnableMobileControls == true;
 	internal static bool CanGrab => hasBounds && ShowInWorld && Main.GameUpdateCount - lastDraw <= 2;
 
-	private static Rectangle Place(Rectangle initial, int width, int height)
+	internal static Rectangle DefaultBounds(int width, int height)
 	{
-		lastDraw = Main.GameUpdateCount;
-		hasBounds = true;
-		return Drag.Place(initial, width, height);
+		if (hasBounds && measuredViewport == new Point(width, height)) return measuredDefault;
+		float scale = Math.Min(width / 1280f, height / 576f);
+		int panelWidth = Math.Max(1, (int)MathF.Round(120 * scale));
+		return new Rectangle((width - panelWidth) / 2, (int)MathF.Round(8 * scale),
+			panelWidth, Math.Max(1, (int)MathF.Round(36 * scale)));
 	}
 
 	internal static void ClearBounds()
@@ -56,18 +60,38 @@ internal static class MobilePerformanceHud
 		}
 
 		var font = FontAssets.MouseText.Value;
-		float scale = MathHelper.Clamp(PlayerInput.RealScreenHeight / 720f, .75f, 1.5f);
+		int screenWidth = PlayerInput.RealScreenWidth, screenHeight = PlayerInput.RealScreenHeight;
+		var safe = new MobileInventoryLayout(screenWidth, screenHeight).SafeViewport;
+		float scale = MathHelper.Clamp(screenHeight / 720f, .75f, 1.5f);
 		float width = 0;
-		foreach (string line in lines) width = Math.Max(width, font.MeasureString(line).X * scale);
+		foreach (string line in lines) width = Math.Max(width, font.MeasureString(line).X);
+		int basePadding = (int)(10 * scale);
+		int baseWidth = (int)Math.Ceiling(width * scale) + basePadding * 2;
+		int baseHeight = (int)(font.LineSpacing * scale) * lines.Length + basePadding * 2;
+		measuredDefault = new Rectangle((screenWidth - baseWidth) / 2, basePadding, baseWidth, baseHeight);
+		measuredViewport = new Point(screenWidth, screenHeight);
+		var entry = (MobileMenuSystem.InterfaceLayoutDraft ?? MobileJoystickConfig.Instance?.InterfaceLayout)?.Get(MobileInterfaceRegion.PerformanceHud);
+		bool edited = entry != null && float.IsFinite(entry.CenterX) && float.IsFinite(entry.CenterY);
+		// Fit the actual translated lines for this mode, including padding.
+		scale *= edited ? entry.Scale : 1f;
+		scale = Math.Min(scale, Math.Min(safe.Width / (width + 20f), safe.Height / (font.LineSpacing * lines.Length + 20f)));
 		int padding = (int)(10 * scale);
 		int lineHeight = (int)(font.LineSpacing * scale);
-		int panelWidth = (int)Math.Ceiling(width) + padding * 2;
+		int panelWidth = (int)Math.Ceiling(width * scale) + padding * 2;
 		int panelHeight = lineHeight * lines.Length + padding * 2;
-		Rectangle bounds = new((PlayerInput.RealScreenWidth - panelWidth) / 2, padding, panelWidth, panelHeight);
-		bounds = Place(bounds, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
+		int x = edited ? (int)MathF.Round(entry.CenterX * screenWidth - panelWidth / 2f) : (screenWidth - panelWidth) / 2;
+		int y = edited ? (int)MathF.Round(entry.CenterY * screenHeight - panelHeight / 2f) : padding;
+		Rectangle bounds = Drag.Place(new Rectangle(x, y, panelWidth, panelHeight), screenWidth, screenHeight, safe,
+			edited ? new Vector3(entry.CenterX, entry.CenterY, entry.Scale) : null);
+		if (!edited) measuredDefault = bounds;
+		MobileMenuSystem.RecordHudRegion(MobileInterfaceRegion.PerformanceHud, bounds);
+		lastDraw = Main.GameUpdateCount;
+		hasBounds = true;
 		Texture2D pixel = TextureAssets.MagicPixel.Value;
-		batch.Draw(pixel, bounds, new Color(17, 24, 44) * .9f);
-		batch.Draw(pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, Math.Max(1, padding / 5)), new Color(109, 188, 200));
+		if (!MobileInterfaceSkin.DrawPanel(batch, bounds, Color.White)) {
+			batch.Draw(pixel, bounds, new Color(17, 24, 44) * .9f);
+			batch.Draw(pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, Math.Max(1, padding / 5)), new Color(109, 188, 200));
+		}
 		Vector2 position = new(bounds.X + padding, bounds.Y + padding);
 		foreach (string line in lines) {
 			Utils.DrawBorderString(batch, line, position, Color.White, scale);

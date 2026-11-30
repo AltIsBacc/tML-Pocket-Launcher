@@ -16,8 +16,6 @@ internal object LegacyTouchMod {
         require(!Files.isSymbolicLink(mods.toPath())) { "模组目录不能是符号链接" }
         val enabledFile = File(mods, "enabled.json")
         require(!Files.isSymbolicLink(enabledFile.toPath())) { "模组清单不能是符号链接" }
-        val selected = if (enabledFile.isFile) JSONArray(enabledFile.readText()) else JSONArray()
-        val remaining = (0 until selected.length()).map(selected::getString).filter { it != ID }
         mods.listFiles().orEmpty().filter { file ->
             file.isFile && !Files.isSymbolicLink(file.toPath()) && file.extension.equals("tmod", true) &&
                 (file.name.equals("$ID.tmod", true) || runCatching { TmodReader.read(file).name }.getOrNull() == ID)
@@ -28,6 +26,13 @@ internal object LegacyTouchMod {
             val target = File(backup, "$ID-${UUID.randomUUID()}.tmod.bak")
             Files.move(file.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
         }
+        if (!enabledFile.isFile) return
+        val selected = try {
+            JSONArray(enabledFile.readText())
+        } catch (_: org.json.JSONException) {
+            return // Preserve the original file for tML.
+        }
+        val remaining = (0 until selected.length()).map { selected.opt(it) as? String ?: return }.filter { it != ID }
         if (remaining.size != selected.length()) {
             ModRepository.write(enabledFile, JSONArray(remaining).toString(2))
         }

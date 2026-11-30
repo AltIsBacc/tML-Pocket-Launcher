@@ -26,7 +26,6 @@ internal static class MobileTouchInput
     internal static bool UsingTouch { get; private set; }
     private static Point lastMousePosition;
     private static bool suppressMouseUntilRelease;
-    private const string TrackpadInputKey = "MobileLauncher.TrackpadInput";
     private static int? hudFingerThisSample;
     private static readonly HashSet<int> keyboardFingers = new(), capturedKeyboardSample = new();
     private static Vector2 Normalized(Vector2 p) => p / new Vector2(Math.Max(1, TouchPanel.DisplayWidth), Math.Max(1, TouchPanel.DisplayHeight));
@@ -42,7 +41,6 @@ internal static class MobileTouchInput
             orig();
             lock (Sync) sampled = false;
         }));
-        AppContext.SetData(TrackpadInputKey, (Func<(Vector2 Position, bool Pressed)?>)MobileTrackpad.Sample);
         AppContext.SetData("MobileLauncher.KeyboardFinger", (Func<int, bool>)(id => {
             GetState();
             return capturedKeyboardSample.Contains(id);
@@ -56,7 +54,6 @@ internal static class MobileTouchInput
 
     internal static void Unload()
     {
-        AppContext.SetData(TrackpadInputKey, null);
         AppContext.SetData("MobileLauncher.KeyboardFinger", null);
         AppContext.SetData("MobileLauncher.FpsFinger", null);
         MobileTrackpad.Reset();

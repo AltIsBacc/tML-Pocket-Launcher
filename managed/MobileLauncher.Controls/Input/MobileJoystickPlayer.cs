@@ -75,7 +75,7 @@ public class MobileJoystickPlayer
 		}
 		if (Main.playerInventory) player.controlUseItem = player.controlUseTile = false;
 
-		bool canUseWorldItem = Main.mouseItem.IsAir && !Main.playerInventory && !MobileInventorySystem.BlocksWorldUse;
+		bool canUseWorldItem = MobileJoystickInput.CanUseWorldItem;
 		if (MobileInventorySystem.ConsumeSelectedUse() && Main.mouseItem.IsAir) {
 			// This is an explicit UI action; vanilla's previous UI hover must not
 			// discard its one-update press through delayUseItem.
@@ -90,8 +90,7 @@ public class MobileJoystickPlayer
 			ApplyTouchAim();
 		}
 
-		if (canUseWorldItem && ((MobileJoystickInput.AttackHeld && MobileJoystickInput.AimAndUseMode)
-			|| MobileJoystickInput.IsActionDown(MobileControlAction.UseItem))) {
+		if (canUseWorldItem && MobileJoystickInput.ItemUseControlHeld) {
 			// A movement touch can leave vanilla's UI delay latched. An explicit
 			// tool-use contact must clear it regardless of which stick was first.
 			player.delayUseItem = false;
@@ -147,6 +146,12 @@ public class MobileJoystickPlayer
 		}
 		else if (MobileJoystickInput.HasTouchAimPosition) {
 			cursor = MobileJoystickInput.TouchAimPosition;
+		}
+		else if (Main.playerInventory && MobileWorldInteraction.IsPrecisionItem(player.HeldItem)) {
+			// A bag Use press has no world coordinate. Aim building tools at the
+			// tile in front of the player's feet, within normal placement reach.
+			Vector2 feet = player.gravDir < 0 ? player.Top : player.Bottom;
+			cursor = MobileWorldInteraction.ToScreen(feet + new Vector2(player.direction * 32f, -8f * player.gravDir));
 		}
 		else {
 			Vector2 aim = new(player.direction == 0 ? 1f : player.direction, 0f);

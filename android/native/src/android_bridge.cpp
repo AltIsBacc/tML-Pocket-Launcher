@@ -26,8 +26,14 @@ std::mutex g_bridge_mutex;
 jobject g_activity = nullptr;
 jclass g_bridge_class = nullptr;
 std::deque<QueuedAndroidEvent> g_queued_events;
+std::atomic_bool g_touch_mouse_enabled{false};
 std::atomic_bool g_back_requested{false};
 std::atomic_bool g_keyboard_requested{false};
+// Requests made by the launcher survive the title and player/world selection screens.
+constexpr int title_editor = 4;
+std::atomic<int> g_editor_request{0};
+std::atomic_bool g_world_editor_available{false};
+std::atomic_bool g_title_editor_available{false};
 thread_local std::string g_last_event_text;
 thread_local std::string g_last_clipboard_text;
 
@@ -215,6 +221,9 @@ Java_app_com_tmlpocket_core_platform_NativeCoreClr_nativeClearBridgeActivity(
     g_queued_events.clear();
     g_back_requested.store(false);
     g_keyboard_requested.store(false);
+    g_editor_request.store(0);
+    g_world_editor_available.store(false);
+    g_title_editor_available.store(false);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -437,6 +446,36 @@ extern "C" int tml_pocket_bridge_take_back() {
     return g_back_requested.exchange(false) ? 1 : 0;
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_app_com_tmlpocket_core_platform_NativeCoreClr_nativeSetTouchMouseEnabled(JNIEnv*, jclass, jboolean enabled) {
+    g_touch_mouse_enabled.store(enabled == JNI_TRUE);
+}
+
+extern "C" int tml_pocket_bridge_touch_mouse_enabled() {
+    return g_touch_mouse_enabled.load() ? 1 : 0;
+}
+
 extern "C" int tml_pocket_bridge_take_keyboard_request() {
     return g_keyboard_requested.exchange(false) ? 1 : 0;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_app_com_tmlpocket_core_platform_NativeCoreClr_nativeRequestControlEditor(JNIEnv*, jclass, jint editor, jboolean wait_for_scene) {
+    if (editor < 1 || editor > title_editor) return JNI_FALSE;
+    if (!wait_for_scene && !(editor == title_editor ? g_title_editor_available : g_world_editor_available).load()) return JNI_FALSE;
+    g_editor_request.store(editor);
+    return JNI_TRUE;
+}
+
+extern "C" int tml_pocket_bridge_poll_control_editor(int available) {
+    g_world_editor_available.store(available != 0);
+    if (!available) return 0;
+    auto request = g_editor_request.load();
+    return request >= 1 && request < title_editor && g_editor_request.compare_exchange_strong(request, 0) ? request : 0;
+}
+
+extern "C" int tml_pocket_bridge_take_title_editor(int available) {
+    g_title_editor_available.store(available != 0);
+    int request = title_editor;
+    return available && g_editor_request.compare_exchange_strong(request, 0) ? 1 : 0;
 }

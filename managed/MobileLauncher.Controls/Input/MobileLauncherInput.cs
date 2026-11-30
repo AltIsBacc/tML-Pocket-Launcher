@@ -43,7 +43,7 @@ internal static partial class MobileJoystickInput
 		launcherHeld.Clear();
 		previousLauncherTriggers.Clear(); previousLauncherTriggers.UnionWith(launcherTriggers); launcherTriggers.Clear();
 		launcherCursorActive = false;
-		var buttons = Layout.Buttons.Where(button => button.Launcher != null && IsButtonAvailable(button)).ToDictionary(button => button.Id);
+		var buttons = Layout.Buttons.Where(button => button.Action == MobileControlAction.LauncherControl && button.Launcher != null && IsButtonAvailable(button)).ToDictionary(button => button.Id);
 		foreach (int id in launcherGestures.Keys.ToArray())
 			if (!buttons.ContainsKey(launcherGestures[id].ControlId) || !Contacts.Any(contact => contact.Id == id)) launcherGestures.Remove(id);
 		launcherToggles.RemoveWhere(id => !buttons.ContainsKey(id));

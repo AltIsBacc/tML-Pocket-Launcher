@@ -15,10 +15,11 @@ internal sealed class LauncherControlPack
 	internal MobileCustomPreset Preset { get; private set; }
 	internal readonly List<string> Warnings = new();
 	internal static string ImportRoot => Path.Combine(Main.SavePath, "ModConfigs", "MobileJoystick", "ControlPacks");
+	private static bool IsArchive(string path) => Path.GetExtension(path).ToLowerInvariant() is ".zip" or ".ralpack";
 	internal static string[] Sources()
 	{
 		Directory.CreateDirectory(ImportRoot);
-		return Directory.GetFiles(ImportRoot).Where(path => new[] { ".zip", ".json" }.Contains(Path.GetExtension(path).ToLowerInvariant()) && !Path.GetFileName(path).Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
+		return Directory.GetFiles(ImportRoot).Where(path => (IsArchive(path) || Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase)) && !Path.GetFileName(path).Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
 			.Concat(Directory.GetDirectories(ImportRoot).Where(path => File.Exists(Path.Combine(path, "layout.json"))))
 			.OrderBy(Path.GetFileName, StringComparer.CurrentCultureIgnoreCase).ToArray();
 	}
@@ -29,7 +30,7 @@ internal sealed class LauncherControlPack
 	}
 	internal static LauncherControlPack Read(string path)
 	{
-		if (Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase)) {
+		if (File.Exists(path) && IsArchive(path)) {
 			using var archive = new LauncherControlPackArchive(File.OpenRead(path));
 			return Parse(archive.ReadFile("layout.json", 2_000_000), archive.ReadFile("manifest.json", 1_000_000));
 		}

@@ -24,7 +24,7 @@ export const defaultPreferences: Preferences = {
   motion: true,
   background: 'none',
   backgroundTint: defaultBackgroundTint,
-  quickTools: ['mods', 'patches', 'controls', 'storage'],
+  quickTools: ['mods', nativeMode ? 'browse' : 'patches', 'controls', 'storage'],
 };
 export function readPreferences(): Preferences {
   const result = { ...defaultPreferences, quickTools: [...defaultPreferences.quickTools] };
@@ -69,10 +69,14 @@ export function readPreferences(): Preferences {
     )
       result.quickTools = saved.quickTools as Tool[];
   } catch {}
-  return result;
+  return { ...result, ...normalizePreferences(result) };
 }
 export function normalizePreferences(patch: Partial<Preferences>): Partial<Preferences> {
   const result = { ...patch };
+  if (nativeMode && Array.isArray(result.quickTools) && result.quickTools.includes('patches')) {
+    const replacement = toolIds.find((id) => !result.quickTools!.includes(id))!;
+    result.quickTools = result.quickTools.map((id) => id === 'patches' ? replacement : id);
+  }
   if (!isLanguagePreference(result.language)) delete result.language;
   if ((result.background as string | undefined) === 'soft') result.background = 'diy';
   return result;

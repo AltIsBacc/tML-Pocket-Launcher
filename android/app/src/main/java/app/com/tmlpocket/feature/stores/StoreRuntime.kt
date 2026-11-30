@@ -33,6 +33,7 @@ internal object StoreRuntime {
                         val (runtime, launcher) = AssetBootstrap.prepareLauncher(context)
                         System.loadLibrary("main")
                         GameRuntime.loadAndroidCryptoProvider(runtime.absolutePath)
+                        GameRuntime.configureXiaomiStartup(context, forStore = true)
                         for ((name, value) in
                             mapOf(
                                 "HOME" to context.filesDir.absolutePath,
@@ -48,7 +49,8 @@ internal object StoreRuntime {
                                 arrayOf(root.absolutePath, secret, endpoint.absolutePath),
                                 runtime.absolutePath,
                             )
-                        failure = "商店运行时已退出（$result）：${NativeCoreClr.nativeLastError()}"
+                        val hint = GameRuntime.recordStartupFailure(context, result, forStore = true)
+                        failure = "商店运行时已退出（$result）：${NativeCoreClr.nativeLastError()}$hint"
                     } catch (error: Throwable) {
                         failure = "商店运行时启动失败：${error.message}"
                     }

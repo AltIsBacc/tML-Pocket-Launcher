@@ -189,6 +189,13 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.controls-editor-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px; background: var(--subtle); border-radius: 8px; }
+.controls-editor-modes .button { border: 0; background: transparent; box-shadow: none; }
+.controls-view-tools { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; }
+.controls-view-tools .button { flex: 1 0 38px; min-height: 40px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.controls-view-tools svg, .controls-palette-grid svg { width: 19px; height: 19px; flex: none; }
+.controls-art-pointer-mode { display: grid; place-items: center; width: 64%; height: 64%; position: relative; }
+.controls-art-pointer-mode svg { width: 100%; height: 100%; }
 .controls-menu-group h4 {
   flex-basis: 100%;
   margin: 0;
@@ -281,8 +288,124 @@
   width: 100%;
   max-width: none;
 }
-.controls-field .slider-control {
+.controls-range-track {
+  display: grid;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
   height: 36px;
+  touch-action: pan-y;
+  user-select: none;
+}
+.controls-range-track input[type='range'] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--accent);
+  pointer-events: none;
+}
+.controls-selection-actions {
+  position: absolute;
+  z-index: 3;
+  translate: -50% 0;
+  display: flex;
+  padding: 1px;
+  border: 1px solid #72818a;
+  border-radius: 14px;
+  background: #182329;
+  box-shadow: 0 3px 10px #0006;
+}
+.controls-selection-actions .button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #e6f2f5;
+  box-shadow: none;
+}
+.controls-selection-actions .button:last-child { color: #ffa69a; }
+.controls-selection-actions svg { width: 19px; height: 19px; }
+.controls-editor-workspace[data-manipulating='true'] .controls-selection-actions { visibility: hidden; }
+.controls-color { margin-block: 5px; }
+.mapping-dialog {
+  box-sizing: border-box;
+  width: min(870px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--strong);
+  overflow: auto;
+  box-shadow: 0 12px 40px #0005;
+}
+.mapping-dialog::backdrop { background: #070b12a8; }
+.mapping-dialog header, .mapping-tabs, .mapping-secondary { display: flex; align-items: center; gap: 6px; }
+.mapping-dialog header { justify-content: space-between; }
+.mapping-dialog header .button { min-height: 32px; }
+.mapping-dialog header svg { width: 16px; height: 16px; }
+.mapping-tabs { margin: 6px 0 10px; }
+.mapping-dialog button:not(.button) {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 3px;
+  background: var(--elevated);
+  color: var(--strong);
+  font: inherit;
+  font-size: clamp(10px, 1.5vw, 14px);
+  cursor: pointer;
+}
+.mapping-tabs button { padding-inline: 10px !important; }
+.mapping-dialog button[aria-pressed='true'] { background: var(--strong); color: var(--surface); }
+.mapping-block { padding: 6px; border-radius: 10px; background: var(--subtle); }
+.mapping-row { display: flex; justify-content: center; gap: 3px; }
+.mapping-row + .mapping-row { margin-top: 3px; }
+.mapping-row button { flex: 1; height: clamp(30px, 8dvh, 45px); box-shadow: 0 1px 1px #0003; }
+.mapping-row button[data-key='Space'] { flex: 5; }
+.mapping-row :is([data-key='Back'],[data-key='CapsLock'],[data-key='Enter'],[data-key$='Shift']) { flex: 1.6; }
+.mapping-secondary { align-items: start; }
+.mapping-secondary .mapping-block { flex: 1; }
+.mapping-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(85px,1fr)); gap: 4px; }
+.mapping-options button { min-height: 36px; }
+.controls-color-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--strong);
+  font: inherit;
+  font-size: 12px;
+}
+.controls-color-chip {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.controls-color-trigger code { margin-inline-start: auto; color: var(--muted); }
+.controls-color-picker { display: grid; gap: 8px; padding: 9px 2px 4px; }
+.controls-color-picker .react-colorful { width: 100%; height: 136px; }
+.controls-color-picker .react-colorful__hue { height: 20px; }
+.controls-color-picker .react-colorful__pointer { width: 16px; height: 16px; }
+.controls-color-footer { display: flex; gap: 6px; }
+.controls-color-footer input {
+  min-width: 0;
+  flex: 1;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--strong);
+  padding: 6px;
 }
 .controls-preview {
   position: relative;
@@ -290,6 +413,9 @@
   overflow: hidden;
   width: 100%;
   height: 100%;
+  background: #07090c;
+}
+.controls-preview[data-game-background='true'] {
   background: #24323b url('/controls-world-preview.png') center / cover no-repeat;
 }
 .controls-canvas-scroll {
@@ -305,13 +431,13 @@
   inset: 0;
   pointer-events: none;
 }
-.controls-preview:is([data-scene='inventory'], [data-scene='crafting'])::before {
+.controls-preview[data-game-background='true']:is([data-scene='inventory'], [data-scene='crafting'])::before {
   background-color: rgb(12 16 22 / 48%);
 }
 .controls-preview[data-grid='true']::before {
   background-image:
-    linear-gradient(to right, #ffffff42 1px, transparent 1px),
-    linear-gradient(to bottom, #ffffff42 1px, transparent 1px);
+    linear-gradient(to right, #ffffff12 1px, transparent 1px),
+    linear-gradient(to bottom, #ffffff12 1px, transparent 1px);
   background-size: 10% 10%;
 }
 .controls-region-art,
@@ -542,6 +668,18 @@
   max-width: 80%;
   max-height: 80%;
   font-size: inherit;
+}
+/* Editing guides keep even fully transparent imported buttons identifiable. */
+:is(.controls-editor-workspace[data-preview-only='false'] .controls-preview, .layout-thumbnail)[data-game-background='false'] .controls-art-launcher-label {
+  color: #f3f6fa;
+  font-weight: 600;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+:is(.controls-editor-workspace[data-preview-only='false'] .controls-preview, .layout-thumbnail)[data-game-background='false'] .controls-button-surface > * {
+  stroke: #97a6b7;
+  stroke-opacity: 1;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
 }
 .controls-art-pointer-mode {
   color: #edf5f5;

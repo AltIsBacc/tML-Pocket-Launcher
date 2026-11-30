@@ -201,11 +201,11 @@ export function useGameActions() {
   const environment = () =>
     notice(
       t('运行环境检查'),
-      t('启动前验证游戏资源、运行时、模组依赖与补丁目标。'),
+      t('启动前检查游戏资源、运行时和补丁。模组由 tModLoader 加载并检查。'),
       <div className="steps-list">
         {[
           ['游戏资源完整性', 'Terraria Content 与 tML 发行包'],
-          ['模组与补丁兼容性', '缺失依赖、版本范围与冲突'],
+          ['启动器补丁', '补丁目标版本与启动参数'],
           ['Android 运行环境', '运行时文件与本机适配库'],
         ].map(([title, description], index) => (
           <div className="step" key={title}>

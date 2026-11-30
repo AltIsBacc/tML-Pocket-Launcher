@@ -1,4 +1,8 @@
 const messages = {
+  工作台: 'Dashboard',
+  更新公告: 'Updates',
+  上一页: 'Previous page',
+  下一页: 'Next page',
   ' · 示例数据': ' · Sample data',
   '{page}使用说明': '{page} help',
   '0 / 3 已完成': '0 / 3 complete',
@@ -43,7 +47,7 @@ const messages = {
     'Change launcher language, appearance, backgrounds, runtime options, touch controls, and storage.',
   关闭日志: 'Close logs',
   '管理 Steam 和 GOG 账户': 'Manage Steam and GOG accounts',
-  '管理 Terraria 资源、tModLoader 版本和商店账户。已安装配置从右侧版本选择器打开；下载新版本与本地导入在这里进行。':
+  '管理 Terraria 资源、tModLoader 版本和商店账户。已安装配置从底部版本选择器打开；下载新版本与本地导入在这里进行。':
     'Manage Terraria assets, tModLoader releases, and store accounts. Use the version picker to view installed profiles, download releases, or import local files.',
   获取: 'Get',
   检查: 'Check',

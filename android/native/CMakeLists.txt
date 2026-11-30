@@ -84,6 +84,7 @@ add_library(main SHARED
     src/jni_entry.cpp
     src/logger.cpp
     src/dotnet/dotnet_launcher.cpp
+    src/dotnet/monomod_jit.cpp
     src/sdl/sdl_entry.cpp
 )
 

@@ -5,7 +5,7 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class MobileControlsSettings(userData: File) {
+internal class MobileControlsSettings(val userData: File) {
     private val target = File(userData, "MobileControls.json")
     private val legacy = File(userData, "ModConfigs/MobileJoystick_MobileJoystickConfig.json")
     fun read(): JSONObject = withoutRemovedControls(snapshot())
@@ -35,15 +35,19 @@ internal class MobileControlsSettings(userData: File) {
         return current
     }
 
-    fun applyPack(profile: JSONObject): JSONObject {
-        // An absent layout field restores the game's default. Preserve extension
-        // settings introduced locally after this snapshot was made.
-        val previous = snapshot()
-        for (key in previous.keys()) {
-            if (!profile.has(key) && key !in PROFILE_FIELDS) profile.put(key, previous.get(key))
+    fun clearActivePack(settings: JSONObject) {
+        settings.remove(ACTIVE_PACK)
+        ModRepository.write(target, boundedJson(settings))
+    }
+
+    fun applyPack(profile: JSONObject, id: String) {
+        val settings = snapshot()
+        for (key in LAYOUT_FIELDS) {
+            if (profile.has(key)) settings.put(key, profile.get(key)) else settings.remove(key)
         }
-        ModRepository.write(target, boundedJson(profile))
-        return withoutRemovedControls(profile)
+        // The managed config preserves extension data when the in-game editor saves.
+        settings.put(ACTIVE_PACK, id)
+        ModRepository.write(target, boundedJson(settings))
     }
 
     private fun withoutRemovedControls(profile: JSONObject): JSONObject {
@@ -111,9 +115,13 @@ internal class MobileControlsSettings(userData: File) {
             "EnableTouchInput", "HideGameControls",
         )
         private val INTERFACE_FIELDS = setOf("UIFontScale", "HotbarOrientation", "InterfaceLayout", "EdgePadding")
-        private val PROFILE_FIELDS = CONTROL_FIELDS + INTERFACE_FIELDS + setOf(
-            "EnableMouseFallback", "ShowMouseCursor", "QuickStackToNearbyChests",
-            "AimDistance", "CursorSensitivity", "CursorOpacity", "AimReticleSize", "AimCrosshairSize",
+        const val ACTIVE_PACK = "LauncherActiveLayoutPack"
+        private val LAYOUT_FIELDS = INTERFACE_FIELDS + setOf(
+            "ControlLayout", "ActiveCustomPresetIndex", "CustomPresets", "ControlScale", "Opacity",
+            "ShowTopButtons", "LeftStickOffsetX", "LeftStickOffsetY", "RightStickOffsetX", "RightStickOffsetY",
         )
+        fun layoutOf(settings: JSONObject) = JSONObject().also { layout ->
+            for (key in LAYOUT_FIELDS) if (settings.has(key)) layout.put(key, settings.get(key))
+        }
     }
 }

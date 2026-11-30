@@ -7,6 +7,12 @@ import { nativeRequest, onNativeSnapshot } from '../../native/bridge';
 import { useLauncher } from '../../state/launcher';
 
 type Phase = 'checking' | 'handoff' | 'failed';
+export type EditorLaunch = {
+  editor: 'controls' | 'inventory' | 'hud' | 'title';
+  instance: string;
+  packId?: string;
+  applyPack?: boolean;
+};
 interface LaunchState {
   phase: Phase;
   stage: number;
@@ -15,12 +21,13 @@ interface LaunchState {
   error?: string;
   missingTerrariaPe?: boolean;
   origin: DOMRect;
+  editor?: EditorLaunch;
 }
 const LaunchContext = createContext<{
-  start(trigger: HTMLElement): void;
+  start(trigger: HTMLElement, editor?: EditorLaunch): boolean;
   active: boolean;
 } | null>(null);
-const stageIndex = { resources: 0, ownership: 0, mods: 1, handoff: 2 };
+const stageIndex = { resources: 0, ownership: 0, controls: 1, handoff: 2 };
 const cancelLaunch = () => void nativeRequest('cancel', { operation: 'launch.check' }).catch(() => {});
 
 export function LaunchTransitionProvider({ children }: { children: ReactNode }) {
@@ -43,8 +50,16 @@ export function LaunchTransitionProvider({ children }: { children: ReactNode }) 
     setLaunch(null);
     setLogs(null);
   };
-  const start = (element: HTMLElement) => {
-    if (locked.current || (launcher.nativeState?.launchBlocked ?? launcher.nativeState?.busy)) return;
+  const start = (element: HTMLElement, editor?: EditorLaunch) => {
+    if (locked.current || (launcher.nativeState?.launchBlocked ?? launcher.nativeState?.busy)) return false;
+    if (editor && !launcher.nativeState?.ready) {
+      if (!launcher.nativeState?.tml) launcher.openWorkspace('resource-versions');
+      else {
+        launcher.update((state) => ({ ...state, gameTab: launcher.nativeState?.terrariaSource ? 'installed' : 'sources' }));
+        launcher.navigate('games');
+      }
+      return true;
+    }
     locked.current = true;
     trigger.current = element;
     history.current = [];
@@ -56,9 +71,10 @@ export function LaunchTransitionProvider({ children }: { children: ReactNode }) 
       stage: 0,
       message: '正在检查游戏资源…',
       origin,
+      editor,
       source: launcher.nativeState?.terrariaSource,
     });
-    void nativeRequest<{ missingTerrariaPe?: boolean }>('launch')
+    void nativeRequest<{ missingTerrariaPe?: boolean }>('launch', editor)
       .then((result) => {
         if (result.missingTerrariaPe) {
           setLaunch((current) =>
@@ -86,6 +102,7 @@ export function LaunchTransitionProvider({ children }: { children: ReactNode }) 
         );
         history.current.push(error.message);
       });
+    return true;
   };
   useEffect(
     () =>
@@ -208,14 +225,16 @@ export function LaunchTransitionProvider({ children }: { children: ReactNode }) 
                 <span className="game-launch-version">{launcher.nativeState?.tml}</span>
               </header>
               <div className="game-launch-center">
-                <LaunchEmblem />
+                <LaunchEmblem custom animate={launch.phase !== 'failed' && launcher.state.preferences.motion} />
                 <Dialog.Title>
                   {launch.phase === 'failed' ? t('暂时无法启动') : t('准备出发')}
                 </Dialog.Title>
                 <Dialog.Description id="game-launch-description">
                   {launch.phase === 'failed'
                     ? t('检查问题后，可以再次尝试。')
-                    : t('你的世界，即将继续。')}
+                    : launch.editor
+                      ? t(launch.editor.editor === 'title' ? '标题界面就绪后将打开编辑器。' : '进入角色的世界后将打开编辑器。')
+                      : t('你的世界，即将继续。')}
                 </Dialog.Description>
               </div>
               <div
@@ -277,7 +296,7 @@ export function LaunchTransitionProvider({ children }: { children: ReactNode }) 
                       variant="primary"
                       onClick={() => {
                         locked.current = false;
-                        start(trigger.current?.isConnected ? trigger.current : surface.current!);
+                        start(trigger.current?.isConnected ? trigger.current : surface.current!, launch.editor);
                       }}
                     >
                       {t('重新尝试')}

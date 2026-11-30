@@ -1,5 +1,6 @@
 package app.com.tmlpocket.feature.game
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,14 +12,17 @@ import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import app.com.tmlpocket.R
 import app.com.tmlpocket.core.platform.AndroidBridge
+import app.com.tmlpocket.core.platform.NativeCoreClr
 import app.com.tmlpocket.feature.launcher.LauncherSettings
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** Only the ball and menu buttons accept touches, leaving the game surface interactive. */
+/** The overlay only intercepts its handle and ball. The tools dialog owns its own window. */
 internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayout(activity) {
     private val strings = LauncherSettings(activity).localizedContext()
     private val preferences = activity.getSharedPreferences("game-tools", Context.MODE_PRIVATE)
@@ -29,10 +33,10 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
     private var tucked = true
     private var edge = preferences.getInt("edge", if (horizontal < .5f) Gravity.LEFT else Gravity.RIGHT)
     private val stripe = View(context)
-    private val menu = LinearLayout(context)
+    private var dialog: AlertDialog? = null
+    private var sharing = false
     private val fps = TextView(context)
-    private val fpsButton: TextView
-    private val shareButton: TextView
+    private var simulateMouse = preferences.getBoolean("simulateMouse", false)
     private var showFps = preferences.getBoolean("fps", false)
     private val refreshFps = object : Runnable {
         override fun run() {
@@ -42,18 +46,20 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
     }
 
     init {
+        activity.setTouchMouseEnabled(simulateMouse)
         isFocusable = false
         visibility = GONE
         ball.apply {
             setImageResource(R.drawable.pocket_launcher_foreground)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            background = null
-            setPadding(0, 0, 0, 0)
+            background = panelBackground().apply { shape = GradientDrawable.OVAL }
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            elevation = dp(3).toFloat()
             contentDescription = strings.getString(R.string.game_tools)
             isFocusableInTouchMode = false
-            setOnClickListener { menu.visibility = if (menu.visibility == VISIBLE) GONE else VISIBLE }
+            setOnClickListener { showTools() }
         }
-        addView(ball, LayoutParams(dp(36), dp(36)))
+        addView(ball, LayoutParams(dp(44), dp(44)))
         enableDragging()
         stripe.apply {
             background = GradientDrawable().apply {
@@ -66,18 +72,6 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
         handle.contentDescription = strings.getString(R.string.game_tools_restore)
         handle.setOnClickListener { setTucked(false) }
         addView(handle, LayoutParams(dp(20), dp(48)))
-        menu.orientation = LinearLayout.VERTICAL
-        menu.background = panelBackground()
-        menu.visibility = GONE
-        addView(menu, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        addAction(R.string.game_tools_keyboard) { AndroidBridge.postKeyboardRequest() }
-        fpsButton = addAction(fpsActionLabel()) {
-            showFps = !showFps
-            preferences.edit().putBoolean("fps", showFps).apply()
-            updateFpsVisibility()
-        }
-        shareButton = addAction(R.string.game_tools_share) { shareDiagnostics() }
-        addAction(R.string.game_tools_tuck) { setTucked(true) }
         fps.apply {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -123,31 +117,81 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 
     private fun panelBackground() = GradientDrawable().apply {
-        setColor(0xed21232a.toInt())
+        setColor(0xcf142137.toInt())
+        setStroke(dp(1), 0x669bb7df)
         cornerRadius = dp(10).toFloat()
     }
 
-    private fun addAction(label: Int, action: () -> Unit): TextView = TextView(context).apply {
-        text = strings.getString(label)
-        textSize = 14f
-        gravity = Gravity.CENTER_VERTICAL
-        setTextColor(Color.WHITE)
-        setPadding(dp(16), 0, dp(16), 0)
-        minHeight = dp(48)
-        setOnClickListener { closeMenu(); action() }
-        menu.addView(this, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    private fun showTools() {
+        if (dialog != null) return
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        val popup = AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(strings.getString(R.string.game_tools))
+            .setView(ScrollView(context).apply { addView(panel) })
+            .setNegativeButton(strings.getString(R.string.close), null)
+            .create()
+        fun action(label: Int, enabled: Boolean = true, run: () -> Unit) {
+            panel.addView(android.widget.Button(context, null, android.R.attr.borderlessButtonStyle).apply {
+                text = strings.getString(label)
+                isAllCaps = false
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setPadding(dp(16), 0, dp(16), 0)
+                isEnabled = enabled
+                minHeight = dp(48)
+                setOnClickListener { popup.dismiss(); run() }
+            })
+        }
+        fun editLayout(editor: GameLayoutEditor) {
+            if (!NativeCoreClr.nativeRequestControlEditor(editor.code, false)) {
+                activity.showNotice(strings.getString(if (editor == GameLayoutEditor.TITLE)
+                    R.string.game_tools_edit_title_unavailable else R.string.game_tools_edit_controls_unavailable), false)
+            }
+        }
+        action(R.string.game_tools_edit_controls) { editLayout(GameLayoutEditor.CONTROLS) }
+        action(R.string.game_tools_edit_inventory) { editLayout(GameLayoutEditor.INVENTORY) }
+        action(R.string.game_tools_edit_hud) { editLayout(GameLayoutEditor.HUD) }
+        action(R.string.game_tools_edit_title) { editLayout(GameLayoutEditor.TITLE) }
+        panel.addView(Switch(context).apply {
+            text = strings.getString(R.string.game_tools_simulate_mouse)
+            isChecked = simulateMouse
+            minHeight = dp(48)
+            setPadding(dp(16), 0, dp(16), 0)
+            setOnCheckedChangeListener { _, enabled ->
+                simulateMouse = enabled
+                activity.setTouchMouseEnabled(enabled)
+                preferences.edit().putBoolean("simulateMouse", enabled).apply()
+            }
+        })
+        action(R.string.game_tools_keyboard) { AndroidBridge.postKeyboardRequest() }
+        action(fpsActionLabel()) {
+            showFps = !showFps
+            preferences.edit().putBoolean("fps", showFps).apply()
+            updateFpsVisibility()
+        }
+        action(R.string.game_tools_share, !sharing) { shareDiagnostics() }
+        action(R.string.game_tools_tuck) { setTucked(true) }
+        popup.setOnDismissListener { dialog = null }
+        dialog = popup
+        popup.window?.apply {
+            setBackgroundDrawable(panelBackground())
+            @Suppress("DEPRECATION")
+            decorView.systemUiVisibility = activity.window.decorView.systemUiVisibility
+        }
+        popup.show()
     }
 
     fun closeMenu(): Boolean {
-        if (menu.visibility != VISIBLE) return false
-        menu.visibility = GONE
+        val popup = dialog ?: return false
+        popup.dismiss()
         return true
     }
 
     private fun fpsActionLabel() = if (showFps) R.string.game_tools_hide_fps else R.string.game_tools_show_fps
 
     private fun updateFpsVisibility() {
-        fpsButton.text = strings.getString(fpsActionLabel())
         fps.visibility = if (showFps && !tucked) VISIBLE else GONE
         removeCallbacks(refreshFps)
         if (fps.visibility == VISIBLE && isShown && windowVisibility == VISIBLE) refreshFps.run()
@@ -227,11 +271,6 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
         }
         place(ball, leftLimit + (travelX * horizontal).roundToInt(), topLimit + (travelY * vertical).roundToInt())
         val gap = dp(4)
-        if (menu.visibility == VISIBLE) {
-            val x = if (ball.right + gap + menu.measuredWidth <= rightLimit) ball.right + gap
-                    else ball.left - gap - menu.measuredWidth
-            place(menu, x, ball.top)
-        }
         if (fps.visibility == VISIBLE) {
             val y = if (ball.bottom + gap + fps.measuredHeight <= bottomLimit) ball.bottom + gap
                     else ball.top - gap - fps.measuredHeight
@@ -240,14 +279,14 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
     }
 
     private fun shareDiagnostics() {
-        if (!shareButton.isEnabled) return
-        shareButton.isEnabled = false
+        if (sharing) return
+        sharing = true
         activity.showNotice(strings.getString(R.string.game_tools_preparing), false)
         kotlin.concurrent.thread(name = "game-diagnostics") {
             val archive = runCatching { GameCrashReports.shareRun(activity.applicationContext) }
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                shareButton.isEnabled = true
+                sharing = false
                 archive.mapCatching {
                     activity.startActivity(GameCrashReports.shareIntent(it, strings.getString(R.string.share)))
                 }.onFailure {

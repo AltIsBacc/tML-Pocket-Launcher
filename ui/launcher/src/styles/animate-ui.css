@@ -217,10 +217,12 @@
   outline: none;
 }
 .animate-modal {
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
+  /* Keep centering independent of WebView transform support and the motion animation. */
+  inset: 0;
+  margin: auto;
+  height: fit-content;
   width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
 }
@@ -394,6 +396,7 @@
   }
   .animate-modal {
     width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
   }
   .dialog .source-options {

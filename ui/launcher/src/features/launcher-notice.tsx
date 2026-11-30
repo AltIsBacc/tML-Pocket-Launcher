@@ -77,7 +77,7 @@ function FirstLaunchNotice({ onAccept }: { onAccept: () => void }) {
       const root = document.documentElement;
       const dark = preferences.theme === 'system' ? systemDark : preferences.theme === 'dark';
       root.dataset.theme = dark ? 'dark' : 'light';
-      if (preferences.themeStyle === 'tml') root.dataset.skin = 'tml';
+      if (preferences.themeStyle !== 'default') root.dataset.skin = preferences.themeStyle;
       else delete root.dataset.skin;
       root.dataset.motion = preferences.motion ? 'full' : 'reduced';
     };

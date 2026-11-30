@@ -22,6 +22,12 @@ object NativeCoreClr {
     external fun nativeSetEnv(name: String, value: String): Int
 
     @JvmStatic
+    external fun nativeSetTouchMouseEnabled(enabled: Boolean)
+
+    @JvmStatic
+    external fun nativeRequestControlEditor(editor: Int, waitForScene: Boolean): Boolean
+
+    @JvmStatic
     external fun nativeStartGameLog(path: String): Boolean
 
     @JvmStatic

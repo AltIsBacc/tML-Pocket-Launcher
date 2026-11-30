@@ -1,6 +1,6 @@
 import { useTranslation } from '../i18n';
 import { useState } from 'react';
-import { Announcements } from './announcements';
+import { HomeDashboard, GameCover } from './home-dashboard';
 import { Button, Icon, Badge } from '../components/ui';
 import { useGameActions } from './game-actions';
 import { needsUpdate, defaultFilters } from '../domain/mods';
@@ -42,11 +42,10 @@ export function useWorkspaceActions() {
     else if (id === 'browse' || id === 'packs') {
       update((current) => ({ ...current, modTab: id }));
       navigate('mods');
+    } else if (id === 'controls' && nativeMode) {
+      actions.openWorkspace('control-packs');
     } else if (id === 'controls' || id === 'storage') {
-      update((current) => ({
-        ...current,
-        settingsTab: id === 'controls' && nativeMode ? 'control-management' : id,
-      }));
+      update((current) => ({ ...current, settingsTab: id }));
       navigate('settings');
     } else if (id === 'tasks') tasks();
     else if (id === 'accounts') {
@@ -103,141 +102,149 @@ export function HomePage() {
   ];
   return (
     <>
-      <Announcements />
-      <div className="home-workspace">
-        <section className="panel game-overview setup-panel" aria-label={t('tModLoader 游戏状态')}>
-          <div className="workspace-section">
-            <h2>{t('游戏准备')}</h2>
-            <span>{ready ? t('3 / 3 已就绪') : t('0 / 3 已完成')}</span>
-          </div>
-          {setup.map((item) => (
-            <Button
-              className="setup-row"
-              key={item.title}
-              data-action={item.id}
-              onClick={item.action}
-            >
-              <span className="setup-icon">
-                <Icon name={item.symbol} />
-              </span>
-              <span className="setup-copy">
-                <strong>{t(item.title)}</strong>
-                <small>{t(item.detail)}</small>
-              </span>
-              <span className={`setup-state ${ready ? 'complete' : ''}`}>
-                {ready ? <Icon name="check" /> : <span>{t(item.label)}</span>}
-                <Icon name="chevron" />
-              </span>
-            </Button>
-          ))}
-        </section>
-        <section className="home-tools">
-          <div className="workspace-section tools-heading">
-            <h2>{t('常用工具')}</h2>
-            <Button className="quiet-action" data-action="extra-shortcuts" onClick={customize}>
-              {t('自定义')} <Icon name="sliders" />
-            </Button>
-          </div>
-          <div className="workspace-tools">
-            {state.preferences.quickTools.map((id) => {
-              const tool = tools.find((tool) => tool.id === id)!;
-              return (
-                <Button key={id} data-action={`extra-tool-${id}`} onClick={() => openTool(id)}>
-                  <Icon name={tool.symbol} />
-                  <span>
-                    <strong>{t(tool.title)}</strong>
-                    <small>{t(tool.detail)}</small>
-                  </span>
-                  <Icon name="chevron" />
+      <HomeDashboard
+        overview={
+          <>
+            <section className="panel workspace-overview" aria-label={t('配置概览')}>
+              <div className="workspace-section">
+                <div>
+                  <h2>{t('配置概览')}</h2>
+                  <p>
+                    {ready
+                      ? t(profileTitle(state.profile)) + t(' · 示例数据')
+                      : t('尚未选择游戏版本')}
+                  </p>
+                </div>
+                <Button className="quiet-action" data-action="instances" onClick={instances}>
+                  {t('切换')} <Icon name="chevron" />
                 </Button>
-              );
-            })}
-          </div>
-        </section>
-      </div>
-      <section className="panel workspace-overview" aria-label={t('配置概览')}>
-        <div className="workspace-section">
-          <div>
-            <h2>{t('配置概览')}</h2>
-            <p>
-              {ready ? t(profileTitle(state.profile)) + t(' · 示例数据') : t('尚未选择游戏版本')}
+              </div>
+              <div className="overview-stats">
+                <Button
+                  data-action="extra-enabled"
+                  onClick={() => {
+                    update((current) => ({
+                      ...current,
+                      modTab: 'installed',
+                      localQuery: '',
+                      localFilter: 'enabled',
+                    }));
+                    navigate('mods');
+                  }}
+                >
+                  <strong>
+                    {installed.filter((mod) => mod.enabled).length}
+                    <small> / {installed.length}</small>
+                  </strong>
+                  <span>{t('启用模组')}</span>
+                </Button>
+                <Button
+                  data-action="extra-updates"
+                  onClick={() => {
+                    update((current) => ({
+                      ...current,
+                      modTab: 'browse',
+                      filters: { ...defaultFilters, status: 'updates' },
+                    }));
+                    navigate('mods');
+                  }}
+                >
+                  <strong>{installed.filter(needsUpdate).length}</strong>
+                  <span>{t('可更新模组')}</span>
+                </Button>
+                <Button data-action="extra-tool-patches" onClick={() => openTool('patches')}>
+                  <strong>{ready && state.patchEnabled ? 1 : 0}</strong>
+                  <span>{t('可选补丁')}</span>
+                </Button>
+                <Button data-action="tasks" onClick={tasks}>
+                  <strong>{state.task ? 1 : 0}</strong>
+                  <span>{t('下载任务')}</span>
+                </Button>
+              </div>
+              <Button className="home-activity" data-action="extra-activity" onClick={activity}>
+                <span id="home-activity">
+                  <span className="activity-indicator">
+                    <Icon name="reset" />
+                  </span>
+                  <span>
+                    <strong>{t(last?.text || '从这里继续你的冒险')}</strong>
+                    <small>
+                      {last
+                        ? `${t(last.kind)} · ${time(last.time, locale)}`
+                        : t('本次操作记录会保留到关闭预览。')}
+                    </small>
+                  </span>
+                </span>
+                <span className="activity-more">
+                  {t('全部记录')} <Icon name="chevron" />
+                </span>
+              </Button>
+            </section>
+            <p className="workspace-footnote">
+              <Icon name="lock" />
+              {t('存档与模组独立保存，更新游戏时保留。')}
             </p>
-          </div>
-          <Button className="quiet-action" data-action="instances" onClick={instances}>
-            {t('切换')} <Icon name="chevron" />
-          </Button>
-        </div>
-        <div className="overview-stats">
-          <Button
-            data-action="extra-enabled"
-            onClick={() => {
-              update((current) => ({
-                ...current,
-                modTab: 'installed',
-                localQuery: '',
-                localFilter: 'enabled',
-              }));
-              navigate('mods');
-            }}
+          </>
+        }
+      >
+        <div className="home-workspace">
+          <section
+            className="panel game-overview setup-panel"
+            aria-label={t('tModLoader 游戏状态')}
           >
-            <strong>
-              {installed.filter((mod) => mod.enabled).length}
-              <small> / {installed.length}</small>
-            </strong>
-            <span>{t('启用模组')}</span>
-          </Button>
-          <Button
-            data-action="extra-updates"
-            onClick={() => {
-              update((current) => ({
-                ...current,
-                modTab: 'browse',
-                filters: { ...defaultFilters, status: 'updates' },
-              }));
-              navigate('mods');
-            }}
-          >
-            <strong>{installed.filter(needsUpdate).length}</strong>
-            <span>{t('可更新模组')}</span>
-          </Button>
-          <Button data-action="extra-tool-patches" onClick={() => openTool('patches')}>
-            <strong>{ready && state.patchEnabled ? 1 : 0}</strong>
-            <span>{t('可选补丁')}</span>
-          </Button>
-          <Button data-action="tasks" onClick={tasks}>
-            <strong>{state.task ? 1 : 0}</strong>
-            <span>{t('下载任务')}</span>
-          </Button>
+            <GameCover ready={ready ? 3 : 0} />
+            {setup.map((item) => (
+              <Button
+                className="setup-row"
+                key={item.title}
+                data-action={item.id}
+                onClick={item.action}
+              >
+                <span className="setup-icon">
+                  <Icon name={item.symbol} />
+                </span>
+                <span className="setup-copy">
+                  <strong>{t(item.title)}</strong>
+                  <small>{t(item.detail)}</small>
+                </span>
+                <span className={`setup-state ${ready ? 'complete' : ''}`}>
+                  {ready ? <Icon name="check" /> : <span>{t(item.label)}</span>}
+                  <Icon name="chevron" />
+                </span>
+              </Button>
+            ))}
+          </section>
+          <section className="home-tools">
+            <div className="workspace-section tools-heading">
+              <h2>{t('常用工具')}</h2>
+              <Button className="quiet-action" data-action="extra-shortcuts" onClick={customize}>
+                {t('自定义')} <Icon name="sliders" />
+              </Button>
+            </div>
+            <div className="workspace-tools">
+              {state.preferences.quickTools.map((id) => {
+                const tool = tools.find((tool) => tool.id === id)!;
+                return (
+                  <Button key={id} data-action={`extra-tool-${id}`} onClick={() => openTool(id)}>
+                    <Icon name={tool.symbol} />
+                    <span>
+                      <strong>{t(tool.title)}</strong>
+                      <small>{t(tool.detail)}</small>
+                    </span>
+                    <Icon name="chevron" />
+                  </Button>
+                );
+              })}
+            </div>
+          </section>
         </div>
-        <Button className="home-activity" data-action="extra-activity" onClick={activity}>
-          <span id="home-activity">
-            <span className="activity-indicator">
-              <Icon name="reset" />
-            </span>
-            <span>
-              <strong>{t(last?.text || '从这里继续你的冒险')}</strong>
-              <small>
-                {last
-                  ? `${t(last.kind)} · ${time(last.time, locale)}`
-                  : t('本次操作记录会保留到关闭预览。')}
-              </small>
-            </span>
-          </span>
-          <span className="activity-more">
-            {t('全部记录')} <Icon name="chevron" />
-          </span>
-        </Button>
-      </section>
-      <p className="workspace-footnote">
-        <Icon name="lock" />
-        {t('存档与模组独立保存，更新游戏时保留。')}
-      </p>
+      </HomeDashboard>
     </>
   );
 }
 function ShortcutPicker() {
   const { t } = useTranslation();
-  const { state, setPreferences, closeDialog, notify } = useWorkspaceActions();
+  const { state, setPreferences, closeDialog, notify, nativeMode } = useWorkspaceActions();
   const [draft, setDraft] = useState([...state.preferences.quickTools]);
   const [full, setFull] = useState(false);
   return (
@@ -246,28 +253,30 @@ function ShortcutPicker() {
         {full ? t('已满 4 项，请先取消一项') : t('已选择 {count} / 4', { count: draft.length })}
       </div>
       <div className="shortcut-options">
-        {tools.map((tool) => (
-          <Button
-            key={tool.id}
-            data-action={`extra-pick-${tool.id}`}
-            aria-pressed={draft.includes(tool.id)}
-            onClick={() => {
-              setFull(false);
-              if (draft.includes(tool.id)) setDraft(draft.filter((id) => id !== tool.id));
-              else if (draft.length < 4) setDraft([...draft, tool.id]);
-              else setFull(true);
-            }}
-          >
-            <Icon name={tool.symbol} />
-            <span>
-              <strong>{t(tool.title)}</strong>
-              <small>{t(tool.detail)}</small>
-            </span>
-            <span className="shortcut-check">
-              <Icon name="check" />
-            </span>
-          </Button>
-        ))}
+        {tools
+          .filter((tool) => !nativeMode || tool.id !== 'patches')
+          .map((tool) => (
+            <Button
+              key={tool.id}
+              data-action={`extra-pick-${tool.id}`}
+              aria-pressed={draft.includes(tool.id)}
+              onClick={() => {
+                setFull(false);
+                if (draft.includes(tool.id)) setDraft(draft.filter((id) => id !== tool.id));
+                else if (draft.length < 4) setDraft([...draft, tool.id]);
+                else setFull(true);
+              }}
+            >
+              <Icon name={tool.symbol} />
+              <span>
+                <strong>{t(nativeMode && tool.id === 'controls' ? '控制管理' : tool.title)}</strong>
+                <small>{t(tool.detail)}</small>
+              </span>
+              <span className="shortcut-check">
+                <Icon name="check" />
+              </span>
+            </Button>
+          ))}
       </div>
       <p className="shortcut-hint">{t('先取消一项，即可替换。取消或关闭不会保存。')}</p>
       <div className="dialog-actions feature-actions">

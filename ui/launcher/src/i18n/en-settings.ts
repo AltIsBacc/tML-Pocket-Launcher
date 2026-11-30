@@ -1,5 +1,12 @@
 const settings: Record<string, string> = {
   外观: 'Appearance',
+  游戏加载动画: 'Game loading animation',
+  '默认像素篝火，可选择自己的 GIF 或 WebP 动图。': 'Pixel campfire by default. Choose your own GIF or WebP animation.',
+  选择动图: 'Choose animation',
+  恢复默认动画: 'Restore default animation',
+  加载动画保存失败: 'Could not save the loading animation',
+  '请选择 GIF 或 WebP 图片': 'Choose a GIF or WebP image',
+  无法读取图片: 'Could not read the image',
   游戏与运行: 'Game & Runtime',
   解锁高刷新率: 'Unlock high refresh rate',
   '下次启动游戏时请求屏幕支持的最高刷新率。配合 120 FPS 补丁使用，实际帧率取决于系统设置和游戏负载。':
@@ -86,7 +93,7 @@ const settings: Record<string, string> = {
   确定: 'Confirm',
   '已更新原型中的设置状态。': 'Prototype setting updated.',
   启动前校验: 'Pre-launch Validation',
-  '检查资源、模组依赖与补丁兼容状态。': 'Check assets, mod dependencies, and patch compatibility.',
+  '检查游戏资源、运行时与启动器补丁。': 'Check game assets, the runtime, and launcher patches.',
   渲染模式: 'Rendering Mode',
   内部渲染分辨率: 'Internal Rendering Resolution',
   '降低分辨率可减轻绘制负担，画面会变软，视野也可能缩小。下次启动生效。':

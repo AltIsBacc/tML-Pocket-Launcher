@@ -1,5 +1,6 @@
 package app.com.tmlpocket.feature.installation
 
+import android.content.Context
 import java.io.EOFException
 import java.io.File
 import java.io.IOException
@@ -436,21 +437,19 @@ class GamePackageInstaller(private val filesDir: File) {
         sourceFrom(state) != TerrariaSource.ANDROID ||
             mobileRecord(state)?.optString("targetTml")?.removePrefix("v") == version.removePrefix("v")
 
-    internal fun mobileTerrariaIsCurrent(fingerprint: String, targetTml: String): Boolean =
+    internal fun mobileTerrariaIsCurrent(context: Context, fingerprint: String, targetTml: String): Boolean =
         synchronized(installLock) {
             val state = readState()
             val mobile = mobileRecord(state)
             mobile?.optString("apk") == fingerprint && mobile.optString("targetTml") == targetTml &&
-                runCatching { installedLayout(PackageKind.MOBILE_TERRARIA, state) != null }.getOrDefault(false)
+                runCatching {
+                    val root = installedLayout(PackageKind.MOBILE_TERRARIA, state)?.root
+                    root != null && MobileTerrariaPackage.completeControlArt(context, root) != null
+                }.getOrDefault(false)
         }
 
     internal fun mobileTerrariaPackageName(): String? = synchronized(installLock) {
         mobileRecord(readState())?.optString("packageName")?.takeIf { it.isNotBlank() }
-    }
-
-    internal fun convertedTouchArt(): File? = synchronized(installLock) {
-        val root = installedLayout(PackageKind.MOBILE_TERRARIA, readState())?.root
-        root?.let(MobileTerrariaPackage::convertedControlArt)
     }
 
     internal fun selectTerraria(source: TerrariaSource) = synchronized(installLock) {

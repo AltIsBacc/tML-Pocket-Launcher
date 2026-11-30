@@ -6,7 +6,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input.Touch;
 using MonoMod.RuntimeDetour;
-using ReLogic.Content;
 using Terraria;
 using Terraria.GameInput;
 using Terraria.ModLoader;
@@ -27,7 +26,8 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 	private static Type configType;
 	private static MethodInfo save;
 	private static Func<Item, bool> isCalamityEnchanted;
-	private static PropertyInfo currentDifficulty;
+	private static bool drewDifficulty;
+	private static readonly HashSet<Type> drawnMeters = new();
 	private static Meter captured;
 	private static int finger = -1, contactThisFrame = -1;
 	private static bool layoutEditing, moved;
@@ -88,7 +88,10 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 		RegisterLayoutAdapters();
 		foreach (Type type in meters.Select(m => m.Ui).Distinct()) {
 			MethodInfo draw = type.GetMethod("Draw", Flags, null, new[] { typeof(SpriteBatch), typeof(Player) }, null);
-			if (draw != null) hooks.Add(new Hook(draw, (Action<Action<SpriteBatch, Player>, SpriteBatch, Player>)DrawMeter));
+			if (draw != null) hooks.Add(new Hook(draw, (Action<Action<SpriteBatch, Player>, SpriteBatch, Player>)((orig, batch, player) => {
+				DrawMeter(orig, batch, player);
+				if (layoutEditing) drawnMeters.Add(type);
+			})));
 		}
 	}
 	private static bool FlightBarVisible()
@@ -105,7 +108,6 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 		MethodInfo draw = indicator?.GetMethod("Draw", Flags, null, new[] { typeof(SpriteBatch) }, null);
 		if (centerGetter?.IsStatic != true || centerGetter.ReturnType != typeof(Vector2)
 			|| scaleGetter?.IsStatic != true || scaleGetter.ReturnType != typeof(float) || draw?.IsStatic != true || draw.ReturnType != typeof(void)) return;
-		currentDifficulty = calamity.GetType("CalamityMod.Systems.DifficultyModeSystem")?.GetProperty("GetCurrentDifficulty", Flags);
 		hooks.Add(new Hook(centerGetter, (Func<Func<Vector2>, Vector2>)(orig => {
 			Rectangle bounds = UseMobileDifficulty ? DifficultyBounds : Rectangle.Empty;
 			return bounds.IsEmpty ? orig() : bounds.Center.ToVector2() / Main.UIScale;
@@ -115,25 +117,27 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 			return bounds.IsEmpty ? orig() : orig() * bounds.Width / (MobileCalamityLayout.DifficultyFrameSize * Main.UIScale);
 		})));
 		hooks.Add(new Hook(draw, (Action<Action<SpriteBatch>, SpriteBatch>)((orig, batch) => {
-			if (!layoutEditing || !UseMobileDifficulty) orig(batch);
+			orig(batch);
+			drewDifficulty = Main.playerInventory;
 		})));
 		DifficultyAvailable = true;
 		ExternalUiLayoutRegistry.Register(DifficultyAdapterId, MobileSettingsCatalog.Text("CalamityDifficulty"),
-			() => UseMobileDifficulty, () => DifficultyBounds, center => SetDifficultyLayout(center, DifficultyProfile?.Get(DifficultyRegion).Scale ?? 1f),
+			() => UseMobileDifficulty && drewDifficulty, () => DifficultyBounds, center => SetDifficultyLayout(center, DifficultyProfile?.Get(DifficultyRegion).Scale ?? 1f),
 			() => DifficultyProfile?.Get(DifficultyRegion).Scale ?? 1f, scale => SetDifficultyLayout(DifficultyBounds.Center.ToVector2(), scale),
 			() => { }, SetLayoutEditing, () => MobileMenuSystem.InterfaceLayoutDraft?.Reset(DifficultyRegion));
 	}
+	public override void ModifyInterfaceLayers(List<Terraria.UI.GameInterfaceLayer> layers)
+	{
+		drewDifficulty = false;
+		drawnMeters.Clear();
+	}
+
 	private static void SetDifficultyLayout(Vector2 center, float scale)
 	{
 		if (PlayerInput.RealScreenWidth <= 0 || PlayerInput.RealScreenHeight <= 0) return;
 		MobileMenuSystem.InterfaceLayoutDraft?.Set(DifficultyRegion, new MobileInterfaceRegionLayout {
 			CenterX = center.X / PlayerInput.RealScreenWidth, CenterY = center.Y / PlayerInput.RealScreenHeight, Scale = scale
 		});
-	}
-	internal static void DrawDifficultyPreview(SpriteBatch batch, Rectangle bounds)
-	{
-		if (!bounds.IsEmpty && Member(currentDifficulty?.GetValue(null), "Texture") is Asset<Texture2D> texture)
-			batch.Draw(texture.Value, bounds, Color.White);
 	}
 	private static void RegisterLayoutAdapters()
 	{
@@ -149,7 +153,7 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 				_ => "Calamity · Charge"
 			};
 			ExternalUiLayoutRegistry.Register("CalamityMod." + meter.Prefix, displayName,
-				meter.Visible, () => Bounds(meter), center => SetCenter(meter, center), getScale, setScale, Save, SetLayoutEditing);
+				() => meter.Visible() && (!layoutEditing || drawnMeters.Contains(meter.Ui)), () => Bounds(meter), center => SetCenter(meter, center), getScale, setScale, Save, SetLayoutEditing);
 		}
 	}
 	private static void SetLayoutEditing(bool editing) => layoutEditing = editing;
@@ -231,7 +235,7 @@ public sealed class MobileCalamityUiSystem : MobileSystem
 	public override void OnWorldUnload() { Reset(); contactThisFrame = -1; }
 	public override void Unload() {
 		Reset(); foreach (var hook in hooks) hook.Dispose(); hooks.Clear(); meters.Clear();
-		DifficultyAvailable = false; currentDifficulty = null;
+		DifficultyAvailable = drewDifficulty = false;
 		isCalamityEnchanted = null;
 		config = null; configType = null; save = null; contactThisFrame = -1; layoutEditing = false;
 	}

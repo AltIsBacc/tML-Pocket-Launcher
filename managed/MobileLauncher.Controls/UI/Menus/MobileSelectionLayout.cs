@@ -12,8 +12,9 @@ internal readonly struct MobileSelectionLayout
 	{
 		this.multiplayer = multiplayer;
 		this.world = world;
-		Scale = Math.Min(width / 1280f, height / 576f);
-		x = (width - 1280 * Scale) / 2; y = (height - 576 * Scale) / 2;
+		float s = Math.Min(width / 1280f, height / 576f);
+		native = new((int)((width - 1280 * s) / 2 + 1100 * s), (int)((height - 576 * s) / 2 + 8 * s), (int)(168 * s), (int)(38 * s));
+		(Scale, x, y) = MobileMenuPanelGeometry.Canvas(world ? MobileInterfaceRegion.WorldSelect : MobileInterfaceRegion.CharacterSelect, width, height);
 	}
 	public Rectangle At(float left, float top, float width, float height) => new((int)(x + left * Scale), (int)(y + top * Scale),
 		Math.Max(1, (int)(width * Scale)), Math.Max(1, (int)(height * Scale)));
@@ -22,7 +23,8 @@ internal readonly struct MobileSelectionLayout
 	public Rectangle List => At(379, multiplayer ? 140 : 76, 522, multiplayer ? 333 : 397);
 	public Rectangle Back => At(379, 484, 184, 46);
 	public Rectangle New => At(715, 484, 186, 46);
-	public Rectangle Native => At(1100, 8, 168, 38);
+	public Rectangle Native => native;
+	private readonly Rectangle native;
 	public int CardHeight(bool expanded) => world ? (expanded ? 140 : 84) : (expanded ? 150 : 92);
 	public Rectangle Card(float top, bool expanded) => At(379, (multiplayer ? 140 : 76) + top, 522, CardHeight(expanded));
 	public Rectangle CardAt(Rectangle card, float left, float top, float width, float height) => new(card.X + (int)(left * Scale),

@@ -1,3 +1,4 @@
+import './webview-compat';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Dialog } from 'radix-ui';

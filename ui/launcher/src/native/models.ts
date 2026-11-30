@@ -91,7 +91,7 @@ export interface NativeSnapshot {
   retry: boolean;
   operation: string;
   downloadCanPause?: boolean;
-  launchStage?: 'resources' | 'ownership' | 'mods' | 'handoff' | null;
+  launchStage?: 'resources' | 'ownership' | 'controls' | 'handoff' | null;
   ready: boolean;
   storageGranted?: boolean;
   runtime: boolean;

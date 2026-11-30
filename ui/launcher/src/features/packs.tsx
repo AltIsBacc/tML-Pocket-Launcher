@@ -1,3 +1,4 @@
+import { ItemGrid } from '../components/item-grid';
 import { useTranslation } from '../i18n';
 import { useRef, useState } from 'react';
 import { Button, EmptyState, Icon } from '../components/ui';
@@ -169,28 +170,30 @@ export function PacksPanel() {
       </div>
       {state.packs.length ? (
         <section className="panel mod-list">
-          {state.packs.map((pack) => (
-            <Button
-              key={pack.id}
-              className="pack-row"
-              data-action={`mw-pack-${pack.id}`}
-              onClick={() => details(pack)}
-            >
-              <Icon name="mod" />
-              <span>
-                <strong>{pack.name}</strong>
-                <small>
-                  {t('{count} 项 · {profile} · {missing} 项未安装', {
-                    count: pack.mods.length,
-                    profile: t(pack.profile === 'stable' ? '稳定配置' : '预览配置'),
-                    missing: pack.mods.filter((id) => !installed.some((mod) => mod.id === id))
-                      .length,
-                  })}
-                </small>
-              </span>
-              <Icon name="chevron" />
-            </Button>
-          ))}
+          <ItemGrid items={state.packs}>
+            {(pack) => (
+              <Button
+                key={pack.id}
+                className="pack-row"
+                data-action={`mw-pack-${pack.id}`}
+                onClick={() => details(pack)}
+              >
+                <Icon name="mod" />
+                <span>
+                  <strong>{pack.name}</strong>
+                  <small>
+                    {t('{count} 项 · {profile} · {missing} 项未安装', {
+                      count: pack.mods.length,
+                      profile: t(pack.profile === 'stable' ? '稳定配置' : '预览配置'),
+                      missing: pack.mods.filter((id) => !installed.some((mod) => mod.id === id))
+                        .length,
+                    })}
+                  </small>
+                </span>
+                <Icon name="chevron" />
+              </Button>
+            )}
+          </ItemGrid>
         </section>
       ) : (
         <EmptyState

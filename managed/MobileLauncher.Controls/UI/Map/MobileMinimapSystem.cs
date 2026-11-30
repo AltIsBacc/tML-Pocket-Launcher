@@ -13,7 +13,7 @@ public partial class MobileMinimapSystem : MobileSystem
 {
 	private bool viewportHookApplied;
 
-	private bool UseMobileMap => viewportHookApplied && MobileJoystickInput.EnabledThisFrame
+	private bool UseMobileMap => viewportHookApplied && (MobileJoystickInput.EnabledThisFrame || MobileMenuSystem.DrawingEditorHud)
 		&& MobileJoystickConfig.Instance.UseMobileMinimap && !Main.mapFullscreen && Main.mapStyle == 1;
 
 	public override void Load()
@@ -42,7 +42,7 @@ public partial class MobileMinimapSystem : MobileSystem
 	private void DrawMap(On_Main.orig_DrawMap orig, Main self, GameTime time)
 	{
 		// IngameOptions also calls DrawMap directly, bypassing interface layers.
-		if (MobileMenuSystem.IsPauseMenuOpen || MobileMenuSystem.EditingCustomControls || MobileChatSystem.IsOpen) return;
+		if (MobileMenuSystem.IsPauseMenuOpen || MobileChatSystem.IsOpen) return;
 		if (!UseMobileFullscreen) { orig(self, time); return; }
 		DrawFullscreenMapInput(orig, self, time);
 		if (Main.mapFullscreen) DrawFullscreenControls();
@@ -88,6 +88,12 @@ public partial class MobileMinimapSystem : MobileSystem
 			MobileControlsSession.Logger.Warn("Mobile minimap viewport hook unavailable; retaining the vanilla minimap.");
 			return;
 		}
+		var scaleCursor = new ILCursor(il);
+		if (!scaleCursor.TryGotoNext(MoveType.After, instruction => instruction.MatchLdsfld<Main>(nameof(Main.MapScale)))) {
+			MobileControlsSession.Logger.Warn("Mobile minimap draw scale hook unavailable; retaining the vanilla minimap.");
+			return;
+		}
+		scaleCursor.EmitDelegate<Func<float, float>>(EffectiveMapScale);
 		cursor.EmitDelegate<Action>(ApplyViewport);
 		viewportHookApplied = true;
 	}
@@ -99,10 +105,18 @@ public partial class MobileMinimapSystem : MobileSystem
 		}
 		Rectangle bounds = MobileJoystickLayout.GetMinimapBounds(MobileJoystickConfig.Instance,
 			PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
-		float drawScale = Main.UIScale * Main.MapScale;
-		float mapSize = 240f * drawScale;
-		Main.miniMapX = (int)((bounds.Center.X - mapSize * .5f) / drawScale);
-		Main.miniMapY = (int)((bounds.Center.Y - mapSize * .5f) / drawScale);
+		MobileMenuSystem.RecordHudRegion(MobileInterfaceRegion.Minimap, bounds);
+		float drawScale = Main.UIScale * EffectiveMapScale(Main.MapScale);
+		Main.miniMapX = (int)MathF.Round(bounds.Center.X / drawScale - 120f);
+		Main.miniMapY = (int)MathF.Round(bounds.Center.Y / drawScale - 120f);
+	}
+
+	private float EffectiveMapScale(float vanilla)
+	{
+		if (!UseMobileMap || (MobileMenuSystem.InterfaceLayoutDraft ?? MobileJoystickConfig.Instance.InterfaceLayout)?.Has(MobileInterfaceRegion.Minimap) != true) return vanilla;
+		Rectangle bounds = MobileJoystickLayout.GetMinimapBounds(MobileJoystickConfig.Instance,
+			PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
+		return bounds.Width / (240f * Main.UIScale);
 	}
 
 	private void UpdateFrame(On_MinimapFrame.orig_Update orig, MinimapFrame self)

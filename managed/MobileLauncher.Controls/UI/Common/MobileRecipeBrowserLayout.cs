@@ -63,7 +63,7 @@ public sealed partial class MobileExternalUiSystem
 	{
 		if (Panel(field) == null || position?.CanWrite != true) return;
 		ExternalUiLayoutRegistry.Register(id, MobileSettingsCatalog.Text(label),
-			() => Panel(field)?.Parent == RecipeBrowserRoot, () => PanelBounds(Panel(field)),
+			() => Panel(field)?.Parent == RecipeBrowserRoot && (!MobileMenuSystem.EditingInterfaceLayout || DrewRoot(RecipeBrowserRoot)), () => PanelBounds(Panel(field)),
 			center => MovePanel(Panel(field), center), null, null, () => SavePanel(field, position), LockBrowserInput);
 	}
 
@@ -113,9 +113,9 @@ public sealed partial class MobileExternalUiSystem
 
 	private static void UpdateExternalInterface(On_UserInterface.orig_Update orig, UserInterface self, GameTime time)
 	{
-		if (Main.ingameOptionsWindow && IsForeignState(self.CurrentState) && MobileMenuSystem.EditingInterfaceLayout) return;
+		if (Main.ingameOptionsWindow && IsForeignState(self.CurrentState) && MobileMenuSystem.DrawingEditorScene) return;
 		if (RecipeBrowserRoot is UIElement root && ReferenceEquals(browserInterface?.GetValue(root), self)
-			&& (MobileMenuSystem.EditingInterfaceLayout || MobileInventorySystem.HasItemGesture)) return;
+			&& (MobileMenuSystem.DrawingEditorScene || MobileInventorySystem.HasItemGesture)) return;
 		orig(self, time);
 	}
 

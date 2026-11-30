@@ -36,7 +36,7 @@ public sealed class MobileWorldCreationSystem : MobileSystem
 	private void DrawNative(On_UserInterface.orig_Draw orig, UserInterface self, SpriteBatch sb, GameTime time) { if (self != Main.MenuUI || !Active) orig(self, sb, time); }
 	private void UpdateNative(On_UserInterface.orig_Update orig, UserInterface self, GameTime time) { if (self != Main.MenuUI || !Active) orig(self, time); else self.CurrentState.Update(time); }
 	private Rectangle R(float x, float y, float w, float h) => new((int)(ox + x * scale), (int)(oy + y * scale), Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale)));
-	private void Geometry() { scale = Math.Min(PlayerInput.RealScreenWidth / 1280f, PlayerInput.RealScreenHeight / 576f); ox = (PlayerInput.RealScreenWidth - 1280 * scale) / 2; oy = (PlayerInput.RealScreenHeight - 576 * scale) / 2; }
+	private void Geometry() => (scale, ox, oy) = MobileMenuPanelGeometry.Canvas(MobileInterfaceRegion.WorldCreate, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
 	private object Get(string name) => StateType.GetField(name, Hidden).GetValue(state);
 	private void Invoke(string name, params object[] args) => StateType.GetMethod(name, Hidden).Invoke(state, args);
 	private void Click(string name, UIElement element = null) { element ??= state; if (name == "Click_GoBack") MobileSelectionSystem.SuppressEscapeUntilRelease(); Invoke(name, new UIMouseEvent(element, pointer / Main.UIScale), element); }
@@ -46,7 +46,7 @@ public sealed class MobileWorldCreationSystem : MobileSystem
 		if (!Active) { FinishInput(false); state = null; ResetPress(); return; }
 		Geometry();
 		if (state != Main.MenuUI.CurrentState) { FinishInput(false); state = (UIWorldCreation)Main.MenuUI.CurrentState; seedTab = false; popup = -1; ResetPress(); }
-		if (!Main.hasFocus) { ResetPress(); return; }
+		if (!Main.hasFocus || MobileTitleEditor.Active) { ResetPress(); return; }
 		bool esc = Keyboard.GetState().IsKeyDown(Keys.Escape);
 		if (esc && !escape) { if (editing >= 0) FinishInput(false); else if (popup >= 0) popup = -1; else Click("Click_GoBack"); ResetPress(); }
 		escape = esc;
@@ -81,6 +81,7 @@ public sealed class MobileWorldCreationSystem : MobileSystem
 		if (editing >= 0 && Main.hasFocus) { PlayerInput.WritingText = true; Main.instance.HandleIME(); input = Main.GetInputText(input); int max = editing == 0 ? 27 : 40; if (input.Length > max) input = input[..max]; if (Main.inputTextEnter) FinishInput(true); else if (Main.inputTextEscape) FinishInput(false); }
 		Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullCounterClockwise);
 		try { Draw(); } finally { Main.spriteBatch.End(); }
+		MobileTitleEditor.AfterScreen(MobileInterfaceRegion.WorldCreate);
 	}
 	private void Draw()
 	{

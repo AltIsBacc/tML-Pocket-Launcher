@@ -46,7 +46,7 @@ internal sealed class MobileNpcDialogSystem : MobileSystem
 
 	public override void PostUpdateInput()
 	{
-		if (!IsTalking) { down = previousDown = released = false; touchId = -1; pendingAction = -1; return; }
+		if (!IsTalking || Main.ingameOptionsWindow) { down = previousDown = released = false; touchId = -1; pendingAction = -1; return; }
 		ReadPointer();
 	}
 
@@ -118,6 +118,7 @@ internal sealed class MobileNpcDialogSystem : MobileSystem
 	{
 		if (!IsTalking) return true;
 		BuildLayout();
+		MobileMenuSystem.RecordHudRegion(MobileInterfaceRegion.NpcDialog, panel);
 		Main.LocalPlayer.mouseInterface = true;
 		Main.LocalPlayer.controlUseItem = false;
 		Main.LocalPlayer.controlUseTile = false;
@@ -151,6 +152,12 @@ internal sealed class MobileNpcDialogSystem : MobileSystem
 		int textLines = Math.Max(1, (int)Math.Ceiling(FontAssets.MouseText.Value.MeasureString(Main.npcChatText).X * .85f * scale / Math.Max(1, width - 148 * scale)));
 		int height = (int)((184 + Math.Min(4, Math.Max(0, textLines - 2)) * 23) * scale);
 		panel = new((PlayerInput.RealScreenWidth - width) / 2, Math.Max((int)(8 * scale), (PlayerInput.RealScreenHeight - height) / 2 - (int)(60 * scale)), width, height);
+		var profile = MobileMenuSystem.InterfaceLayoutDraft ?? MobileJoystickConfig.Instance?.InterfaceLayout;
+		if (profile?.Has(MobileInterfaceRegion.NpcDialog) == true) {
+			panel = MobileInterfaceLayoutProfile.Transform(profile.Get(MobileInterfaceRegion.NpcDialog), panel, panel,
+				new Rectangle(0, 0, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight));
+			scale *= panel.Width / (float)Math.Max(1, width);
+		}
 		int buttonHeight = (int)(44 * scale);
 		int gap = (int)(8 * scale), y = panel.Bottom - buttonHeight - (int)(12 * scale);
 		close = new(panel.X + (int)(12 * scale), y, buttonHeight, buttonHeight);

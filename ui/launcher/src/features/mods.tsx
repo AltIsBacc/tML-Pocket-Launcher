@@ -1,3 +1,4 @@
+import { ItemGrid } from '../components/item-grid';
 import { useTranslation } from '../i18n';
 import {
   Badge,
@@ -188,40 +189,45 @@ function LocalMods() {
             </Button>
           </EmptyState>
         ) : (
-          filtered.map((mod) => (
-            <div className="mod-row" key={mod.id}>
-              <ModArt mod={mod} />
-              <div className="row-main">
-                <h3>
-                  {mod.title}
-                  {mod.channel !== state.profile ? (
-                    <Badge>{t('版本不兼容')}</Badge>
-                  ) : needsUpdate(mod) ? (
-                    <Badge tone="blue">{t('可更新')}</Badge>
-                  ) : null}
-                </h3>
-                <p>
-                  v{mod.version} · {mod.author}
-                </p>
-                <small>
-                  {mod.kind}
-                  {mod.deps.length > 0 && t(' · {count} 项依赖', { count: mod.deps.length })}
-                </small>
+          <ItemGrid
+            items={filtered}
+            key={JSON.stringify([query, state.localFilter, state.localSort])}
+          >
+            {(mod) => (
+              <div className="mod-row" key={mod.id}>
+                <ModArt mod={mod} />
+                <div className="row-main">
+                  <h3>
+                    {mod.title}
+                    {mod.channel !== state.profile ? (
+                      <Badge>{t('版本不兼容')}</Badge>
+                    ) : needsUpdate(mod) ? (
+                      <Badge tone="blue">{t('可更新')}</Badge>
+                    ) : null}
+                  </h3>
+                  <p>
+                    v{mod.version} · {mod.author}
+                  </p>
+                  <small>
+                    {mod.kind}
+                    {mod.deps.length > 0 && t(' · {count} 项依赖', { count: mod.deps.length })}
+                  </small>
+                </div>
+                <Switch
+                  label={t('启用{mod}', { mod: mod.title })}
+                  checked={mod.enabled}
+                  action={`mod-${mod.id}`}
+                  onChange={() => toggle(mod)}
+                />
+                <IconButton
+                  symbol="chevron"
+                  label={t('查看{mod}详情', { mod: mod.title })}
+                  data-action={`mod-detail-${mod.id}`}
+                  onClick={() => details(mod)}
+                />
               </div>
-              <Switch
-                label={t('启用{mod}', { mod: mod.title })}
-                checked={mod.enabled}
-                action={`mod-${mod.id}`}
-                onChange={() => toggle(mod)}
-              />
-              <IconButton
-                symbol="chevron"
-                label={t('查看{mod}详情', { mod: mod.title })}
-                data-action={`mod-detail-${mod.id}`}
-                onClick={() => details(mod)}
-              />
-            </div>
-          ))
+            )}
+          </ItemGrid>
         )}
       </section>
     </>
@@ -284,69 +290,71 @@ function Catalog() {
         </div>
         {filtered.length ? (
           <section className="panel mod-list">
-            {filtered.map((mod) => {
-              const local = installed.find((item) => item.id === mod.id);
-              const compatible = mod.channel === state.profile;
-              const update = local && needsUpdate(local);
-              return (
-                <div className="catalog-row" key={mod.id}>
-                  <ModArt mod={mod} />
-                  <Button
-                    className="catalog-copy"
-                    data-action={`mw-detail-${mod.id}`}
-                    onClick={() => details(mod, true)}
-                  >
-                    <strong>{mod.title}</strong>
-                    <span>
-                      {mod.author} · v{mod.version}
-                    </span>
-                    <small>
-                      {mod.kind} · {mod.size} MB
-                      {mod.deps.length > 0 && t(' · 含依赖')}
-                      {t(' · 示例')}
-                    </small>
-                  </Button>
-                  <Button
-                    className={`catalog-install ${compatible ? '' : 'incompatible'}`}
-                    data-action={`${compatible ? 'mw-plan-' : 'mw-incompatible-'}${mod.id}`}
-                    aria-label={t(
-                      !compatible
-                        ? '查看兼容要求：{mod}'
-                        : local
-                          ? update
-                            ? '更新{mod}'
-                            : '查看{mod}'
-                          : '下载{mod}',
-                      { mod: mod.title },
-                    )}
-                    onClick={() =>
-                      compatible
-                        ? plan([mod.id])
-                        : notice(
-                            t('需要匹配的 tML 版本'),
-                            t('{mod} 需要预览配置。请先选择匹配版本，再检查其依赖。', {
-                              mod: mod.title,
-                            }),
-                            <Button variant="soft" onClick={instances}>
-                              {t('选择游戏配置')}
-                            </Button>,
-                          )
-                    }
-                  >
-                    <Icon name={!compatible ? 'info' : local && !update ? 'check' : 'download'} />
-                    <span>
-                      {!compatible
-                        ? t('版本要求')
-                        : local
-                          ? update
-                            ? t('更新')
-                            : t('已安装')
-                          : t('下载')}
-                    </span>
-                  </Button>
-                </div>
-              );
-            })}
+            <ItemGrid items={filtered} key={JSON.stringify(filters)}>
+              {(mod) => {
+                const local = installed.find((item) => item.id === mod.id);
+                const compatible = mod.channel === state.profile;
+                const update = local && needsUpdate(local);
+                return (
+                  <div className="catalog-row" key={mod.id}>
+                    <ModArt mod={mod} />
+                    <Button
+                      className="catalog-copy"
+                      data-action={`mw-detail-${mod.id}`}
+                      onClick={() => details(mod, true)}
+                    >
+                      <strong>{mod.title}</strong>
+                      <span>
+                        {mod.author} · v{mod.version}
+                      </span>
+                      <small>
+                        {mod.kind} · {mod.size} MB
+                        {mod.deps.length > 0 && t(' · 含依赖')}
+                        {t(' · 示例')}
+                      </small>
+                    </Button>
+                    <Button
+                      className={`catalog-install ${compatible ? '' : 'incompatible'}`}
+                      data-action={`${compatible ? 'mw-plan-' : 'mw-incompatible-'}${mod.id}`}
+                      aria-label={t(
+                        !compatible
+                          ? '查看兼容要求：{mod}'
+                          : local
+                            ? update
+                              ? '更新{mod}'
+                              : '查看{mod}'
+                            : '下载{mod}',
+                        { mod: mod.title },
+                      )}
+                      onClick={() =>
+                        compatible
+                          ? plan([mod.id])
+                          : notice(
+                              t('需要匹配的 tML 版本'),
+                              t('{mod} 需要预览配置。请先选择匹配版本，再检查其依赖。', {
+                                mod: mod.title,
+                              }),
+                              <Button variant="soft" onClick={instances}>
+                                {t('选择游戏配置')}
+                              </Button>,
+                            )
+                      }
+                    >
+                      <Icon name={!compatible ? 'info' : local && !update ? 'check' : 'download'} />
+                      <span>
+                        {!compatible
+                          ? t('版本要求')
+                          : local
+                            ? update
+                              ? t('更新')
+                              : t('已安装')
+                            : t('下载')}
+                      </span>
+                    </Button>
+                  </div>
+                );
+              }}
+            </ItemGrid>
           </section>
         ) : (
           <EmptyState

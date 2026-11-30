@@ -35,8 +35,12 @@ internal static class UiTextureAssets
     {
         var name = path.StartsWith(Prefix, StringComparison.Ordinal) ? path[Prefix.Length..] : path;
         if (Paths.TryGetValue(name, out var cached)) return cached;
+        var drawn = Path.Combine(DrawnRoot ?? string.Empty, name + ".rawimg");
+        if (MobileJoystickConfig.Instance?.InterfaceLayout?.Style == "svg"
+            && (name.StartsWith("MobileControls/", StringComparison.Ordinal) || name.StartsWith("MobileInventory/", StringComparison.Ordinal))
+            && File.Exists(drawn)) return Paths[name] = drawn;
         var original = string.IsNullOrEmpty(Root) ? null : Path.Combine(Root, Aliases.GetValueOrDefault(name, name) + ".rawimg");
-        return Paths[name] = File.Exists(original) ? original : Path.Combine(DrawnRoot ?? string.Empty, name + ".rawimg");
+        return Paths[name] = File.Exists(original) ? original : drawn;
     }
 
     internal static bool HasAsset(string path)
@@ -54,6 +58,7 @@ internal static class UiTextureAssets
 
     internal static void Unload()
     {
+        InventorySkinArt.Unload();
         foreach (var asset in Textures.Values) asset.Dispose();
         Textures.Clear();
         Paths.Clear();

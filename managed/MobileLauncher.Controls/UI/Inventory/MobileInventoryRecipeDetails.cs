@@ -159,7 +159,7 @@ public partial class MobileInventorySystem
 		recipeDetailsBounds = panel = DetailsBounds(desiredWidth, contentHeight + padding * 2 + header);
 		recipeDetailsMaxScroll = Math.Max(0, contentHeight - panel.Height + padding * 2 + header);
 		recipeDetailsScroll = Math.Clamp(recipeDetailsScroll, 0, recipeDetailsMaxScroll);
-		MobileMenuFrame.Draw(Main.spriteBatch, Texture("Slot"), panel, new Color(90, 90, 140, 235) * opacity, layout.Scale, 6);
+		InventoryFrame(panel, "Slot", new Color(90, 90, 140, 235) * opacity);
 
 		Rectangle oldClip = Main.instance.GraphicsDevice.ScissorRectangle;
 		Main.spriteBatch.End();

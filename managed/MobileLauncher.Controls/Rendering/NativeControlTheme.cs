@@ -38,9 +38,12 @@ internal static class NativeControlTheme
 		bool hasRightClickItem = rightClickItem is { IsAir: false };
 		DefaultControlTextures.TryDrawDefault(batch, "JoystickPad", center, radius * 2f, color);
 		Vector2 knob = center + offset * radius * .46f;
+		if (role == MobileJoystickRole.Grapple && defaultKnob) {
+			MobileControlArtwork.DrawActionIcon(batch, MobileControlAction.Grapple, knob, radius, pressed || selected ? Color.White : color);
+			return;
+		}
 		string knobTexture = !defaultKnob ? textureName : role switch {
 			MobileJoystickRole.Move => "JoystickKnob",
-			MobileJoystickRole.Grapple => "PhoneEmptyGrappleGlyph",
 			MobileJoystickRole.Aim when !hasRightClickItem => MobileControlArtwork.AimKnobTexture,
 			_ => "ItemButtonFrame"
 		};

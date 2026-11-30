@@ -71,12 +71,12 @@ const english: Record<string, string> = {
   '框架原型展示导入确认的位置与流程；文件操作将在 Android 界面实现时接入。':
     'This prototype previews import confirmation. File operations will be connected in the Android interface.',
   运行环境检查: 'Check runtime environment',
-  '启动前验证游戏资源、运行时、模组依赖与补丁目标。':
-    'Verify game assets, the runtime, mod dependencies, and patch targets before launch.',
+  '启动前检查游戏资源、运行时和补丁。模组由 tModLoader 加载并检查。':
+    'The launcher checks game assets, the runtime, and patches. tModLoader loads and checks mods.',
   游戏资源完整性: 'Game asset integrity',
   'Terraria Content 与 tML 发行包': 'Terraria Content and tML release files',
-  模组与补丁兼容性: 'Mod and patch compatibility',
-  '缺失依赖、版本范围与冲突': 'Missing dependencies, version ranges, and conflicts',
+  启动器补丁: 'Launcher patches',
+  '补丁目标版本与启动参数': 'Patch target versions and launch arguments',
   'Android 运行环境': 'Android runtime',
   运行时文件与本机适配库: 'Runtime files and native compatibility libraries',
   诊断日志: 'Diagnostic logs',

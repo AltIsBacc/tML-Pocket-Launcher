@@ -167,6 +167,8 @@ internal class FileBrowserRepository(private val roots: List<BrowserRoot>) {
                 "backup-import",
                 "backup-export",
                 "tml" -> setOf("zip")
+                "control-layout-folder" -> emptySet()
+                "control-layout" -> setOf("zip", "ralpack", "json")
                 "terraria-gog" -> setOf("sh")
                 "mod" -> setOf("tmod")
                 "patch",

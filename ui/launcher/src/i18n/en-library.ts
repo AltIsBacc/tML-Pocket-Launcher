@@ -335,6 +335,7 @@ const english: Record<string, string> = {
   没有找到项目: 'No items found',
   '试试其他关键词或分类。': 'Try another search or category.',
   '正在加载…': 'Loading…',
+  '控件预览加载失败': 'Could not load the control preview',
   '浏览 Steam 创意工坊': 'Browse Steam Workshop',
   '选择工坊类型、搜索内容并查看可安装项目。':
     'Choose a Workshop content type, search, and view items you can install.',

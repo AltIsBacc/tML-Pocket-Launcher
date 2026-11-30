@@ -1,3 +1,4 @@
+import './webview-compat';
 import { createRoot } from 'react-dom/client';
 import { App } from './app';
 import { LauncherProvider } from './state/launcher';
@@ -19,6 +20,7 @@ import './styles/launch-transition.css';
 import './styles/resource-browser.css';
 import './styles/library-workspace.css';
 import './styles/tml-theme.css';
+import './styles/handheld.css';
 import { SteamProvider } from './features/native/steam/state';
 import { LaunchTransitionProvider } from './features/launch/transition';
 import { DownloadsProvider } from './features/native/download-state';

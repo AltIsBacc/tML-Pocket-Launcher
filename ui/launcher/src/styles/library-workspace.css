@@ -128,13 +128,6 @@
     background: var(--faint);
   }
 }
-@media (min-width: 481px) {
-  .game-library-dock {
-    align-self: end;
-    height: auto;
-    min-height: 0;
-  }
-}
 @container (min-width: 620px) {
   .native-game-sources {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

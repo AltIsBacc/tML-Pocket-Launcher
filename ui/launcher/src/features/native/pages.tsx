@@ -2,14 +2,14 @@ import { Badge, Button, EmptyState, Icon, Switch, WorkspaceTabs } from '../../co
 import { useTranslation } from '../../i18n';
 import { useWorkspaceActions, tools } from '../home';
 import { nativeRequest } from '../../native/bridge';
-import { Announcements } from '../announcements';
+import { HomeDashboard, GameCover } from '../home-dashboard';
 import { useLauncher } from '../../state/launcher';
 import { useDownloads } from './download-state';
 
 export function NativeHomePage() {
   const { t } = useTranslation();
   const { activeCount } = useDownloads();
-  const { notify } = useLauncher();
+  const { notify, openWorkspace } = useLauncher();
   const {
     state,
     nativeState: status,
@@ -53,89 +53,92 @@ export function NativeHomePage() {
           <Icon name="folder" />
           <span>{t('授予文件访问权限后，将自动创建共享游戏目录和模组文件夹。')}</span>
           <Button
-            onClick={() => void nativeRequest('files.permission').catch((error: Error) => notify(error.message))}
+            onClick={() =>
+              void nativeRequest('files.permission').catch((error: Error) => notify(error.message))
+            }
           >
             {t('授予文件访问权限')}
           </Button>
         </div>
       )}
-      <Announcements />
-      <div className="home-workspace">
-        <section className="panel game-overview setup-panel" aria-label={t('tModLoader 游戏状态')}>
-          <div className="workspace-section">
-            <h2>{t('游戏准备')}</h2>
-            <span>
-              {t('{ready} / {total} 已就绪', {
-                ready: setup.filter((item) => item.ready).length,
-                total: setup.length,
-              })}
-            </span>
-          </div>
-          {setup.map((item) => (
-            <Button className="setup-row" key={item.title} onClick={item.action}>
-              <span className="setup-icon">{item.icon}</span>
-              <span className="setup-copy">
-                <strong>{t(item.title)}</strong>
-                <small>{item.detail}</small>
-              </span>
-              <span className={`setup-state ${item.ready ? 'complete' : ''}`}>
-                <Icon name={item.ready ? 'check' : 'chevron'} />
-              </span>
-            </Button>
-          ))}
-        </section>
-        <section className="home-tools">
-          <div className="workspace-section tools-heading">
-            <h2>{t('常用工具')}</h2>
-            <Button className="quiet-action" onClick={customize}>
-              {t('自定义')} <Icon name="sliders" />
-            </Button>
-          </div>
-          <div className="workspace-tools">
-            {state.preferences.quickTools.map((id) => {
-              const tool = tools.find((item) => item.id === id)!;
-              return (
-                <Button key={id} onClick={() => openTool(id)}>
-                  <Icon name={tool.symbol} />
-                  <span>
-                    <strong>{t(tool.title)}</strong>
-                    <small>{t(tool.detail)}</small>
-                  </span>
-                  <Icon name="chevron" />
+      <HomeDashboard
+        overview={
+          <>
+            <section className="panel workspace-overview">
+              <div className="workspace-section">
+                <div>
+                  <h2>{t('配置概览')}</h2>
+                  <p>{status?.tml || t('尚未安装游戏版本')}</p>
+                </div>
+                <Button className="quiet-action" onClick={() => navigate('games')}>
+                  {t('管理')} <Icon name="chevron" />
                 </Button>
-              );
-            })}
-          </div>
-        </section>
-      </div>
-      <section className="panel workspace-overview">
-        <div className="workspace-section">
-          <div>
-            <h2>{t('配置概览')}</h2>
-            <p>{status?.tml || t('尚未安装游戏版本')}</p>
-          </div>
-          <Button className="quiet-action" onClick={() => navigate('games')}>
-            {t('管理')} <Icon name="chevron" />
-          </Button>
+              </div>
+              <div className="overview-stats">
+                <Button onClick={() => navigate('mods')}>
+                  <strong>
+                    {status?.mods.filter((mod) => mod.enabled).length || 0}
+                    <small> / {status?.mods.length || 0}</small>
+                  </strong>
+                  <span>{t('启用模组')}</span>
+                </Button>
+                <Button onClick={() => openWorkspace('control-packs')}>
+                  <Icon name="sliders" />
+                  <span>{t('控制管理')}</span>
+                </Button>
+                <Button onClick={tasks}>
+                  <strong>{activeCount}</strong>
+                  <span>{t('下载任务')}</span>
+                </Button>
+              </div>
+            </section>
+          </>
+        }
+      >
+        <div className="home-workspace">
+          <section
+            className="panel game-overview setup-panel"
+            aria-label={t('tModLoader 游戏状态')}
+          >
+            <GameCover ready={setup.filter((item) => item.ready).length} />
+            {setup.map((item) => (
+              <Button className="setup-row" key={item.title} onClick={item.action}>
+                <span className="setup-icon">{item.icon}</span>
+                <span className="setup-copy">
+                  <strong>{t(item.title)}</strong>
+                  <small>{item.detail}</small>
+                </span>
+                <span className={`setup-state ${item.ready ? 'complete' : ''}`}>
+                  <Icon name={item.ready ? 'check' : 'chevron'} />
+                </span>
+              </Button>
+            ))}
+          </section>
+          <section className="home-tools">
+            <div className="workspace-section tools-heading">
+              <h2>{t('常用工具')}</h2>
+              <Button className="quiet-action" onClick={customize}>
+                {t('自定义')} <Icon name="sliders" />
+              </Button>
+            </div>
+            <div className="workspace-tools">
+              {state.preferences.quickTools.map((id) => {
+                const tool = tools.find((item) => item.id === id)!;
+                return (
+                  <Button key={id} onClick={() => openTool(id)}>
+                    <Icon name={tool.symbol} />
+                    <span>
+                      <strong>{t(id === 'controls' ? '控制管理' : tool.title)}</strong>
+                      <small>{t(tool.detail)}</small>
+                    </span>
+                    <Icon name="chevron" />
+                  </Button>
+                );
+              })}
+            </div>
+          </section>
         </div>
-        <div className="overview-stats">
-          <Button onClick={() => navigate('mods')}>
-            <strong>
-              {status?.mods.filter((mod) => mod.enabled).length || 0}
-              <small> / {status?.mods.length || 0}</small>
-            </strong>
-            <span>{t('启用模组')}</span>
-          </Button>
-          <Button onClick={() => navigate('patches')}>
-            <strong>{status?.patches.filter((patch) => patch.enabled).length || 0}</strong>
-            <span>{t('可选补丁')}</span>
-          </Button>
-          <Button onClick={tasks}>
-            <strong>{activeCount}</strong>
-            <span>{t('下载任务')}</span>
-          </Button>
-        </div>
-      </section>
+      </HomeDashboard>
       {status?.error && (
         <div className="info-strip">
           <Icon name="info" />

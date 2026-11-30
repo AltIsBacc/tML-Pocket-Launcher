@@ -112,7 +112,7 @@ internal sealed partial class MobileMultiplayerSystem : MobileSystem
 		}
 		if (!Active) { FinishEdit(false); CancelPress(); return; }
 		layout = new(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
-		if (!Main.hasFocus) { CancelPress(); return; }
+		if (!Main.hasFocus || MobileTitleEditor.Active) { CancelPress(); return; }
 		bool escape = Keyboard.GetState().IsKeyDown(Keys.Escape);
 		if (escape && !escapeDown) { escapeDown = true; Back(); return; }
 		escapeDown = escape; ReadPointer();

@@ -108,68 +108,57 @@ function Installed() {
   const { state, getTerraria, instances, versions, importInfo } = useGameActions();
   return (
     <>
-      <div className="two-column">
-        <section className="panel">
-          <div className="panel-header">
-            <h2>{t('游戏资源')}</h2>
-            <Badge tone={state.demo ? 'green' : ''}>
-              {state.demo ? t('已就绪') : t('等待准备')}
-            </Badge>
-          </div>
-          {['terraria', 'tml'].map((kind) => (
-            <div className="resource-row" key={kind}>
-              <span className="resource-icon">
-                <img src={kind === 'tml' ? '/tmodloader.png' : '/terraria.png'} alt="" />
-              </span>
-              <div className="resource-copy">
-                <h3>{kind === 'tml' ? 'tModLoader' : 'Terraria'}</h3>
-                <p>
-                  {state.demo
-                    ? kind === 'tml'
-                      ? t('{profile} · GitHub Releases', {
-                          profile: t(profileTitle(state.profile)),
-                        })
-                      : t('示例资源包 · 本地导入')
-                    : kind === 'tml'
-                      ? t('选择适合模组的官方版本')
-                      : t('运行游戏所需的原版资源')}
-                </p>
-                <Badge tone={state.demo ? 'green' : ''}>
-                  {state.demo ? (kind === 'tml' ? t('已安装') : t('已校验')) : t('尚未安装')}
-                </Badge>
-              </div>
-              <div className="resource-actions">
-                {kind === 'tml' ? (
-                  <>
-                    <Button variant="soft" data-action="instances" onClick={instances}>
-                      {t('选择版本')}
-                    </Button>
-                    <Button data-action="versions" onClick={versions}>
-                      {t('下载版本')}
-                    </Button>
-                    <Button onClick={() => importInfo('tml')}>{t('导入')}</Button>
-                  </>
-                ) : (
-                  <Button variant="soft" data-action="get-terraria" onClick={getTerraria}>
-                    {state.demo ? t('管理资源') : t('获取资源')}
-                  </Button>
-                )}
-              </div>
+      <section className="panel">
+        <div className="panel-header">
+          <h2>{t('游戏资源')}</h2>
+          <Badge tone={state.demo ? 'green' : ''}>{state.demo ? t('已就绪') : t('等待准备')}</Badge>
+        </div>
+        {['terraria', 'tml'].map((kind) => (
+          <div className="resource-row" key={kind}>
+            <span className="resource-icon">
+              <img src={kind === 'tml' ? '/tmodloader.png' : '/terraria.png'} alt="" />
+            </span>
+            <div className="resource-copy">
+              <h3>{kind === 'tml' ? 'tModLoader' : 'Terraria'}</h3>
+              <p>
+                {state.demo
+                  ? kind === 'tml'
+                    ? t('{profile} · GitHub Releases', {
+                        profile: t(profileTitle(state.profile)),
+                      })
+                    : t('示例资源包 · 本地导入')
+                  : kind === 'tml'
+                    ? t('选择适合模组的官方版本')
+                    : t('运行游戏所需的原版资源')}
+              </p>
+              <Badge tone={state.demo ? 'green' : ''}>
+                {state.demo ? (kind === 'tml' ? t('已安装') : t('已校验')) : t('尚未安装')}
+              </Badge>
             </div>
-          ))}
-          <div className="panel-note">
-            <Icon name="info" />
-            {t('安装完成后验证资源完整性，失败时保留上一个可用版本。')}
+            <div className="resource-actions">
+              {kind === 'tml' ? (
+                <>
+                  <Button variant="soft" data-action="instances" onClick={instances}>
+                    {t('选择版本')}
+                  </Button>
+                  <Button data-action="versions" onClick={versions}>
+                    {t('下载版本')}
+                  </Button>
+                  <Button onClick={() => importInfo('tml')}>{t('导入')}</Button>
+                </>
+              ) : (
+                <Button variant="soft" data-action="get-terraria" onClick={getTerraria}>
+                  {state.demo ? t('管理资源') : t('获取资源')}
+                </Button>
+              )}
+            </div>
           </div>
-        </section>
-        <section className="panel">
-          <div className="panel-header">
-            <h2>{t('关联账户')}</h2>
-          </div>
-          <AccountRows />
-          <div className="panel-note">{t('本地导入无需登录账户。')}</div>
-        </section>
-      </div>
+        ))}
+        <div className="panel-note">
+          <Icon name="info" />
+          {t('安装完成后验证资源完整性，失败时保留上一个可用版本。')}
+        </div>
+      </section>
       <ContextNote>{t('游戏版本与资源统一管理；下载任务可在任意页面打开。')}</ContextNote>
     </>
   );

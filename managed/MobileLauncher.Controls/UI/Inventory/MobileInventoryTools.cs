@@ -31,7 +31,9 @@ public partial class MobileInventorySystem
 		toolsBlockFrame = inventoryToolsOpen;
 		if (!inventoryToolsOpen) return;
 		used = true;
-		if (pointerPressed && (!layout.InventoryTools.Contains(pointer.ToPoint()) || layout.LeftAction(8).Contains(pointer.ToPoint())))
+		bool inside = layout.InventoryTools.Contains(pointer.ToPoint());
+		for (int i = 0; !inside && i < 3; i++) inside = layout.InventoryTool(i).Contains(pointer.ToPoint());
+		if (pointerPressed && (!inside || layout.LeftAction(8).Contains(pointer.ToPoint())))
 			inventoryToolsOpen = false;
 	}
 
@@ -41,7 +43,7 @@ public partial class MobileInventorySystem
 		if (!inventoryToolsOpen) return;
 		// Opening and outside-dismissal presses cannot also act on the covered slots.
 		used = !fresh || !toolsOpenAtFrameStart;
-		MobileMenuFrame.Draw(Main.spriteBatch, Texture("Tool"), layout.InventoryTools, Color.White, layout.Scale, 6);
+		InventoryFrame(layout.InventoryTools, "Tool", Color.White);
 		DrawInventoryBuilderToggle(BuilderToggle.RulerLine, layout.InventoryTool(0), "Ruler", T("Ruler"));
 		DrawInventoryBuilderToggle(BuilderToggle.BlockSwap, layout.InventoryTool(1), BuilderToggle.BlockSwap.CurrentState == 0 ? "BlockSwapOn" : "BlockSwapOff", T("BlockSwap"));
 		string hint = MobileJoystickConfig.Instance.QuickStackToNearbyChests
@@ -59,11 +61,11 @@ public partial class MobileInventorySystem
 		}
 	}
 
-	private void DrawInventoryBuilderToggle(BuilderToggle toggle, Rectangle bounds, string glyph, string name)
+	private void DrawInventoryBuilderToggle(BuilderToggle toggle, InventoryElement bounds, string glyph, string name)
 	{
 		bool enabled = toggle.Active();
 		InventoryButtonSurface(bounds, "Tool", Color.White * .86f, enabled);
-		InventoryGlyph(glyph, bounds, Color.White * (!enabled ? .3f : toggle.CurrentState == 0 ? 1f : .55f));
+		if (!DrawElement(bounds, enabled ? Color.White : Color.White * .3f, glyph)) InventoryGlyph(glyph, bounds, Color.White * (!enabled ? .3f : toggle.CurrentState == 0 ? 1f : .55f));
 		string label = name + T("LabelSeparator") + (toggle.CurrentState == 0 ? T("Enabled") : T("Disabled"));
 		Tooltip(bounds, label);
 		if (!enabled || used || !pointerPressed || !Hover(bounds)) return;

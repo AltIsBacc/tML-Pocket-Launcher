@@ -1,3 +1,4 @@
+import { ItemGrid } from '../../../components/item-grid';
 import * as ProgressPrimitive from '@animate-ui/react/primitives/radix-ui/progress';
 import { Button, Icon } from '../../../components/ui';
 import { useTranslation } from '../../../i18n';
@@ -154,9 +155,9 @@ export function NativeDownloadsPage({ compact = false }: { compact?: boolean }) 
       </div>
       {visibleTasks.length > 0 ? (
         <div className="download-task-list">
-          {visibleTasks.map((task) => (
-            <DownloadCard key={task.id} task={task} compact={compact} />
-          ))}
+          <ItemGrid items={visibleTasks} minWidth={340}>
+            {(task) => <DownloadCard key={task.id} task={task} compact={compact} />}
+          </ItemGrid>
         </div>
       ) : (
         <div className="download-empty">

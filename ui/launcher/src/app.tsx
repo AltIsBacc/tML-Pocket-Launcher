@@ -28,7 +28,7 @@ import {
   workspaceNames,
 } from './state/launcher';
 import type { Page } from './domain/types';
-import { NativeHomePage, NativePatchesPage } from './features/native/pages';
+import { NativeHomePage } from './features/native/pages';
 import { NativeGamesPage } from './features/native/games';
 import { ControlPackLibrary } from './features/native/control-pack-library';
 import { NativeModsPage } from './features/native/mods';
@@ -52,7 +52,7 @@ const destinations: { id: Page; symbol: string }[] = [
 const help: Record<Page, string> = {
   home: '添加 Terraria 资源和 tModLoader，检查运行环境后选择配置启动。支持导入 Steam ZIP 和 GOG Linux .sh；Steam 下载完成后可离线启动，导入 Steam ZIP 需在启动时验证所有权。',
   games:
-    '管理 Terraria 资源、tModLoader 版本和商店账户。已安装配置从右侧版本选择器打开；下载新版本与本地导入在这里进行。',
+    '管理 Terraria 资源、tModLoader 版本和商店账户。已安装配置从底部版本选择器打开；下载新版本与本地导入在这里进行。',
   mods: '已安装模组支持搜索、启停、依赖联动、删除和批量操作。下载模组支持浏览、筛选、更新及连同依赖下载；模组包保存启用清单。管理时只读取文件元信息，无需加载模组。在线目录与下载在此原型中为示例。',
   patches:
     '内置适配随启动器提供，属于必需的运行环境，无法关闭。可选补丁按游戏版本管理，导入后校验依赖和兼容性。',
@@ -60,18 +60,19 @@ const help: Record<Page, string> = {
 };
 export function App() {
   const { t } = useTranslation();
-  const { toast, motionEnabled, nativeWorkspace } = useLauncher();
+  const { state, toast, motionEnabled, nativeWorkspace } = useLauncher();
   return (
     <>
       <div
+        data-view={nativeWorkspace || state.page}
         className={`app-shell ${nativeWorkspace ? 'has-native-workspace' : ''} ${isResourceWorkspace(nativeWorkspace) ? 'resource-workspace' : ''}`}
       >
-        {nativeWorkspace !== 'control-packs' && <Navigation />}
+        <Navigation />
         <main className={`main ${nativeWorkspace ? 'native-workspace' : ''}`}>
           <Header />
           <PageContent />
         </main>
-        {!nativeWorkspace && <LaunchDock />}
+        {state.page === 'home' && !nativeWorkspace && <LaunchDock />}
       </div>
       <div id="overlay-root">
         <CrashReportHost />
@@ -96,13 +97,14 @@ function Navigation() {
   const { state, navigate, tasks, nativeMode, nativeState, nativeWorkspace, openWorkspace } =
     useGameActions();
   const resource = isResourceWorkspace(nativeWorkspace);
+  const activeItem = resource || nativeWorkspace === 'control-packs' ? nativeWorkspace : state.page;
   const items = resource
-    ? resourceDestinations.map((item) => ({ ...item, resource: true as const }))
-    : destinations.map((item) => ({
-        ...item,
-        label: pageNames[item.id],
-        resource: false as const,
-      }));
+    ? resourceDestinations.map((item) => ({ ...item, open: () => openWorkspace(item.id) }))
+    : destinations.map((item) =>
+        nativeMode && item.id === 'patches'
+          ? { id: 'control-packs', symbol: 'sliders', label: '控制', open: () => openWorkspace('control-packs') }
+          : { ...item, label: pageNames[item.id], open: () => navigate(item.id) },
+      );
   return (
     <aside className="sidebar">
       <a
@@ -117,12 +119,8 @@ function Navigation() {
         <img src="/pocket-launcher.png" alt="" width="38" height="38" />
       </a>
       <BottomNavigation
-        value={resource ? nativeWorkspace : state.page}
-        onValueChange={(page) =>
-          resource
-            ? openWorkspace(page as (typeof resourceDestinations)[number]['id'])
-            : navigate(page as Page)
-        }
+        value={activeItem}
+        onValueChange={(id) => items.find((item) => item.id === id)?.open()}
         className="launcher-navigation"
         aria-label={resource ? t('下载分类') : t('主导航')}
       >
@@ -133,15 +131,15 @@ function Navigation() {
             className="nav-lens animate-nav-lens"
           >
             <ul className="main-nav">
-              {items.map(({ id, symbol, label, resource: resourceItem }) => (
+              {items.map(({ id, symbol, label }) => (
                 <li key={id}>
                   <BottomNavigationHighlightItem value={id} asChild>
                     <BottomNavigationItem value={id} asChild>
                       <button
                         type="button"
-                        className={`nav-item ${(resource ? nativeWorkspace : state.page) === id ? 'active' : ''}`}
-                        data-page={resourceItem ? undefined : id}
-                        data-resource-page={resourceItem ? id : undefined}
+                        className={`nav-item ${activeItem === id ? 'active' : ''}`}
+                        data-page={resource ? undefined : id}
+                        data-resource-page={resource ? id : undefined}
                       >
                         <Icon name={symbol} />
                         <BottomNavigationLabel show="always" className="navigation-label">
@@ -213,12 +211,12 @@ function Header() {
             ? { label: '导入 JSON', action: 'import-pack', run: () => importInfo('pack') }
             : { label: '添加模组', action: 'add-mod', run: addMods }
           : { label: '导入游戏模组', action: 'import-mod', run: () => importInfo('mod') }
-        : state.page === 'patches'
+        : state.page === 'patches' || (nativeMode && state.page === 'settings' && state.settingsTab === 'patches')
           ? { label: '导入补丁', action: 'import-patch', run: () => importInfo('patch') }
           : null;
   return (
     <header className="topbar">
-      {nativeWorkspace && (
+      {nativeWorkspace && nativeWorkspace !== 'control-packs' && (
         <Button className="workspace-back" aria-label={t('返回上一页')} onClick={closeWorkspace}>
           <Icon name="arrow" />
         </Button>
@@ -238,6 +236,7 @@ function Header() {
           height="28"
         />
       )}
+      <div className="page-tabs" id="page-tabs" />
       {nativeWorkspace !== 'control-packs' && <div className="topbar-actions">
         <span id="screen-action">
           {primary && (
@@ -357,7 +356,7 @@ function PageContent() {
     home: nativeMode ? <NativeHomePage /> : <HomePage />,
     games: nativeMode ? <NativeGamesPage /> : <GamesPage />,
     mods: nativeMode ? <NativeModsPage /> : <ModsPage />,
-    patches: nativeMode ? <NativePatchesPage /> : <PatchesPage />,
+    patches: <PatchesPage />,
     settings: <SettingsPage />,
   };
   return (
@@ -368,7 +367,6 @@ function PageContent() {
       aria-labelledby="screen-title"
       ref={content}
     >
-      <div className="page-tabs" id="page-tabs" />
       <div
         className="page-scroll"
         ref={scroller}
@@ -416,7 +414,6 @@ function LaunchDock() {
     activeInstance?.id === 'default' && activeInstance.name === '默认实例'
       ? t('默认实例')
       : activeInstance?.name;
-  const compact = nativeMode && state.page === 'games';
   const source = nativeState?.terrariaSource;
   const sourceName = source === 'android' ? 'Terraria PE' : source === 'gog' ? 'GOG' : 'Steam';
   const openGameSources = () => {
@@ -427,32 +424,27 @@ function LaunchDock() {
     navigate('games');
   };
   return (
-    <aside
-      className={`game-dock ${compact ? 'game-library-dock' : ''}`}
-      aria-label={t('当前游戏与启动操作')}
-    >
-      {!compact && (
-        <Button className="dock-account" data-action="accounts" onClick={openGameSources}>
-          <span className="dock-avatar">
-            {nativeMode ? (
-              <img src="/terraria.png" alt="" width={26} height={26} />
-            ) : (
-              <Icon name="user" />
-            )}
-          </span>
-          <span>
-            <strong>{t(nativeMode ? 'Terraria 资源' : '未连接账户')}</strong>
-            <small>
-              {nativeMode
-                ? source
-                  ? [sourceName, nativeState?.terraria].filter(Boolean).join(' · ')
-                  : t('添加游戏资源')
-                : 'Steam / GOG'}
-            </small>
-          </span>
-          <Icon name="chevron" />
-        </Button>
-      )}
+    <aside className="game-dock" aria-label={t('当前游戏与启动操作')}>
+      <Button className="dock-account" data-action="accounts" onClick={openGameSources}>
+        <span className="dock-avatar">
+          {nativeMode ? (
+            <img src="/terraria.png" alt="" width={26} height={26} />
+          ) : (
+            <Icon name="user" />
+          )}
+        </span>
+        <span>
+          <strong>{t(nativeMode ? 'Terraria 资源' : '未连接账户')}</strong>
+          <small>
+            {nativeMode
+              ? source
+                ? [sourceName, nativeState?.terraria].filter(Boolean).join(' · ')
+                : t('添加游戏资源')
+              : 'Steam / GOG'}
+          </small>
+        </span>
+        <Icon name="chevron" />
+      </Button>
       <footer className="launch-bar" id="launch-bar" aria-label={t('游戏启动控制')}>
         <Button
           className="instance-picker"

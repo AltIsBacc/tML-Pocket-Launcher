@@ -588,8 +588,8 @@ UI: {
 	LauncherControlPacks: 启动器控件包
 	PackOpenFolder: 打开控件包文件夹
 	PackRefresh: 刷新来源列表
-	PackSource: 控件包 ZIP / 布局 JSON
-	PackNoSources: 请先将 ZIP 或 JSON 放入文件夹
+	PackSource: 控件包（.ralpack、.zip）或布局 JSON
+	PackNoSources: 请先将 .ralpack、.zip 或布局 JSON 文件放入文件夹
 	PackTarget: 要替换的自定义预设
 	PackPreview: 检查兼容性
 	PackReport: 查看兼容性报告
@@ -748,6 +748,38 @@ UI: {
 	Interface: 界面
 	GameLanguage: 游戏语言
 	InterfaceLayoutCouldNotBeSavedCheckFilePermissionsAndRetry: 界面布局保存失败，请检查文件权限后重试。
+	OutsideInventory: 背包外
+	InsideInventory: 背包内
+	GameMainMenu: 主界面
+	LayoutHousing: 住房
+	LayoutPvp: 团队与对战
+	LayoutContainer: 储物箱
+	LayoutShop: 商店
+	LayoutReforge: 重铸
+	LayoutStackSplit: 拆分堆叠
+	LayoutLife: 生命
+	LayoutMana: 魔力
+	LayoutBuffs: 增益
+	LayoutChat: 聊天
+	LayoutEmotes: 表情
+	LayoutMinimap: 小地图
+	LayoutInfoDisplays: 信息饰品
+	LayoutPerformanceHud: 性能显示
+	LayoutTitleSinglePlayer: 单人游戏
+	LayoutTitleMultiplayer: 多人游戏
+	LayoutTitleAchievements: 成就
+	LayoutTitleWorkshop: 创意工坊
+	LayoutTitleSettings: 设置
+	LayoutTitleCredits: 制作人员
+	LayoutTitleExit: 退出
+	LayoutCharacterSelect: 角色选择
+	LayoutWorldSelect: 世界选择
+	LayoutMultiplayerBrowser: 联机大厅
+	LayoutCharacterCreate: 角色创建
+	LayoutWorldCreate: 世界创建
+	LayoutPauseMenu: 暂停菜单
+	LayoutSettingsMenu: 设置面板
+	LayoutNpcDialog: NPC 对话
 	InterfaceLayoutEditor: 界面布局编辑器
 	InvasionProgress: 入侵进度条
 	Inventory: 背包
@@ -822,6 +854,95 @@ UI: {
 	NewWorld: 新世界
 	NoCompatibleExternalModUIIsAvailable: 当前没有可编辑的外部模组 UI。
 	OpenModPanelForLayoutPreview: 打开模组面板后，可在这里预览它的位置。
+	InventoryArtwork: "背包贴图"
+	InventoryEditElements: "单个部件"
+	InventoryEditGroups: "整组"
+	InventoryElementSlot: "背包格"
+	InventoryCraftCategories: "配方筛选"
+	InventoryElementPage: "背包页面"
+	InventoryClearSearch: "清除搜索"
+	InventoryPreviousPage: "上一页"
+	InventoryNextPage: "下一页"
+	InventorySplitInput: "原物品堆"
+	InventorySplitOutput: "拆出的物品堆"
+	InventoryElementTexture: "部件贴图"
+	ResetInventoryElement: "重置部件"
+	ChooseInventoryPng: "选择 PNG"
+	ResetInventoryPng: "恢复此项"
+	InventoryPngLimits: "PNG 上限 256×256、128 KiB"
+	InvArtBag: "背包"
+	InvArtBlockSwapOff: "关闭方块替换"
+	InvArtBlockSwapOn: "开启方块替换"
+	InvArtCategory0: "时装"
+	InvArtCategory1: "家具"
+	InvArtCategory10: "武器"
+	InvArtCategory11: "护甲"
+	InvArtCategory2: "装备"
+	InvArtCategory3: "消耗品"
+	InvArtCategory4: "材料"
+	InvArtCategory5: "工具"
+	InvArtCategory6: "方块"
+	InvArtCategory7: "其他"
+	InvArtCategory8: "配饰"
+	InvArtCategory9: "全部"
+	InvArtCraft: "制作"
+	InvArtCraftEmpty: "空制作格"
+	InvArtDefense: "防御"
+	InvArtDeposit: "存入"
+	InvArtEmptyAccessory: "配饰空槽"
+	InvArtEmptyAmmo: "弹药空槽"
+	InvArtEmptyBody: "胸甲空槽"
+	InvArtEmptyCoin: "钱币空槽"
+	InvArtEmptyDye: "染料空槽"
+	InvArtEmptyGrapple: "钩爪空槽"
+	InvArtEmptyHead: "头盔空槽"
+	InvArtEmptyLegs: "护腿空槽"
+	InvArtEmptyLightPet: "光源宠物空槽"
+	InvArtEmptyMinecart: "矿车空槽"
+	InvArtEmptyMount: "坐骑空槽"
+	InvArtEmptyPet: "宠物空槽"
+	InvArtEmptyVanityAccessory: "时装配饰空槽"
+	InvArtEmptyVanityBody: "时装上身空槽"
+	InvArtEmptyVanityHead: "时装头部空槽"
+	InvArtEmptyVanityLegs: "时装腿部空槽"
+	InvArtEquipment: "装备"
+	InvArtFavorite: "收藏"
+	InvArtGrid: "网格"
+	InvArtHouse: "住房"
+	InvArtInventorySort: "背包工具"
+	InvArtLoadout: "装备方案"
+	InvArtLoot: "取出"
+	InvArtPvp: "玩家对战"
+	InvArtQuickStack: "快速堆叠"
+	InvArtQuickStackCurrent: "堆叠至当前箱子"
+	InvArtQuickStackNearby: "堆叠至附近箱子"
+	InvArtRestock: "补充堆叠"
+	InvArtRuler: "标尺"
+	InvArtSearch: "搜索"
+	InvArtSettings: "设置"
+	InvArtSliderKnob: "滑块"
+	InvArtSliderTrack: "滑轨"
+	InvArtSlot: "空物品格"
+	InvArtSlotFavorite: "收藏物品格"
+	InvArtSlotFavoriteSelected: "选中的收藏格"
+	InvArtSlotGreen: "绿色装备格"
+	InvArtSlotNew: "新物品格"
+	InvArtSlotOccupied: "已占用物品格"
+	InvArtSlotPink: "粉色装备格"
+	InvArtSlotPurple: "紫色物品格"
+	InvArtSlotSelected: "选中物品格"
+	InvArtSlotShop: "商店格"
+	InvArtSlotTeal: "蓝绿色装备格"
+	InvArtSort: "整理"
+	InvArtSplit: "拆分堆叠"
+	InvArtTabSelected: "选中标签"
+	InvArtTool: "工具按钮底框"
+	InvArtToolOutline: "工具按钮描边"
+	InvArtToolSelected: "选中工具按钮"
+	InvArtTrash: "垃圾桶"
+	InvArtUnfavorite: "取消收藏"
+	InvArtVisibilityOff: "隐藏"
+	InvArtVisibilityOn: "显示"
 	ModUiConflictLegend: "红色：重叠　紫色：仅预览　蓝色：可编辑"
 	BossChecklistLogButton: Boss Checklist 图鉴按钮
 	NoEditableModUi: 没有可编辑的模组 UI

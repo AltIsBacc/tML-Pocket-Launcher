@@ -588,8 +588,8 @@ UI: {
 	LauncherControlPacks: Launcher control packs
 	PackOpenFolder: Open control pack folder
 	PackRefresh: Refresh source list
-	PackSource: Control pack ZIP / layout JSON
-	PackNoSources: Place ZIP or JSON files in the folder first
+	PackSource: Control pack (.ralpack, .zip) or layout JSON
+	PackNoSources: Place a .ralpack, .zip or layout JSON file in the folder first
 	PackTarget: Preset to replace
 	PackPreview: Check compatibility
 	PackReport: Open compatibility report
@@ -748,6 +748,38 @@ UI: {
 	Interface: Interface
 	GameLanguage: Game language
 	InterfaceLayoutCouldNotBeSavedCheckFilePermissionsAndRetry: Interface layout could not be saved. Check file permissions and retry.
+	OutsideInventory: HUD
+	InsideInventory: Inventory
+	GameMainMenu: Title
+	LayoutHousing: Housing
+	LayoutPvp: Team / PvP
+	LayoutContainer: Chest
+	LayoutShop: Shop
+	LayoutReforge: Reforge
+	LayoutStackSplit: Split stack
+	LayoutLife: Life
+	LayoutMana: Mana
+	LayoutBuffs: Buffs
+	LayoutChat: Chat
+	LayoutEmotes: Emotes
+	LayoutMinimap: Minimap
+	LayoutInfoDisplays: Info displays
+	LayoutPerformanceHud: Performance
+	LayoutTitleSinglePlayer: Single player
+	LayoutTitleMultiplayer: Multiplayer
+	LayoutTitleAchievements: Achievements
+	LayoutTitleWorkshop: Workshop
+	LayoutTitleSettings: Settings
+	LayoutTitleCredits: Credits
+	LayoutTitleExit: Exit
+	LayoutCharacterSelect: Character selection
+	LayoutWorldSelect: World selection
+	LayoutMultiplayerBrowser: Server browser
+	LayoutCharacterCreate: Character creation
+	LayoutWorldCreate: World creation
+	LayoutPauseMenu: Pause menu
+	LayoutSettingsMenu: Settings panel
+	LayoutNpcDialog: NPC dialogue
 	InterfaceLayoutEditor: Interface layout editor
 	InvasionProgress: Invasion progress
 	Inventory: Inventory
@@ -822,6 +854,95 @@ UI: {
 	NewWorld: New World
 	NoCompatibleExternalModUIIsAvailable: No compatible external mod UI is available.
 	OpenModPanelForLayoutPreview: Open a mod panel to preview its layout here.
+	InventoryArtwork: "Inventory textures"
+	InventoryEditElements: "Elements"
+	InventoryEditGroups: "Groups"
+	InventoryElementSlot: "Bag slot"
+	InventoryCraftCategories: "Recipe filters"
+	InventoryElementPage: "Inventory page"
+	InventoryClearSearch: "Clear search"
+	InventoryPreviousPage: "Previous page"
+	InventoryNextPage: "Next page"
+	InventorySplitInput: "Source stack"
+	InventorySplitOutput: "Split stack"
+	InventoryElementTexture: "Element PNG"
+	ResetInventoryElement: "Reset element"
+	ChooseInventoryPng: "Choose PNG"
+	ResetInventoryPng: "Reset texture"
+	InventoryPngLimits: "PNG up to 256×256, 128 KiB"
+	InvArtBag: "Bag"
+	InvArtBlockSwapOff: "Block Swap Off"
+	InvArtBlockSwapOn: "Block Swap On"
+	InvArtCategory0: "Vanity"
+	InvArtCategory1: "Furniture"
+	InvArtCategory10: "Weapons"
+	InvArtCategory11: "Armor"
+	InvArtCategory2: "Equipment"
+	InvArtCategory3: "Consumables"
+	InvArtCategory4: "Materials"
+	InvArtCategory5: "Tools"
+	InvArtCategory6: "Blocks"
+	InvArtCategory7: "Miscellaneous"
+	InvArtCategory8: "Accessories"
+	InvArtCategory9: "All"
+	InvArtCraft: "Craft"
+	InvArtCraftEmpty: "Craft Empty"
+	InvArtDefense: "Defense"
+	InvArtDeposit: "Deposit"
+	InvArtEmptyAccessory: "Empty Accessory"
+	InvArtEmptyAmmo: "Empty Ammo"
+	InvArtEmptyBody: "Empty Body"
+	InvArtEmptyCoin: "Empty Coin"
+	InvArtEmptyDye: "Empty Dye"
+	InvArtEmptyGrapple: "Empty Grapple"
+	InvArtEmptyHead: "Empty Head"
+	InvArtEmptyLegs: "Empty Legs"
+	InvArtEmptyLightPet: "Empty Light Pet"
+	InvArtEmptyMinecart: "Empty Minecart"
+	InvArtEmptyMount: "Empty Mount"
+	InvArtEmptyPet: "Empty Pet"
+	InvArtEmptyVanityAccessory: "Empty Vanity Accessory"
+	InvArtEmptyVanityBody: "Empty Vanity Body"
+	InvArtEmptyVanityHead: "Empty Vanity Head"
+	InvArtEmptyVanityLegs: "Empty Vanity Legs"
+	InvArtEquipment: "Equipment"
+	InvArtFavorite: "Favorite"
+	InvArtGrid: "Grid"
+	InvArtHouse: "House"
+	InvArtInventorySort: "Inventory Sort"
+	InvArtLoadout: "Loadout"
+	InvArtLoot: "Loot"
+	InvArtPvp: "Pvp"
+	InvArtQuickStack: "Quick Stack"
+	InvArtQuickStackCurrent: "Quick Stack Current"
+	InvArtQuickStackNearby: "Quick Stack Nearby"
+	InvArtRestock: "Restock"
+	InvArtRuler: "Ruler"
+	InvArtSearch: "Search"
+	InvArtSettings: "Settings"
+	InvArtSliderKnob: "Slider Knob"
+	InvArtSliderTrack: "Slider Track"
+	InvArtSlot: "Slot"
+	InvArtSlotFavorite: "Slot Favorite"
+	InvArtSlotFavoriteSelected: "Slot Favorite Selected"
+	InvArtSlotGreen: "Slot Green"
+	InvArtSlotNew: "Slot New"
+	InvArtSlotOccupied: "Slot Occupied"
+	InvArtSlotPink: "Slot Pink"
+	InvArtSlotPurple: "Slot Purple"
+	InvArtSlotSelected: "Slot Selected"
+	InvArtSlotShop: "Slot Shop"
+	InvArtSlotTeal: "Slot Teal"
+	InvArtSort: "Sort"
+	InvArtSplit: "Split"
+	InvArtTabSelected: "Tab Selected"
+	InvArtTool: "Tool"
+	InvArtToolOutline: "Tool Outline"
+	InvArtToolSelected: "Tool Selected"
+	InvArtTrash: "Trash"
+	InvArtUnfavorite: "Unfavorite"
+	InvArtVisibilityOff: "Visibility Off"
+	InvArtVisibilityOn: "Visibility On"
 	ModUiConflictLegend: "Red: overlap     Purple: preview only     Blue: editable mod UI"
 	BossChecklistLogButton: Boss Checklist log button
 	NoEditableModUi: No editable mod UI

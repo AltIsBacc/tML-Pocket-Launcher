@@ -4,9 +4,6 @@ import { Select } from '../../components/form-controls';
 import { useGameActions } from '../game-actions';
 import { nativeRequest } from '../../native/bridge';
 import { useTranslation } from '../../i18n';
-import { useLauncher } from '../../state/launcher';
-import { ControlsEditor } from './controls-editor';
-import { useControlArtwork } from './control-artwork';
 
 export function NativeRuntimeSettings() {
   const { t } = useTranslation();
@@ -148,26 +145,6 @@ export function NativeControlsSettings() {
   );
 }
 
-export function NativeLayoutManagement() {
-  const { t } = useTranslation();
-  const { openWorkspace, nativeState } = useLauncher();
-  const [editing, setEditing] = useState(false);
-  const textures = useControlArtwork(nativeState, editing);
-  return (
-    <section className="settings-section">
-      <h2>{t('控制管理')}</h2>
-      <div className="panel">
-        <SettingRow title={t('游戏布局')}>
-          <Button onClick={() => setEditing(true)}>{t('编辑游戏布局')}</Button>
-        </SettingRow>
-        <SettingRow title={t('控制布局包')}>
-          <Button onClick={() => openWorkspace('control-packs')}>{t('管理布局包')}</Button>
-        </SettingRow>
-      </div>
-      {editing && <ControlsEditor controlTextures={textures} onClose={() => setEditing(false)} />}
-    </section>
-  );
-}
 export function NativeStorageSettings() {
   const { t } = useTranslation();
   const { nativeState, notify, showInfo, tasks } = useGameActions();

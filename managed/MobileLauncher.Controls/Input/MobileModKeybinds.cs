@@ -41,6 +41,8 @@ internal static class MobileModKeybinds
             if (!triggers.Current.KeyStatus.TryGetValue(key, out bool physical)) continue;
             bool down = physical || current.Contains(key);
             bool old = triggers.Old.KeyStatus.TryGetValue(key, out bool value) && value;
+            if (key == "ImproveGame/MasterControl" && current.Contains(key) && !previous.Contains(key))
+                MobileExternalUiSystem.PinTouchMasterControl();
             triggers.Current.KeyStatus[key] = down;
             triggers.JustPressed.KeyStatus[key] = down && !old;
             triggers.JustReleased.KeyStatus[key] = !down && old;
