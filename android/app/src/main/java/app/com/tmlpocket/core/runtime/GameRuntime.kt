@@ -32,7 +32,6 @@ object GameRuntime {
         )
         val prepared = AssetBootstrap.prepare(context, arguments)
         loadAndroidCryptoProvider(prepared.runtimeRoot)
-        configureXiaomiStartup(context, forStore = false)
         setEnvironment("DOTNET_ROOT", prepared.runtimeRoot)
         setEnvironment("DOTNET_ROOT_ARM64", prepared.runtimeRoot)
         setEnvironment("HOME", prepared.userDataDirectory)
@@ -54,7 +53,7 @@ object GameRuntime {
         val preferences = LauncherSettings(context).read()
         // CoreCLR parses this setting as a hexadecimal byte count before creating managed threads.
         setEnvironment("DOTNET_Thread_DefaultStackSize", THREAD_STACK_BYTES.toString(16))
-        Log.i(TAG, "Game thread stack: ${THREAD_STACK_BYTES / (1024 * 1024)} MiB")
+        configureXiaomiStartup(context, forStore = false)
         val renderResolution = preferences.optInt("renderResolutionPercent", 100)
         setEnvironment("TML_RENDER_RESOLUTION_PERCENT", renderResolution.toString())
         setEnvironment("TML_FIXED_2400_1080", if (preferences.optBoolean("fixed1080p")) "1" else "0")
@@ -108,17 +107,18 @@ object GameRuntime {
         check(NativeCoreClr.nativeSetEnv(name, value) == 0) { "runtime: failed to set $name" }
     }
 
-    private fun isXiaomi() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
-        Build.BRAND.equals("Redmi", ignoreCase = true) || Build.BRAND.equals("POCO", ignoreCase = true)
+    private val xiaomiBrands = setOf("xiaomi", "redmi", "poco")
+    private fun isXiaomi() = Build.MANUFACTURER.trim().lowercase() in xiaomiBrands ||
+        Build.BRAND.trim().lowercase() in xiaomiBrands
 
-    // Store and game run in separate processes. Keep the fallback local to the failing host and OS build.
     private fun compatPrefs(context: Context, forStore: Boolean) =
         context.getSharedPreferences(if (forStore) "coreclr-store-compat" else "coreclr-game-compat", Context.MODE_PRIVATE)
 
     internal fun recordStartupFailure(context: Context, code: Int, forStore: Boolean): String {
         if (code != -2147450743 || !isXiaomi()) return "" // hostfxr CoreClrInitFailure
         val prefs = compatPrefs(context, forStore)
-        if (prefs.getString("fingerprint", null) == Build.FINGERPRINT) return ""
+        if (prefs.getString("fingerprint", null) == Build.FINGERPRINT)
+            return "。已使用小米兼容模式，CoreCLR 初始化仍失败。请导出本次日志。"
         if (!prefs.edit().putString("fingerprint", Build.FINGERPRINT).commit()) return ""
         return if (forStore) "。请完全退出并重新打开启动器，再进入商店以使用小米兼容模式。"
             else "。再次启动游戏时将使用小米兼容模式。"
@@ -126,14 +126,11 @@ object GameRuntime {
 
     internal fun configureXiaomiStartup(context: Context, forStore: Boolean) {
         if (!isXiaomi() || compatPrefs(context, forStore).getString("fingerprint", null) != Build.FINGERPRINT) return
-        // Avoid starting diagnostics IPC threads in the embedded Android host.
         setEnvironment("DOTNET_EnableDiagnostics", "0")
-        if (forStore) {
-            setEnvironment("DOTNET_gcConcurrent", "0")
-            setEnvironment("DOTNET_TieredCompilation", "0")
-            setEnvironment("DOTNET_Thread_DefaultStackSize", "100000") // 1 MiB, hexadecimal
-        }
-        Log.i(TAG, "Xiaomi CoreCLR startup profile enabled (store=$forStore)")
+        setEnvironment("DOTNET_gcConcurrent", "0")
+        setEnvironment("DOTNET_TieredCompilation", "0")
+        setEnvironment("DOTNET_Thread_DefaultStackSize", "100000") // 1 MiB for CoreCLR-created threads
+        Log.i(TAG, "Xiaomi CoreCLR startup profile enabled (store=$forStore, model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT}, managed thread stack=1 MiB)")
     }
 
     private fun applyRendererSelection(context: Context) {
