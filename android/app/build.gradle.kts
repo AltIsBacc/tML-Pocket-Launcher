@@ -53,6 +53,9 @@ val prepareMobileControlAssets by tasks.registering(MobileControlAssets::class) 
         into("mobile-controls")
         rename { "control-textures.json" }
     }
+    from("../../managed/MobileLauncher.Controls/Assets/inventory-materials.json") {
+        into("mobile-controls")
+    }
     from("../../managed/MobileLauncher.Controls/Assets/asset-aliases.json") {
         into("mobile-controls")
     }

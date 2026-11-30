@@ -6,9 +6,9 @@ export type ControlArtworkMap = Record<string, string>;
 const empty: ControlArtworkMap = {};
 let cache: { key: string; request: Promise<ControlArtworkMap>; textures?: ControlArtworkMap } | undefined;
 
-function preload(key: string, svg: boolean) {
+function preload(key: string, style: string) {
   if (cache?.key === key) return cache.request;
-  const request = nativeRequest<ControlArtworkMap>('controls.art', { style: svg ? 'svg' : '' }).then(async (textures) => {
+  const request = nativeRequest<ControlArtworkMap>('controls.art', { style }).then(async (textures) => {
     await Promise.all(Array.from(new Set(Object.values(textures)), async (src) => {
       const image = new Image();
       image.src = src;
@@ -25,22 +25,22 @@ function preload(key: string, svg: boolean) {
 }
 
 export function useControlArtwork(snapshot: NativeSnapshot | null, profile?: { InterfaceLayout?: { Style?: string } }) {
-  const svg = profile?.InterfaceLayout?.Style === 'svg';
+  const style = profile?.InterfaceLayout?.Style ?? '';
   const key = profile && snapshot && JSON.stringify([
     snapshot.activeInstance, snapshot.packageRevision, snapshot.terrariaSource, snapshot.tml,
-    snapshot.ready, snapshot.storageGranted, svg,
+    snapshot.ready, snapshot.storageGranted, style,
   ]);
   const [loaded, setLoaded] = useState<{ key: string; textures: ControlArtworkMap }>();
   useEffect(() => {
     if (!key) return;
     let active = true;
-    void preload(key, svg).then((textures) => {
+    void preload(key, style).then((textures) => {
       if (active) setLoaded({ key, textures });
     }, () => {
       if (active) setLoaded({ key, textures: empty });
     });
     return () => { active = false; };
-  }, [key, svg]);
+  }, [key, style]);
   if (loaded && loaded.key === key) return loaded.textures;
   return cache && cache.key === key ? cache.textures : undefined;
 }

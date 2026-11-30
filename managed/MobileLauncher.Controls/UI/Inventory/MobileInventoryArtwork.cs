@@ -14,12 +14,24 @@ public partial class MobileInventorySystem
 	internal static void DrawTextureSample(SpriteBatch batch, string key, Rectangle bounds)
 		=> Instance.DrawGlyph(batch, key, bounds, Color.White, .76f);
 
+	private static MobileInterfaceLayoutProfile TextureProfile =>
+		(Main.ingameOptionsWindow ? MobileMenuSystem.InterfaceLayoutDraft : null) ?? MobileJoystickConfig.Instance?.InterfaceLayout;
+
+	private static bool DrawMaterialOverride(SpriteBatch batch, string key, Rectangle bounds, Color tint, float fit = 1f)
+		=> key != null && TextureProfile?.InventoryTextures?.TryGetValue(key, out var png) == true
+			&& CustomControlTextures.Draw(batch, png, bounds.Center.ToVector2(), bounds.Size() * fit, tint, stretch: fit == 1f);
+
 	private void InventoryGlyph(string name, Rectangle bounds, Color color, float fraction = .82f)
 		=> DrawGlyph(Main.spriteBatch, name, bounds, color, fraction);
 
 	private void DrawGlyph(SpriteBatch batch, string key, Rectangle bounds, Color tint, float fit)
 	{
-		if (InventorySkinArt.Draw(batch, key, bounds, tint, fit, preserveAspect: true)) return;
+		if (DrawMaterialOverride(batch, key, bounds, tint, fit)) return;
+		if (key is "Category1" or "Category3") {
+			int type = key == "Category1" ? ItemID.WoodenChair : ItemID.RegenerationPotion;
+			MobileJoystickSystem.DrawItemIcon(batch, ContentSamples.ItemsByType[type], bounds.Center.ToVector2(), Math.Min(bounds.Width, bounds.Height) * fit, tint);
+			return;
+		}
 		Texture2D icon = OriginalTexture(key);
 		if (icon == null) return;
 		float scale = Math.Min(bounds.Width, bounds.Height) * fit / Math.Max(icon.Width, icon.Height);
@@ -31,7 +43,7 @@ public partial class MobileInventorySystem
 
 	private void DrawSurface(SpriteBatch batch, Rectangle bounds, string material, Color tint)
 	{
-		if (InventorySkinArt.Draw(batch, material, bounds, tint)) return;
+		if (DrawMaterialOverride(batch, material, bounds, tint)) return;
 		Texture2D texture = OriginalTexture(material);
 		if (texture != null) batch.Draw(texture, bounds, tint);
 		else if (material == "ToolOutline") Border(bounds, tint);
@@ -41,7 +53,7 @@ public partial class MobileInventorySystem
 
 	private void InventoryFrame(Rectangle bounds, string material, Color color)
 	{
-		if (InventorySkinArt.Draw(Main.spriteBatch, material, bounds, color)) return;
+		if (DrawMaterialOverride(Main.spriteBatch, material, bounds, color)) return;
 		MobileMenuFrame.Draw(Main.spriteBatch, OriginalTexture(material) ?? TextureAssets.InventoryBack.Value, bounds, color, layout.Scale, 6);
 	}
 
@@ -63,7 +75,8 @@ public partial class MobileInventorySystem
 		if (element.Id == null) return false;
 		if (editorRendering) editorElements?.Add(new(element.Id, element.Bounds, material));
 		else visibleElements.Add(element.Bounds);
-		return InventorySkinArt.DrawElement(Main.spriteBatch, element.Id, element.Bounds, tint);
+		return TextureProfile?.InventoryElementTextures?.TryGetValue(element.Id, out var png) == true
+			&& CustomControlTextures.Draw(Main.spriteBatch, png, element.Bounds.Center.ToVector2(), element.Bounds.Size(), tint, stretch: true);
 	}
 
 	private void DrawPhoneSlot(Item item, int context, int index, InventoryElement element, bool locked = false)
@@ -121,18 +134,7 @@ public partial class MobileInventorySystem
 	}
 
 	private void DrawCraftCategoryGlyph(int category, Rectangle bounds, Color color)
-	{
-		string key = "Category" + category;
-		if (category == 1 || category == 3) {
-			if (InventorySkinArt.Draw(Main.spriteBatch, key, bounds, color, .76f)) return;
-			// These item icons use the same Terraria sprites as the phone, keeping
-			// animation and item drawing callbacks available to content mods.
-			int type = category == 1 ? ItemID.WoodenChair : ItemID.RegenerationPotion;
-			MobileJoystickSystem.DrawItemIcon(Main.spriteBatch, ContentSamples.ItemsByType[type], bounds.Center.ToVector2(), bounds.Width * .72f, color);
-			return;
-		}
-		InventoryGlyph(key, bounds, color, .76f);
-	}
+		=> InventoryGlyph("Category" + category, bounds, color, .76f);
 
 	private void DrawLoadoutButton()
 	{

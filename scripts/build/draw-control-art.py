@@ -1096,6 +1096,10 @@ def main():
     missing = sizes.keys() - svg.keys()
     if missing:
         raise ValueError(f"Missing SVG artwork: {sorted(missing)}")
+    materials = json.loads((ASSETS / "inventory-materials.json").read_text())
+    for material in materials:
+        if "MobileInventory/" + material not in svg:
+            raise ValueError(f"No default inventory artwork for {material}")
     drawings = {}
     for path, size in sizes.items():
         viewport = size if path == "MobileInventory/EquipmentGlyphs" else [32, 32]

@@ -217,7 +217,7 @@ internal class LauncherController(private val context: Context) {
                                 "controls.art" -> {
                                     val game = currentInstallation()
                                     val art = runCatching { MobileTerrariaPackage.controlArt(game) }.getOrNull()
-                                    MobileControlArtPreview.read(context, art, params.optString("style") == "svg")
+                                    MobileControlArtPreview.read(context, art, params.optString("style"))
                                 }
                                 "terraria.mobile.inspect" -> MobileTerrariaPackage.inspect(context)
                                     .put("targetTml", MobileTerrariaPackage.TARGET_TML)

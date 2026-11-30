@@ -10,7 +10,7 @@ namespace MobileJoystick;
 
 public partial class MobileMenuSystem
 {
-	private static readonly string[] inventoryTextureKeys = JsonConvert.DeserializeObject<string[]>(UiTextureAssets.ReadText("InventorySkins/catalog.json"));
+	private static readonly string[] inventoryTextureKeys = JsonConvert.DeserializeObject<string[]>(UiTextureAssets.ReadText("Assets/inventory-materials.json"));
 	private bool inventoryTexturesOpen, inventoryTextureError;
 	private int selectedInventoryTexture;
 	private Task<string> inventoryTextureRequest;

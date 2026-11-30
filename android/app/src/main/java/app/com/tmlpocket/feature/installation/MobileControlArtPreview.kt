@@ -11,7 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object MobileControlArtPreview {
-    fun read(context: Context, root: File?, drawnLayout: Boolean = false): JSONObject {
+    fun read(context: Context, root: File?, style: String): JSONObject {
         val result = JSONObject()
         val manifest = context.assets.open("mobile-controls/control-textures.json").bufferedReader().use {
             JSONObject(it.readText())
@@ -28,7 +28,7 @@ internal object MobileControlArtPreview {
         for (name in mappings.keys()) {
             paths[name] = paths.getValue(mappings.getString(name))
         }
-        val inventoryTextures = context.assets.open("ui/inventory-skins/catalog.json").bufferedReader().use {
+        val inventoryTextures = context.assets.open("mobile-controls/inventory-materials.json").bufferedReader().use {
             JSONArray(it.readText())
         }
         for (index in 0 until inventoryTextures.length()) {
@@ -37,9 +37,11 @@ internal object MobileControlArtPreview {
             paths[path] = "$path.rawimg"
         }
         val drawings by lazy { TouchDrawings.load(context) }
+        val drawnInventory = style == "svg" || style == "calamity" || style == "player"
         val images = paths.values.toSet().associateWith { path ->
             val name = path.removeSuffix(".rawimg")
-            val preferDrawn = drawnLayout && (name.startsWith("MobileControls/") || name.startsWith("MobileInventory/"))
+            val preferDrawn = style == "svg" && name.startsWith("MobileControls/") ||
+                drawnInventory && name.startsWith("MobileInventory/")
             val original = if (preferDrawn && drawings.recipes.has(name)) null else root?.resolve(aliases.optString(name, name) + ".rawimg")
             original?.takeIf { it.isFile }?.let { runCatching { encodePng(it) }.getOrNull() }
                 ?: name.takeIf { drawings.recipes.has(it) }?.let { encodePng(drawings.render(it)) }
