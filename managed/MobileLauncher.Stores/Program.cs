@@ -74,8 +74,7 @@ async Task HandleAsync(TcpClient socket)
                             data["category"]?.GetValue<string>(),
                             data["version"]?.GetValue<string>(),
                             data["language"]?.GetValue<string>(),
-                            data["days"]?.GetValue<uint>() ?? 90,
-                            data["matchModName"]?.GetValue<bool>() ?? false),
+                            data["days"]?.GetValue<uint>() ?? 90),
                         token), ct);
                     break;
                 case "workshop.checkMods":
@@ -153,11 +152,18 @@ async Task HandleAsync(TcpClient socket)
 
 async Task<JsonObject> DownloadWorkshopAsync(JsonObject data, Action<string, int> progress, CancellationToken ct)
 {
-    return await steam.WithWorkshopConnectionAsync((connection, token) => WorkshopService.DownloadAsync(
-        connection.Client,
-        data["appId"]!.GetValue<uint>(),
-        ulong.Parse(data["id"]!.GetValue<string>()),
-        root,
-        progress,
-        token), ct);
+    return await steam.WithWorkshopConnectionAsync(async (connection, token) =>
+    {
+        var appId = data["appId"]!.GetValue<uint>();
+        ulong id;
+        if (appId == 1281930 && data["id"] == null && data["expectedMod"] is JsonValue dependency)
+        {
+            var name = dependency.GetValue<string>();
+            var item = await WorkshopService.FindModAsync(connection.Client, name, token)
+                ?? throw new IOException($"无法在工坊中唯一匹配依赖模组：{name}");
+            id = item.publishedfileid;
+        }
+        else id = ulong.Parse(data["id"]!.GetValue<string>());
+        return await WorkshopService.DownloadAsync(connection.Client, appId, id, root, progress, token);
+    }, ct);
 }

@@ -1,7 +1,8 @@
-import { Badge, Button, Icon } from '../../components/ui';
+import { Badge } from '../../components/ui';
 import { useTranslation } from '../../i18n';
 import type { NativeMod, NativeModDependency } from '../../native/models';
 import { useLauncher } from '../../state/launcher';
+import { WorkshopDownloadButton } from './workshop-download-button';
 
 const STATUS_LABELS = {
   missing: '缺失',
@@ -21,10 +22,16 @@ export function ModDependencies({ mod }: { mod: NativeMod }) {
 
 export function DependencyList({ dependencies }: { dependencies: NativeModDependency[] }) {
   const { t } = useTranslation();
-  const { openWorkspace } = useLauncher();
+  const { nativeState } = useLauncher();
+  const current = dependencies.map((dependency) => {
+    if (dependency.status !== 'missing') return dependency;
+    const local = nativeState?.mods.find((mod) => mod.id === dependency.name && !mod.error);
+    if (!local) return dependency;
+    return { ...dependency, installedVersion: local.version, status: local.enabled ? 'enabled' as const : 'disabled' as const };
+  });
   return (
     <ul className="mod-dependency-list" aria-label={t('模组依赖状态')}>
-      {dependencies.map((dependency) => (
+      {current.map((dependency) => (
         <li
           key={JSON.stringify([dependency.name, dependency.requiredVersion, dependency.optional])}
         >
@@ -46,13 +53,12 @@ export function DependencyList({ dependencies }: { dependencies: NativeModDepend
             </small>
           )}
           {dependency.status === 'missing' && (
-            <Button
-              aria-label={t('前往下载 {name}', { name: dependency.name })}
-              onClick={() => openWorkspace('resource-mods', dependency.name)}
-            >
-              <Icon name="download" />
-              {t('前往下载')}
-            </Button>
+            <WorkshopDownloadButton
+              appId={1281930}
+              title={dependency.title}
+              expectedMod={dependency.name}
+              minimumVersion={dependency.requiredVersion || undefined}
+            />
           )}
         </li>
       ))}

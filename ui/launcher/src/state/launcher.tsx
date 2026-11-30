@@ -75,8 +75,7 @@ export interface LauncherContextValue {
   update: Update;
   navigate: (page: Page) => void;
   nativeWorkspace: NativeWorkspace | null;
-  workshopDependency?: string;
-  openWorkspace: (workspace: NativeWorkspace, dependency?: string) => void;
+  openWorkspace: (workspace: NativeWorkspace) => void;
   closeWorkspace: () => void;
   setPreferences: (patch: Partial<Preferences>) => void;
   dialog: DialogState | null;
@@ -132,7 +131,6 @@ export function LauncherProvider({ children }: { children: ReactNode }) {
     return nativeMode && Object.hasOwn(workspaceNames, route) ? route : null;
   });
   const workspaceReturn = useRef<NativeWorkspace | null>(null);
-  const [workshopDependency, setWorkshopDependency] = useState<string>();
   const [nativeState, setNativeState] = useState<NativeSnapshot | null>(null);
   const [androidLocale, setAndroidLocale] = useState('');
   const locale = resolveLocale(
@@ -221,8 +219,7 @@ export function LauncherProvider({ children }: { children: ReactNode }) {
     [closeDialog, state.page],
   );
   const openWorkspace = useCallback(
-    (next: NativeWorkspace, dependency?: string) => {
-      if (next === 'resource-mods') setWorkshopDependency(dependency);
+    (next: NativeWorkspace) => {
       if (next === nativeWorkspace) {
         closeDialog(false);
         return;
@@ -411,7 +408,6 @@ export function LauncherProvider({ children }: { children: ReactNode }) {
       update,
       navigate,
       nativeWorkspace,
-      workshopDependency,
       openWorkspace,
       closeWorkspace,
       setPreferences,
@@ -430,7 +426,6 @@ export function LauncherProvider({ children }: { children: ReactNode }) {
       update,
       navigate,
       nativeWorkspace,
-      workshopDependency,
       openWorkspace,
       closeWorkspace,
       setPreferences,

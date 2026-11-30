@@ -631,7 +631,9 @@ internal class LauncherController(private val context: Context) {
                         "工坊暂存下载路径无效"
                     }
                     try {
-                        require(result.getInt("appId") == params.getInt("appId") && result.getString("id") == params.getString("id")) {
+                        val matchesItem = if (params.has("id")) result.getString("id") == params.getString("id")
+                            else params.getInt("appId") == 1281930 && params.optString("expectedMod").isNotBlank()
+                        require(result.getInt("appId") == params.getInt("appId") && matchesItem) {
                             "下载的工坊项目与请求不一致"
                         }
                         if (cancelled()) throw InterruptedIOException("已取消")
@@ -647,6 +649,7 @@ internal class LauncherController(private val context: Context) {
                                     ?: installer.packageStatus(PackageKind.TMODLOADER),
                                 params.optString("expectedMod").ifEmpty { null },
                                 params.optString("expectedVersion").ifEmpty { null },
+                                params.optString("minimumVersion").ifEmpty { null },
                             )
                         JSONObject().put("modId", modId ?: JSONObject.NULL)
                     } finally {

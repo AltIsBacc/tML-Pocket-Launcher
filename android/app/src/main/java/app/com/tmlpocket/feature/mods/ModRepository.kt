@@ -310,7 +310,7 @@ class ModRepository(val userData: File) {
             }
         }
 
-        private fun versionAtLeast(actual: String, required: String): Boolean {
+        internal fun versionAtLeast(actual: String, required: String): Boolean {
             val left = actual.split('.').map { it.toIntOrNull() ?: 0 }
             val right = required.split('.').map { it.toIntOrNull() ?: 0 }
             for (i in 0 until maxOf(left.size, right.size)) {

@@ -7,7 +7,7 @@ using SteamKit2.Internal;
 
 namespace MobileLauncher.Stores;
 
-internal sealed record WorkshopQuery(uint AppId, string Sort, uint Page, uint PageSize, string? Search = null, string? Category = null, string? Version = null, string? Language = null, uint Days = 90, bool MatchModName = false);
+internal sealed record WorkshopQuery(uint AppId, string Sort, uint Page, uint PageSize, string? Search = null, string? Category = null, string? Version = null, string? Language = null, uint Days = 90);
 
 internal static class WorkshopService
 {
@@ -59,15 +59,6 @@ internal static class WorkshopService
             search_text = query.Search?.Trim() ?? ""
         };
         if (!string.IsNullOrWhiteSpace(query.Category)) request.requiredtags.Add(query.Category.Trim());
-        if (query.MatchModName)
-        {
-            if (query.AppId != 1281930 || string.IsNullOrWhiteSpace(query.Search))
-                throw new ArgumentException("请输入模组内部名称", nameof(query.Search));
-            request.search_text = "";
-            request.return_kv_tags = true;
-            request.return_children = true;
-            request.required_kv_tags.Add(new() { key = "name", value = query.Search.Trim() });
-        }
         if (query.Version is not null) request.requiredtags.Add(query.Version);
         if (query.Language is not null) request.requiredtags.Add(query.Language);
         return request;
@@ -84,8 +75,6 @@ internal static class WorkshopService
         var service = unified.CreateService<PublishedFile>();
         var response = await service.QueryFiles(BuildQueryRequest(query)).ToTask().WaitAsync(ct);
         if (response.Result != EResult.OK) throw new IOException($"Steam 工坊查询失败：{response.Result}");
-        if (query.MatchModName && response.Body.total == 0)
-            return await QueryAsync(client, query with { MatchModName = false }, ct);
 
         var items = new JsonArray();
         foreach (var item in response.Body.publishedfiledetails)
@@ -99,28 +88,34 @@ internal static class WorkshopService
         };
     }
 
+    internal static async Task<PublishedFileDetails?> FindModAsync(SteamClient client, string name, CancellationToken ct)
+    {
+        if (name.Length is < 1 or > 128) throw new ArgumentException("无效的模组名称");
+        var service = client.GetHandler<SteamUnifiedMessages>()!.CreateService<PublishedFile>();
+        var request = new CPublishedFile_QueryFiles_Request {
+            appid = 1281930, creator_appid = 1281930, page = 1, numperpage = 2,
+            filetype = 0, return_kv_tags = true, return_metadata = true
+        };
+        request.required_kv_tags.Add(new() { key = "name", value = name });
+        var response = await service.QueryFiles(request).ToTask().WaitAsync(ct);
+        if (response.Result != EResult.OK) throw new IOException($"Steam 工坊查询失败：{response.Result}");
+        if (response.Body.total != 1 || response.Body.publishedfiledetails.Count != 1) return null;
+        var item = response.Body.publishedfiledetails[0];
+        return item.consumer_appid == 1281930 && item.publishedfileid != 0 && !item.banned &&
+            item.kvtags.Any(tag => tag.key == "name" && tag.value == name) ? item : null;
+    }
+
     internal static async Task<JsonObject> CheckModsAsync(SteamClient client, JsonArray mods, CancellationToken ct)
     {
         if (mods.Count is < 1 or > 8) throw new ArgumentException("每批可检查 1–8 个模组");
-        var service = client.GetHandler<SteamUnifiedMessages>()!.CreateService<PublishedFile>();
         var results = new JsonObject();
         foreach (var mod in mods)
         {
             var name = mod!["id"]!.GetValue<string>();
-            if (name.Length is < 1 or > 128) throw new ArgumentException("无效的模组名称");
-            var request = new CPublishedFile_QueryFiles_Request {
-                appid = 1281930, creator_appid = 1281930, page = 1, numperpage = 2,
-                filetype = 0, return_kv_tags = true, return_metadata = true
-            };
-            request.required_kv_tags.Add(new() { key = "name", value = name });
-            var response = await service.QueryFiles(request).ToTask().WaitAsync(ct);
-            if (response.Result != EResult.OK) throw new IOException($"Steam 工坊查询失败：{response.Result}");
             results[name] = null;
-            if (response.Body.total != 1 || response.Body.publishedfiledetails.Count != 1) continue;
-            var item = response.Body.publishedfiledetails[0];
-            if (item.consumer_appid != 1281930 || item.publishedfileid == 0 || item.banned) continue;
+            var item = await FindModAsync(client, name, ct);
+            if (item == null) continue;
             string? Tag(string key) => item.kvtags.FirstOrDefault(tag => tag.key == key)?.value;
-            if (Tag("name") != name) continue;
             var latest = CompatibleModVersion(Tag("versionsummary"), Tag("modloaderversion"), Tag("version"), mod["loader"]?.GetValue<string>());
             if (latest == null || !Version.TryParse(mod["version"]?.GetValue<string>(), out var installed)) continue;
             results[name] = new JsonObject { ["id"] = item.publishedfileid.ToString(), ["version"] = latest.ToString(), ["update"] = latest > installed };
