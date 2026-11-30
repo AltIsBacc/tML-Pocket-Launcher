@@ -1,6 +1,7 @@
-import { Badge } from '../../components/ui';
+import { Badge, Button, Icon } from '../../components/ui';
 import { useTranslation } from '../../i18n';
 import type { NativeMod } from '../../native/models';
+import { useLauncher } from '../../state/launcher';
 
 const STATUS_LABELS = {
   missing: '缺失',
@@ -11,6 +12,7 @@ const STATUS_LABELS = {
 
 export function ModDependencies({ mod }: { mod: NativeMod }) {
   const { t } = useTranslation();
+  const { openWorkspace } = useLauncher();
   if (mod.error) return <p>{mod.error}</p>;
   if (!mod.dependencies)
     return <p>{mod.deps.length ? mod.deps.join(t('、')) : t('没有声明依赖。')}</p>;
@@ -38,6 +40,15 @@ export function ModDependencies({ mod }: { mod: NativeMod }) {
                 .filter(Boolean)
                 .join(' · ')}
             </small>
+          )}
+          {dependency.status === 'missing' && (
+            <Button
+              aria-label={t('前往下载 {name}', { name: dependency.name })}
+              onClick={() => openWorkspace('resource-mods', dependency.name)}
+            >
+              <Icon name="download" />
+              {t('前往下载')}
+            </Button>
           )}
         </li>
       ))}

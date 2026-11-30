@@ -322,7 +322,7 @@ function Header() {
   );
 }
 function PageContent() {
-  const { state, motionEnabled, nativeMode, nativeWorkspace } = useLauncher();
+  const { state, motionEnabled, nativeMode, nativeWorkspace, workshopDependency } = useLauncher();
   const content = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const positions = useRef(new Map<string, number>());
@@ -390,7 +390,7 @@ function PageContent() {
           ) : nativeWorkspace === 'resource-versions' ? (
             <NativeReleaseCatalog />
           ) : nativeWorkspace === 'resource-mods' ? (
-            <NativeWorkshopCatalog appId={1281930} />
+            <NativeWorkshopCatalog key={workshopDependency || 'mods'} appId={1281930} dependency={workshopDependency} />
           ) : nativeWorkspace === 'resource-assets' ? (
             <NativeWorkshopCatalog appId={105600} />
           ) : nativeWorkspace === 'resource-packs' ? (

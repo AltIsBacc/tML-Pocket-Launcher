@@ -7,7 +7,7 @@ using SteamKit2.Internal;
 
 namespace MobileLauncher.Stores;
 
-internal sealed record WorkshopQuery(uint AppId, string Sort, uint Page, uint PageSize, string? Search = null, string? Category = null, string? Version = null, string? Language = null, uint Days = 90);
+internal sealed record WorkshopQuery(uint AppId, string Sort, uint Page, uint PageSize, string? Search = null, string? Category = null, string? Version = null, string? Language = null, uint Days = 90, bool MatchModName = false);
 
 internal static class WorkshopService
 {
@@ -59,6 +59,15 @@ internal static class WorkshopService
             search_text = query.Search?.Trim() ?? ""
         };
         if (!string.IsNullOrWhiteSpace(query.Category)) request.requiredtags.Add(query.Category.Trim());
+        if (query.MatchModName)
+        {
+            if (query.AppId != 1281930 || string.IsNullOrWhiteSpace(query.Search))
+                throw new ArgumentException("请输入模组内部名称", nameof(query.Search));
+            request.search_text = "";
+            request.return_kv_tags = true;
+            request.return_children = true;
+            request.required_kv_tags.Add(new() { key = "name", value = query.Search.Trim() });
+        }
         if (query.Version is not null) request.requiredtags.Add(query.Version);
         if (query.Language is not null) request.requiredtags.Add(query.Language);
         return request;
@@ -75,6 +84,8 @@ internal static class WorkshopService
         var service = unified.CreateService<PublishedFile>();
         var response = await service.QueryFiles(BuildQueryRequest(query)).ToTask().WaitAsync(ct);
         if (response.Result != EResult.OK) throw new IOException($"Steam 工坊查询失败：{response.Result}");
+        if (query.MatchModName && response.Body.total == 0)
+            return await QueryAsync(client, query with { MatchModName = false }, ct);
 
         var items = new JsonArray();
         foreach (var item in response.Body.publishedfiledetails)

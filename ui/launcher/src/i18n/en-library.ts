@@ -192,6 +192,8 @@ const english: Record<string, string> = {
   内置触控: 'Built-in touch controls',
   '查看 {name} 的依赖': 'View dependencies for {name}',
   '{name} · 模组依赖': '{name} · Mod dependencies',
+  '前往下载 {name}': 'Find download for {name}',
+  前往下载: 'Find download',
   '根据已安装模组和启用状态检查。':
     'Dependency status reflects which mods are installed and enabled.',
   依赖: 'Dependencies',

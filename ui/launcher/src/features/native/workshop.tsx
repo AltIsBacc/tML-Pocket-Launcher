@@ -134,7 +134,7 @@ const TML_LANGUAGES = [
   'Polish',
 ];
 
-export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
+export function NativeWorkshopCatalog({ appId, dependency }: { appId: WorkshopApp; dependency?: string }) {
   const { t, locale } = useTranslation();
   const launcher = useLauncher();
   const { nativeState, notify } = launcher;
@@ -142,10 +142,10 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
   const { account } = useSteam();
   const scope = account ? JSON.stringify([account.phase, account.account]) : undefined;
   const opened = useRef(false);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(dependency ?? '');
   const [projectId, setProjectId] = useState('');
   const [sort, setSort] = useState<SortMode>('popular');
-  const [days, setDays] = useState(90);
+  const [days, setDays] = useState(dependency ? 0 : 90);
   const [category, setCategory] = useState('');
   const [resourceType, setResourceType] = useState<'worlds' | 'packs'>('worlds');
   const [version, setVersion] = useState('');
@@ -167,6 +167,7 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
     category?: string;
     version?: string;
     language?: string;
+    matchModName?: boolean;
   }>(null);
   useEffect(
     () => () => {
@@ -189,6 +190,7 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
         : {
             appId,
             search: query.trim(),
+            matchModName: dependency && query.trim() === dependency ? true : undefined,
             sort: sortOverride,
             days: daysOverride,
             category: category || undefined,
@@ -216,6 +218,11 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
         }
         if (token === generation.current) {
           activeQuery.current = filters;
+          if (!append && filters.matchModName && value.total === 1 && value.items.length === 1 &&
+              value.items[0].keyValues?.name === dependency) {
+            setDetail(value.items[0]);
+            setProjectId(value.items[0].id);
+          }
           setResult((previous) => {
             const items = append ? [...(previous?.items ?? [])] : [];
             const seen = new Set(items.map((item) => item.id));
@@ -240,6 +247,7 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
       appId,
       category,
       days,
+      dependency,
       language,
       loading,
       loadingMore,
@@ -255,10 +263,10 @@ export function NativeWorkshopCatalog({ appId }: { appId: WorkshopApp }) {
     if (appId !== 1281930 || opened.current || nativeState?.busy) return;
     const timer = window.setTimeout(() => {
       opened.current = true;
-      void search(1, 'popular', 90, true);
+      void search(1, 'popular', dependency ? 0 : 90, true);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [appId, nativeState?.busy, search]);
+  }, [appId, dependency, nativeState?.busy, search]);
 
   const openDetail = async (item: WorkshopItem) => {
     if (loading || loadingMore || nativeState?.busy) return;

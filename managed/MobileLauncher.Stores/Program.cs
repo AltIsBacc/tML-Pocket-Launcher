@@ -74,7 +74,8 @@ async Task HandleAsync(TcpClient socket)
                             data["category"]?.GetValue<string>(),
                             data["version"]?.GetValue<string>(),
                             data["language"]?.GetValue<string>(),
-                            data["days"]?.GetValue<uint>() ?? 90),
+                            data["days"]?.GetValue<uint>() ?? 90,
+                            data["matchModName"]?.GetValue<bool>() ?? false),
                         token), ct);
                     break;
                 case "workshop.checkMods":
