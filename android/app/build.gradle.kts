@@ -81,8 +81,8 @@ android {
         applicationId = "app.com.tmlpocket"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1040424
-        versionName = "0.1.13"
+        versionCode = 1040425
+        versionName = "0.1.15"
 
         externalNativeBuild {
             cmake {
