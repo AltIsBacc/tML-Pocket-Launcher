@@ -44,24 +44,26 @@ function releaseAnnouncement(release, edition) {
     };
 }
 
-function renderAnnouncement(item, edition) {
+function renderAnnouncement(item, edition, first) {
     const links = item.links.map(({ label, url }) => {
         if (new URL(url).protocol !== 'https:') throw new Error('Announcement links must use HTTPS');
         return `<a class="text-link" href="${escapeHtml(url)}">${escapeHtml(label)} <span aria-hidden="true">↗</span></a>`;
     });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(item.date)) throw new Error('Invalid announcement date');
     return `
-                    <article class="news-item">
-                        <div class="news-meta">
+                    <details class="news-item" data-kind="${item.category === edition.stable || item.category === edition.preview ? 'release' : 'development'}"${first ? ' open' : ''}>
+                      <summary>
+                        <span class="news-meta">
                             <time datetime="${item.date}">${edition.date(item.date)}</time>
                             <span>${escapeHtml(item.category)}</span>
-                        </div>
-                        <div>
-                            <h3>${escapeHtml(item.title)}</h3>
-                            ${item.body ? `<p>${escapeHtml(item.body)}</p>` : ''}
+                        </span>
+                        <h3>${escapeHtml(item.title)}</h3>
+                      </summary>
+                        <div class="news-body">
+                            ${(item.body ?? '').split(/\n\s*\n/).filter(Boolean).map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join('')}
                             ${links.join(' ')}
                         </div>
-                    </article>`;
+                    </details>`;
 }
 
 function replaceSection(html, section, content) {
@@ -113,7 +115,7 @@ for (const edition of editions) {
     const template = await readFile(new URL(edition.file, site), 'utf8');
     const items = [...releases.slice(0, 8).map(release => releaseAnnouncement(release, edition)), ...editorial[edition.locale]]
         .sort((a, b) => b.date.localeCompare(a.date));
-    const html = replaceSection(template, 'announcements', items.map(item => renderAnnouncement(item, edition)).join(''));
+    const html = replaceSection(template, 'announcements', items.map((item, index) => renderAnnouncement(item, edition, index === 0)).join(''));
     await writeFile(resolve(output, `news-${edition.locale}.json`), JSON.stringify(items));
     await writeFile(resolve(output, edition.file), preferred ? addDownload(html, edition) : html);
 }

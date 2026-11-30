@@ -36,3 +36,21 @@
         }
     });
 })();
+
+(() => {
+    const filters = document.querySelector('.news-filters');
+    const entries = [...document.querySelectorAll('.news-item')];
+    if (!entries.some(entry => entry.dataset.kind === 'release') ||
+        !entries.some(entry => entry.dataset.kind === 'development')) return;
+
+    filters.hidden = false;
+    const buttons = [...filters.querySelectorAll('button')];
+    for (const button of buttons) {
+        button.addEventListener('click', () => {
+            for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
+            for (const entry of entries) {
+                entry.hidden = button.dataset.filter !== 'all' && entry.dataset.kind !== button.dataset.filter;
+            }
+        });
+    }
+})();

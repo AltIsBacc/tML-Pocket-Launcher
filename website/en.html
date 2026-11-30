@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101712">
+    <meta name="theme-color" content="#f7f4ec">
     <meta name="description" content="Run tModLoader on Android with tML Pocket Launcher. Find installation instructions, downloads and project updates.">
     <title>tML Pocket Launcher · Android launcher</title>
     <link rel="icon" href="./assets/launcher-icon.png" type="image/png">
@@ -33,6 +33,7 @@
         <section class="hero" aria-labelledby="hero-title">
             <div class="wrap hero-layout">
                 <div class="hero-copy">
+                    <p class="platform">Android 9+ <b>/</b> ARM64</p>
                     <h1 id="hero-title"><span>tModLoader</span><br><em>in your pocket.</em></h1>
                     <p>Play modded Terraria on Android. Import your copy of the game, add your mods and arrange the touch controls to suit the way you play.</p>
                     <div class="hero-actions">
@@ -41,7 +42,6 @@
                         <!-- download:end -->
                         <a class="button secondary" href="#news">Updates</a>
                     </div>
-                    <p class="platform"><span aria-hidden="true"></span> Android 9+ <b>·</b> ARM64 <b>·</b> In development</p>
                 </div>
                 <figure class="preview">
                     <a class="preview-frame" href="./assets/launcher-preview.webp" aria-label="Enlarge the launcher screenshot">
@@ -68,9 +68,14 @@
         </section>
 
         <section class="news" id="news" aria-labelledby="news-title">
-            <div class="wrap">
+            <div class="wrap news-layout">
                 <div class="section-heading">
                     <h2 id="news-title">Updates</h2>
+                    <div class="news-filters" hidden role="group" aria-label="Filter updates">
+                        <button type="button" data-filter="all" aria-pressed="true">All updates</button>
+                        <button type="button" data-filter="release" aria-pressed="false">Releases</button>
+                        <button type="button" data-filter="development" aria-pressed="false">Development</button>
+                    </div>
                     <a class="text-link" href="https://github.com/FireworkSky/tML-Pocket-Launcher/releases">All releases <span aria-hidden="true">↗</span></a>
                 </div>
                 <div class="news-list">
@@ -82,14 +87,17 @@
 
         <section class="wrap install" id="install" aria-labelledby="install-title">
             <div class="install-copy">
-                <h2 id="install-title">Install the launcher</h2>
+                <h2 id="install-title">Your first launch</h2>
                 <p>You’ll need an ARM64 device running Android 9 or later and game files from your own copy of Terraria.</p>
+                <ol class="steps">
+                    <li>Install the ARM64 APK.</li>
+                    <li>Open Games and add the files from your copy of Terraria.</li>
+                    <li>Choose Prepare game on Home to install a compatible tModLoader version, then launch.</li>
+                </ol>
             </div>
             <div class="install-actions">
                 <!-- install:start -->
-                <span class="button pending-download" role="link" aria-disabled="true">APK download · Coming soon</span>
-                <p>There’s no public APK yet. You can build the launcher from source.</p>
-                <a class="button primary" href="https://github.com/FireworkSky/tML-Pocket-Launcher/blob/main/README.en.md#build">Build from source <span aria-hidden="true">↗</span></a>
+                <a class="button primary" href="https://github.com/FireworkSky/tML-Pocket-Launcher/releases/latest">Get the latest release <span aria-hidden="true">↗</span></a>
                 <!-- install:end -->
                 <a class="text-link" href="https://github.com/FireworkSky/tML-Pocket-Launcher/blob/main/README.en.md#quick-start">Quick start <span aria-hidden="true">↗</span></a>
             </div>
