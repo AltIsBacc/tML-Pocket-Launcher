@@ -637,6 +637,7 @@ UI: {
 	Advanced: Advanced
 	Aim: Aim
 	AimAndUse: Aim and use
+	MouseLeftClick: Left click
 	MouseRightClick: Right click
 	AimDistance: Aim distance
 	AimMode: Aim Mode

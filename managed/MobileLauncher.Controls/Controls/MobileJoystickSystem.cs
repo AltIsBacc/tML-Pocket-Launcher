@@ -74,16 +74,19 @@ public partial class MobileJoystickSystem : MobileSystem
 
 	private static void EnsureSmartCursorMiningInput(On_Player.orig_ItemCheck orig, Player player)
 	{
+		bool mobileBag = Main.playerInventory && MobileInventorySystem.Active;
 		if (player.whoAmI == Main.myPlayer && MobileJoystickInput.EnabledThisFrame
-			&& MobileJoystickInput.SmartCursorToolUseHeld && !Main.playerInventory && !Main.mapFullscreen
+			&& MobileJoystickInput.SmartCursorToolUseHeld && !MobileWorldInteraction.DirectUseHeld
+			&& !MobileJoystickPlayer.CursorUseApplied && !Main.mapFullscreen
 			&& !Main.ingameOptionsWindow && !Main.inFancyUI && player.talkNPC < 0
-			&& Main.mouseItem.IsAir && !MobileInventorySystem.BlocksWorldUse) {
+			&& (mobileBag || !Main.playerInventory && Main.mouseItem.IsAir && !MobileInventorySystem.BlocksWorldUse)) {
 			player.delayUseItem = false;
 			player.controlUseItem = true;
 			if (MobileJoystickInput.AttackJustPressed) player.releaseUseItem = true;
 			player.mouseInterface = false;
 			Main.blockMouse = false;
 		}
+		MobileWorldInteraction.BeforeItemCheck(player);
 		orig(player);
 	}
 
@@ -97,9 +100,23 @@ public partial class MobileJoystickSystem : MobileSystem
 	private static Vector2 DrawNativeCursorBorder(On_Main.orig_DrawThickCursor orig, bool smart)
 		=> CanDrawNativeCursor ? orig(smart) : Vector2.Zero;
 
+	private static bool ShowInventoryControls => MobileJoystickInput.InventoryGameplayControls;
+
 	private static void DrawTitleCursor(On_Main.orig_Draw orig, Main main, GameTime time)
 	{
 		orig(main, time);
+		if (ShowInventoryControls || MobileInventorySystem.Active && !Main.hideUI && !Main.mapFullscreen) {
+			// Interface layers may stop before the inventory drag/tooltip layer.
+			// Draw this HUD in the same final, physical-pixel pass as the keyboard button.
+			Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+				DepthStencilState.None, RasterizerState.CullCounterClockwise);
+			try {
+				if (ShowInventoryControls) MobileControlsSession.Get<MobileJoystickSystem>().DrawControls(inventoryOverlay: true);
+				if (MobileInventorySystem.Active)
+					MobileControlsSession.Get<MobileInventorySystem>().DrawInventoryForeground();
+			}
+			finally { Main.spriteBatch.End(); }
+		}
 		MobileKeyboardButton.Draw(Main.spriteBatch);
 		if (!Main.gameMenu || HideNativeCursor || TextureAssets.Cursors[0]?.IsLoaded != true) return;
 		Vector2 cursor = MobileTrackpad.ScreenPosition;
@@ -139,25 +156,26 @@ public partial class MobileJoystickSystem : MobileSystem
 		}
 
 		int mouseTextIndex = layers.FindIndex(layer => layer.Name.Equals("Vanilla: Mouse Text"));
-		if (mouseTextIndex == -1) {
-			return;
-		}
+		// Some UI mods replace the vanilla tooltip layer. Keep the controls in
+		// the interface list when that optional insertion point is absent.
+		if (mouseTextIndex == -1) mouseTextIndex = layers.Count;
 
 		layers.Insert(mouseTextIndex, new LegacyGameInterfaceLayer(
 			"MobileJoystick: Mobile Touch Controls",
 			() => {
-				DrawControls();
+				if (!ShowInventoryControls) DrawControls();
 				MobilePerformanceHud.Draw(Main.spriteBatch);
 				return true;
 			},
 			InterfaceScaleType.None));
 	}
 
-	private void DrawControls()
+	internal void DrawControls(bool inventoryOverlay = false)
 	{
 		MobileJoystickConfig config = MobileJoystickConfig.Instance;
 		bool editingHud = MobileMenuSystem.DrawingEditorHud;
-		if ((!MobileJoystickInput.EnabledThisFrame && !editingHud) || config == null || MobileMenuSystem.UsesDirectEditorTouch && !MobileMenuSystem.EditingInterfaceLayout
+		if (config == null || !editingHud && (!config.EnableMobileControls || !MobileJoystickInput.EnabledThisFrame && !inventoryOverlay)
+			|| MobileMenuSystem.UsesDirectEditorTouch && !MobileMenuSystem.EditingInterfaceLayout
 			|| editingHud && (Main.LocalPlayer.dead || Main.LocalPlayer.ghost || Main.LocalPlayer.talkNPC >= 0)) {
 			return;
 		}
@@ -165,10 +183,13 @@ public partial class MobileJoystickSystem : MobileSystem
 		SpriteBatch spriteBatch = Main.spriteBatch;
 		BeginSmoothControls(spriteBatch);
 		MobileControlLayout layout = editingHud ? MobileJoystickLayout.CreateControlsLayout(config, Main.screenWidth, Main.screenHeight) : MobileJoystickInput.Layout;
+		if (inventoryOverlay && (!MobileJoystickInput.EnabledThisFrame || layout.Buttons == null))
+			layout = MobileJoystickInput.CreateLayout(config);
 		Color color = Color.White * config.Opacity;
 
         foreach (MobileControlStick stick in layout.Sticks) {
-			if (!MobileJoystickInput.IsStickAvailable(stick) || stick.Role == MobileJoystickRole.Grapple) continue;
+			if (stick.Role == MobileJoystickRole.Grapple) continue;
+			if (inventoryOverlay ? MobileJoystickInput.ControlsHidden || stick.Radius <= 0f : !MobileJoystickInput.IsStickAvailable(stick)) continue;
             bool moving = stick.Role == MobileJoystickRole.Move;
             bool active = moving ? MobileJoystickInput.MoveStick == stick : MobileJoystickInput.AimStick == stick;
             Vector2 offset = !active ? Vector2.Zero : moving ? MobileJoystickInput.JoystickVector : MobileJoystickInput.AttackKnobOffset;
@@ -184,7 +205,7 @@ public partial class MobileJoystickSystem : MobileSystem
         }
 
 		foreach (MobileControlButton button in layout.Buttons) {
-			if (!MobileJoystickInput.IsButtonAvailable(button)) continue;
+			if (inventoryOverlay ? !MobileJoystickInput.ShowOnInventoryOverlay(button) : !MobileJoystickInput.IsButtonAvailable(button)) continue;
 			if (button.Launcher != null) { LauncherControlArtwork.Draw(spriteBatch, button, color); continue; }
 			if (button.Id == null && button.Action is MobileControlAction.Inventory or MobileControlAction.Settings) {
 				continue;
@@ -271,8 +292,8 @@ public partial class MobileJoystickSystem : MobileSystem
 		if (MobileJoystickInput.GrappleHeld) {
 			Vector2 origin = MobileWorldInteraction.ToScreen(Main.LocalPlayer.MountedCenter);
 			Vector2 target = origin + MobileJoystickInput.ActiveGrapple.Direction * MobileJoystickInput.CharacterAimRadius;
-			target.X = MathHelper.Clamp(target.X, 0f, Main.screenWidth - 1f);
-			target.Y = MathHelper.Clamp(target.Y, 0f, Main.screenHeight - 1f);
+			target.X = MathHelper.Clamp(target.X, 0f, PlayerInput.RealScreenWidth - 1f);
+			target.Y = MathHelper.Clamp(target.Y, 0f, PlayerInput.RealScreenHeight - 1f);
 			DrawTouchCrosshair(spriteBatch, target, layout.Scale, Color.White);
 		}
 
@@ -366,8 +387,10 @@ public partial class MobileJoystickSystem : MobileSystem
 			return;
 		}
 
-		float textScale = MathHelper.Clamp(layout.Scale * 0.5f, .78f, 1.02f) * MobileUiMetrics.FontScale;
-		Vector2 position = new(Main.screenWidth * 0.5f, Main.screenHeight * 0.705f);
+		float textScale = 1.5f * MathHelper.Clamp(layout.Scale * 0.5f, .78f, 1.02f) * MobileUiMetrics.FontScale;
+		float measuredWidth = FontAssets.MouseText.Value.MeasureString(text).X;
+		if (measuredWidth > 0f) textScale = Math.Min(textScale, PlayerInput.RealScreenWidth * .92f / measuredWidth);
+		Vector2 position = new(PlayerInput.RealScreenWidth * 0.5f, PlayerInput.RealScreenHeight * 0.705f);
 		Utils.DrawBorderString(spriteBatch, text, position, Color.White * MobileJoystickInput.StatusTextOpacity, textScale, 0.5f, 0.5f);
 	}
 

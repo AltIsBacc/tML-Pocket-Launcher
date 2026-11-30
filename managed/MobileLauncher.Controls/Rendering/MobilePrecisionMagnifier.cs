@@ -113,22 +113,10 @@ internal sealed class MobilePrecisionMagnifier : MobileSystem
 		Vector2 offset = lens.HasValue ? lens.Value.Location.ToVector2() - sampled.Value.Location.ToVector2() * ratio : Vector2.Zero;
 		Vector2 marker = point * ratio + offset;
 		bool gridVisible = UsesPrecisionGrid(Main.LocalPlayer.HeldItem, MobileJoystickInput.SmartCursorEnabled);
-		if (!gridVisible) {
-			bool interact = !lens.HasValue && MobileJoystickInput.AimAndUseMode && MobileInteractionArtwork.HasTarget;
-			string texture = interact ? "WorldInteractCursor" : MobileJoystickInput.AimAndUseMode || lens.HasValue ? "AimReticle" : "WorldAimCross";
-			MobileJoystickConfig config = MobileJoystickConfig.Instance;
-			float size = texture == "WorldAimCross" ? config?.AimCrosshairSize ?? 36f : config?.AimReticleSize ?? 28f;
-			if (DefaultControlTextures.TryDraw(batch, texture, marker, size * scale, AimColor)) return;
-			// Older external packs keep their existing circle and button-hand mappings.
-			if (interact && DefaultControlTextures.TryDraw(batch, "PhoneInteractGlyph", marker, size * scale, AimColor)) return;
-			if (texture == "AimReticle" || interact) {
-				NativeControlTheme.Reticle(batch, marker, size * scale, AimColor);
-				return;
-			}
-			// The game's smart-cursor outline is a cross without a button surface.
-			Texture2D cross = TextureAssets.Cursors[16].Value;
-			batch.Draw(cross, marker, null, AimColor, 0, cross.Size() * .5f,
-				size * scale / Math.Max(cross.Width, cross.Height), SpriteEffects.None, 0);
+		if (MobileJoystickInput.SmartCursorEnabled) {
+			float diameter = (MobileJoystickConfig.Instance?.AimReticleSize ?? 28f) * scale;
+			if (!DefaultControlTextures.TryDraw(batch, "AimReticle", marker, diameter, AimColor))
+				NativeControlTheme.Reticle(batch, marker, diameter, AimColor);
 			return;
 		}
 		Vector2 world = MobileWorldInteraction.ToWorld(point);

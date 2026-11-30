@@ -1302,7 +1302,7 @@ public partial class MobileMenuSystem : MobileSystem
 			string texture = string.IsNullOrWhiteSpace(control.TextureName)
 				? MobileJoystickLayout.GetDefaultTexture(control.Kind == MobileCustomControlKind.RadialMenu ? MobileControlAction.RadialMenu : control.Action)
 				: control.TextureName;
-			if (control.Action == MobileControlAction.AimModeToggle) texture = MobileJoystickInput.AimAndUseMode ? "AimUseMode" : "AimOnlyMode";
+			if (control.Action == MobileControlAction.AimModeToggle) texture = MobileJoystickInput.AimAndUseMode ? "AimUseMode" : "PhoneInteractGlyph";
 			if (control.Action == MobileControlAction.TargetLockToggle) texture = MobileJoystickInput.TargetLockEnabled ? "TargetLockOff" : "TargetLockOn";
 			if (control.Action == MobileControlAction.SmartCursor) texture = MobileJoystickInput.SmartCursorEnabled ? "SmartCursorOff" : "SmartCursor";
 			if (control.Action is MobileControlAction.Interact or MobileControlAction.UseItem) texture = "ItemButtonFrame";

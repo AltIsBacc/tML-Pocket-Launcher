@@ -21,12 +21,12 @@ public partial class MobileInventorySystem : MobileSystem
 	private int touchId = -1, selectedSlot = -1;
 	private bool nativeView, wasOpen, pointerDown, pointerPressed, pointerReleased, pointerCancelled, used, touchInput, nativeClickConsumed;
 	private bool pointerNeedsRelease;
+	private bool closeButtonHeld;
 	private bool suppressOpeningPointer;
 	private Vector2 pointer, pointerReleasePosition;
+	private Vector2? pendingTouchPress;
 	private ulong inputVersion, drawnVersion;
 	private MobileInventoryLayout layout;
-	// Touch dispatch runs before drawing. Only the controls in the displayed frame can claim a contact.
-	private readonly List<Rectangle> visibleElements = new();
 	private readonly Dictionary<string, Texture2D> textures = new();
 	private readonly Item[] trashSlot = { new Item() };
 	private static string T(string key) => MobileSettingsCatalog.Text(key);
@@ -40,10 +40,10 @@ public partial class MobileInventorySystem : MobileSystem
 	internal static bool Active => Main.playerInventory && !Main.gameMenu && !Main.ingameOptionsWindow && !Main.inFancyUI
 		&& CanEditMobileInventory && !MobileMenuSystem.EditingInterfaceLayout;
 	internal static bool BlocksControl(Vector2 point) => Active && Instance.HitArea(point);
-	internal static bool AllowsWorldItem => !Main.playerInventory || Active && !Instance.inventoryToolsOpen
+	internal static bool AllowsWorldItem => !Active || !Instance.inventoryToolsOpen
 		&& !Instance.craftingCategoryOpen && !Instance.splitSource.HasValue && !Instance.dragSource.HasValue;
 	internal static bool MinimapVisible => Instance.rightPage < 0 && !MobileShop && !Main.InReforgeMenu;
-	internal static bool OwnsContact(int id) => Active && Instance.touchId >= 0 && Instance.touchId == id;
+	internal static bool OwnsContact(int id) => id >= 0 && Active && (Instance.touchId == id || Instance.worldUseFinger == id);
 	internal static void OpenedFromControl()
 	{
 		// The newly visible bag tab must not receive the press that opened it.
@@ -51,41 +51,44 @@ public partial class MobileInventorySystem : MobileSystem
 		Instance.pointerNeedsRelease = true;
 	}
 	internal static bool BlocksWorldUse => Active && (Instance.dragSource.HasValue || Instance.touchId >= 0
-		|| Instance.HitArea(Instance.pointer));
+		|| (Instance.pointerDown && Instance.HitArea(Instance.pointer))
+		|| Instance.HitArea(new Vector2(Main.mouseX, Main.mouseY)));
+	private static readonly float[] CloseIconAngles = { MathHelper.PiOver4, -MathHelper.PiOver4 };
+	private static Rectangle CloseButtonBounds {
+		get {
+			int width = PlayerInput.RealScreenWidth, height = PlayerInput.RealScreenHeight;
+			int size = Math.Min(Math.Min(width, height), Math.Max(44, height / 13));
+			return new Rectangle((width - size) / 2, Math.Max(0, height - size - Math.Max(4, height / 36)), size, size);
+		}
+	}
+	internal static bool IsCloseButton(Vector2 position) => Active && CloseButtonBounds.Contains(position.ToPoint());
 	private bool HitArea(Vector2 p)
 	{
+		if (IsCloseButton(p)) return true;
+		if (MobileCalamityUiSystem.IsMobileMachineSlot(p) || !Main.mouseItem.IsAir && MobileCalamityUiSystem.IsPowerCellSlot(p)) return true;
 		if (MobileExternalUiSystem.BlocksInventory(p)) return false;
-		var l = new MobileInventoryLayout(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
 		Point point = p.ToPoint();
-		foreach (var bounds in visibleElements) if (bounds.Contains(point)) return true;
-		for (int i = 0; i < 3; i++) if (l.LeftTab(i).Contains(point)) return true;
-		if (splitSource.HasValue && (l.PlacedBounds(MobileInterfaceRegion.StackSplit).Contains(point) || SplitTouchBounds.Contains(point))) return true;
-		if (recipeDetailsOpen && recipeDetailsBounds.Contains(point)) return true;
-		if (MobileCalamityUiSystem.DifficultyAvailable && l.DifficultyButton.Contains(point)) return true;
-		if (leftPage == 0) {
-			if (l.PlacedBounds(MobileInterfaceRegion.InventoryItems).Contains(point)
-				|| l.Within(MobileInterfaceRegion.CoinAmmo, 572, 40, 94, 214).Contains(point)
-				|| l.Within(MobileInterfaceRegion.InventoryActions, 8, 260, 548, 62).Contains(point)
-				|| inventoryToolsOpen && l.InventoryTools.Contains(point)) return true;
-		}
-		else if (l.PlacedBounds(leftPage == 1 ? MobileInterfaceRegion.Housing : MobileInterfaceRegion.Pvp).Contains(point)) return true;
-		if (MobileShop) return l.ShopArea.Contains(point);
-		if (Main.InReforgeMenu) return l.PlacedBounds(MobileInterfaceRegion.Reforge).Contains(point);
-		if (!guideSession && (l.RightTab(0).Contains(point) || l.RightTab(1).Contains(point)
-			|| Main.LocalPlayer.chest != -1 && l.RightTab(2).Contains(point))) return true;
-		return rightPage switch {
-			0 => l.PlacedBounds(MobileInterfaceRegion.Crafting).Contains(point),
-			1 => l.PlacedBounds(MobileInterfaceRegion.Equipment).Contains(point)
-				|| l.WithinRight(MobileInterfaceRegion.InventoryActions, 54, 314, 400, 28).Contains(point),
-			2 when Main.LocalPlayer.chest != -1 => l.PlacedBounds(MobileInterfaceRegion.Container).Contains(point),
-			_ => false
-		};
+		foreach (Rectangle area in visibleHitAreas) if (area.Contains(point)) return true;
+		return recipeDetailsOpen && recipeDetailsBounds.Contains(point)
+			|| splitSource.HasValue && (SplitPanel.Contains(point) || SplitTouchBounds.Contains(point))
+			|| inventoryToolsOpen && layout.InventoryTools.Contains(point)
+			|| craftingCategoryOpen && layout.CraftCategoryPanel(craftingExpanded).Contains(point);
+	}
+
+	// Publish only complete frames. Input, including drop-on-release, uses the same
+	// physical rectangles as the controls that were last visible to the player.
+	private HashSet<Rectangle> visibleHitAreas = new(), drawingHitAreas = new();
+	private bool recordingHitAreas;
+	private void RecordHitArea(Rectangle area)
+	{
+		if (recordingHitAreas && area.Width > 0 && area.Height > 0) drawingHitAreas.Add(area);
 	}
 
 	public override void Load()
 	{
 		if (!Main.dedServ) On_Main.DoDraw_UpdateCameraPosition += UpdateInventoryCamera;
 		if (!Main.dedServ) On_Main.DrawInventory += DrawInventory;
+		if (!Main.dedServ) IL_Main.DrawInterface_38_MouseCarriedObject += FilterTouchCarriedIcon;
 		if (!Main.dedServ) On_Main.CanPauseGame += CanPauseInventoryUse;
 	}
 	public override void Unload()
@@ -100,6 +103,7 @@ public partial class MobileInventorySystem : MobileSystem
 		if (!Main.dedServ) On_Main.DoDraw_UpdateCameraPosition -= UpdateInventoryCamera;
 		inventoryCamera.Reset();
 		if (!Main.dedServ) On_Main.DrawInventory -= DrawInventory;
+		if (!Main.dedServ) IL_Main.DrawInterface_38_MouseCarriedObject -= FilterTouchCarriedIcon;
 		if (!Main.dedServ) On_Main.CanPauseGame -= CanPauseInventoryUse;
 		textures.Clear();
 		recipeDetailsClip.Dispose();
@@ -131,12 +135,19 @@ public partial class MobileInventorySystem : MobileSystem
 		RaiseFargoInventoryPanels(layers);
 		foreach (var layer in layers)
 			if (layer.Name is "Vanilla: Settings Button" or "Vanilla: Info Accessories Bar" || (!MinimapVisible && (layer.Name == "Vanilla: Resource Bars" || layer.Name == "Vanilla: Map / Minimap"))) layer.Active = false;
-		// Foreign panels are normally drawn after Vanilla inventory. The held
-		// material must remain visible while crossing their query slots.
-		layers.Add(new LegacyGameInterfaceLayer("MobileJoystick: Inventory Drag", () => {
-			if (Active) DrawInventoryDragPreview();
-			return true;
-		}, InterfaceScaleType.None));
+	}
+
+	internal void DrawInventoryForeground()
+	{
+		MobileCalamityUiSystem.DrawBatteryPanels(Main.spriteBatch);
+		DrawInventoryDragPreview();
+		Rectangle close = CloseButtonBounds;
+		InventorySurface(close, "Tool", Color.White);
+		Vector2 origin = close.Center.ToVector2();
+		var pixel = TextureAssets.MagicPixel.Value;
+		Vector2 bar = new(close.Width * .55f, Math.Max(2f, close.Width * .065f));
+		foreach (float angle in CloseIconAngles)
+			Main.spriteBatch.Draw(pixel, origin, new Rectangle(0, 0, 1, 1), Color.White, angle, new Vector2(.5f), bar, SpriteEffects.None, 0f);
 	}
 
 	// Called after the controls' single touch sample in PostUpdateInput.
@@ -144,6 +155,9 @@ public partial class MobileInventorySystem : MobileSystem
 	{
 		inputVersion++;
 		if (Main.ingameOptionsWindow || MobileMenuSystem.EditingInterfaceLayout) {
+			pendingTouchPress = null;
+			closeButtonHeld = false;
+			ClearWorldUse();
 			// Never deliver a menu contact (or a release from a previous drag) to an inventory slot.
 			pointerDown = pointerPressed = pointerReleased = touchInput = dragging = splitSliding = false;
 			touchId = -1;
@@ -161,17 +175,23 @@ public partial class MobileInventorySystem : MobileSystem
 		UpdateGuideSession();
 		pointerCancelled = false;
 		if (!Main.playerInventory || !Main.hasFocus) {
+			if (!Main.playerInventory) {
+				visibleHitAreas.Clear();
+				lastChest = -1;
+				if (rightPage == 2) rightPage = 1;
+			}
 			suppressOpeningPointer = false;
 			if (!Main.hasFocus) pointerNeedsRelease = true;
-			visibleElements.Clear();
-			wasOpen = nativeView = pointerDown = false;
+			pendingTouchPress = null;
+			closeButtonHeld = wasOpen = nativeView = pointerDown = false;
 			pointerPressed = pointerReleased = touchInput = false;
 			touchId = -1;
 			CancelInventoryGesture();
 			return;
 		}
-		if (!Active) CancelInventoryGesture();
+		if (!Active) { closeButtonHeld = false; CancelInventoryGesture(); }
 		if (suppressOpeningPointer) {
+			ClearWorldUse();
 			suppressOpeningPointer = false;
 			pointerDown = pointerPressed = touchInput = false;
 			touchId = -1;
@@ -179,6 +199,8 @@ public partial class MobileInventorySystem : MobileSystem
 		}
 		if (!wasOpen) { selectedSlot = Math.Clamp(Main.LocalPlayer.selectedItem, 0, 49); recipeStart = 0; wasOpen = true; }
 		if (lastChest != Main.LocalPlayer.chest) {
+			// A pending drag or item detail can still point into the previous container's array.
+			CancelInventoryGesture();
 			if (Main.LocalPlayer.chest != -1) rightPage = 2;
 			else if (rightPage == 2) rightPage = 1;
 			lastChest = Main.LocalPlayer.chest;
@@ -198,7 +220,7 @@ public partial class MobileInventorySystem : MobileSystem
 		pointerDown = !hasTouch && !previousTouch && !pointerNeedsRelease && mouse.LeftButton == ButtonState.Pressed;
 		touchInput = false;
 		foreach (var contact in MobileJoystickInput.ActiveContacts) {
-			if (MobileJoystickInput.ContactBelongsToControl(contact)) continue;
+			if (MobileJoystickInput.ContactBelongsToControl(contact) && !IsCloseButton(contact.Position)) continue;
 			if (contact.Id < 0 || (touchId < 0 && (contact.State != Microsoft.Xna.Framework.Input.Touch.TouchLocationState.Pressed || !HitArea(contact.Position)))
 				|| (touchId >= 0 && touchId != contact.Id)) continue;
 			if (touchId < 0) previous = false;
@@ -218,12 +240,33 @@ public partial class MobileInventorySystem : MobileSystem
 		}
 		// Several input updates can precede a draw. Retain an edge until the
 		// inventory consumes it instead of overwriting a quick tap's press.
+		if (pointerDown && !previous && touchInput && !MobileTrackpad.Enabled && !pointerPressed)
+			pendingTouchPress = pointer;
 		pointerPressed |= pointerDown && !previous;
 		if (!pointerReleased && !pointerDown && previous && !pointerCancelled) {
 			pointerReleased = true;
 			pointerReleasePosition = pointer;
 		}
-		if (pointerCancelled) CancelInventoryGesture();
+		if (Active && !pointerCancelled && !closeButtonHeld && pointerDown && !previous && IsCloseButton(pointer)) {
+			closeButtonHeld = true;
+			CancelInventoryGesture();
+		}
+		if (closeButtonHeld) {
+			bool activate = pointerReleased && !pointerCancelled && IsCloseButton(pointerReleasePosition);
+			closeButtonHeld = pointerDown && !pointerCancelled;
+			pointerPressed = pointerReleased = false;
+			pendingTouchPress = null;
+			Main.LocalPlayer.mouseInterface = true;
+			if (activate) CloseMobileInventory();
+			return;
+		}
+		UpdateWorldUse();
+		if (touchCursorItem != null) {
+			if (Main.mouseItem.IsAir || !ReferenceEquals(touchCursorItem, Main.mouseItem)) touchCursorItem = null;
+			else if (worldUseFinger >= 0) touchCursorPosition = cursorUsePosition;
+			else if (touchInput || MobileTouchInput.UsingTouch && hasTouch) touchCursorPosition = pointer;
+		}
+		if (pointerCancelled) { pendingTouchPress = null; pointerPressed = pointerReleased = false; CancelInventoryGesture(); }
 		if (!pointerDown && !Main.mouseRight) MobileInventoryNative.ResetCrafting();
 		if (MobileJoystickInput.WasActionPressed(MobileControlAction.Interact)) RightClickSelectedItem();
 		if (Active && HitArea(pointer)) Main.LocalPlayer.mouseInterface = true;
@@ -234,7 +277,7 @@ public partial class MobileInventorySystem : MobileSystem
 		if (MobileMenuSystem.EditingInterfaceLayout || Main.ingameOptionsWindow && Enabled && Main.playerInventory) return;
 		if (!Main.ingameOptionsWindow) UpdateGuideSession();
 		if (!Active) {
-			visibleElements.Clear();
+			visibleHitAreas.Clear();
 			orig(self);
 			return;
 		}
@@ -243,11 +286,21 @@ public partial class MobileInventorySystem : MobileSystem
 		bool fresh = inputVersion != drawnVersion;
 		used = !fresh;
 		drawnVersion = inputVersion;
+		Vector2 sampledPosition = pointer;
+		bool sampledTouch = touchInput;
+		// Render retained press edges at the captured finger's position, even if SDL's
+		// primary pointer already belongs to another finger when this frame is drawn.
+		if (pointerPressed && pendingTouchPress is Vector2 pressPosition) {
+			pointer = pressPosition;
+			touchInput = true;
+		}
 		int mouseX = Main.mouseX, mouseY = Main.mouseY;
 		bool left = Main.mouseLeft, release = Main.mouseLeftRelease, right = Main.mouseRight, rightRelease = Main.mouseRightRelease;
 		float scale = Main.inventoryScale;
 		Color back = Main.inventoryBack;
 		Begin();
+		drawingHitAreas.Clear();
+		recordingHitAreas = true;
 		try {
 			// Slot bounds, editor rectangles and touch samples are all in screen pixels.
 			// Native slot callbacks also consult the screen and mouse state set by PlayerInput.
@@ -255,13 +308,19 @@ public partial class MobileInventorySystem : MobileSystem
 			Main.mouseX = (int)pointer.X; Main.mouseY = (int)pointer.Y;
 			Main.mouseLeft = fresh && pointerDown;
 			Main.mouseLeftRelease = fresh && pointerPressed;
-			Main.mouseRight = fresh && !touchInput && right;
-			Main.mouseRightRelease = fresh && !touchInput && rightRelease;
+			bool inventoryRight = fresh && !touchInput && !WorldRightUseHeld;
+			Main.mouseRight = inventoryRight && right;
+			Main.mouseRightRelease = inventoryRight && rightRelease;
 			Main.inventoryBack = Color.White;
 			DrawInventoryFrame(fresh);
+			(visibleHitAreas, drawingHitAreas) = (drawingHitAreas, visibleHitAreas);
 		}
 		finally {
+			recordingHitAreas = false;
 			bool consumeClick = ConsumeNativeClickRelease();
+			pointer = sampledPosition;
+			touchInput = sampledTouch;
+			pendingTouchPress = null;
 			pointerPressed = pointerReleased = false;
 			toolsBlockFrame = false;
 			PlayerInput.SetZoom_UI();
@@ -285,9 +344,15 @@ public partial class MobileInventorySystem : MobileSystem
 
 	private void DrawInventoryContents(bool fresh)
 	{
-		visibleElements.Clear();
 		trashDropConsumed = false;
 		BeginInventoryGestureFrame(fresh);
+		if (!editorRendering && fresh && pointerPressed && !inventoryToolsOpen && !craftingCategoryOpen
+			&& !dragSource.HasValue && (!Main.mouseItem.IsAir || MobileCalamityUiSystem.IsMobileMachineSlot(pointer))
+			&& MobileCalamityUiSystem.TryDropPowerCells(pointer, Main.mouseItem, 0, true)) {
+			used = true;
+			ConsumeNativeClick();
+			CloseRecipeDetails();
+		}
 		BeginInventoryToolsFrame();
 		if (!toolsBlockFrame && TrashPanelVisible && TrashPanelBounds.Contains(pointer.ToPoint()))
 			toolsBlockFrame = true;
@@ -295,6 +360,7 @@ public partial class MobileInventorySystem : MobileSystem
 		if (itemDetailsSource.HasValue) ReadRecipeDetailsPointer();
 		visibilityTicks.Clear();
 		DrawNavigation();
+		if (!editorRendering && !Main.playerInventory) return;
 		if (rightPage != 0 && !itemDetailsSource.HasValue) CloseRecipeDetails();
 		if (leftPage == 0) DrawBag();
 		else if (leftPage == 1) DrawHousing();
@@ -315,13 +381,24 @@ public partial class MobileInventorySystem : MobileSystem
 		DrawHeldInventoryHint();
 	}
 
+	private void CloseMobileInventory()
+	{
+		CancelInventoryGesture();
+		touchId = -1;
+		closeButtonHeld = pointerPressed = pointerReleased = pointerDown = touchInput = false;
+		pendingTouchPress = null;
+		pointerNeedsRelease = true;
+		ConsumeNativeClick();
+		if (Main.playerInventory) Main.LocalPlayer.ToggleInv();
+	}
+
 	private void DrawNavigation()
 	{
 		string[] names = { "Bag", "House", "Pvp" };
 		for (int i = 0; i < names.Length; i++) {
 			int index = i;
 			if (NavigationButton(layout.LeftTab(i), names[i], new[] { T("Inventory"), T("Housing"), "PvP" }[i], leftPage == i)) {
-				if (i == 0 && leftPage == 0) { Main.LocalPlayer.ToggleInv(); CancelInventoryGesture(); }
+				if (i == 0 && leftPage == 0) { CloseMobileInventory(); return; }
 				leftPage = index; Main.EquipPage = index == 1 ? 1 : 0;
 			}
 		}
@@ -332,7 +409,10 @@ public partial class MobileInventorySystem : MobileSystem
 				else rightPage = rightPage == i ? -1 : i;
 			}
 		}
-		if (Main.LocalPlayer.chest != -1 && IconButton(layout.RightTab(2), "Bag", T("Container"), rightPage == 2)) rightPage = 2;
+		if (Main.LocalPlayer.chest != -1 && NavigationButton(layout.RightTab(2), "Bag", T("Container"), rightPage == 2)) {
+			rightPage = 2;
+			CloseRecipeDetails();
+		}
 	}
 
 	private void DrawBag()
@@ -365,17 +445,21 @@ public partial class MobileInventorySystem : MobileSystem
 		DrawSelectedItemAction();
 	}
 
-	private void Slot(Item[] items, int context, int index, InventoryElement element, bool locked = false)
+	private void Slot(Item[] items, int context, int index, InventoryElement element, bool locked = false, Rectangle? hitBounds = null)
 	{
 		Rectangle r = element;
 		SetSlotScale(r);
-		var slot = new InventoryGestureSlot(items, context, index, r, locked);
+		var slot = new InventoryGestureSlot(items, context, index, hitBounds ?? r, locked);
 		gestureSlots.Add(slot);
-		if (Hover(r)) {
+		bool hovering = Hover(slot.Bounds);
+		if (hovering) {
 			Main.LocalPlayer.mouseInterface = true;
 			if (!used) {
 				if (UseNativeInventoryClick) {
-					if (!locked || Main.mouseItem.IsAir) ItemSlot.Handle(items, context, index);
+					if (!locked && touchInput && pointerPressed && !Main.mouseItem.IsAir) {
+						ClickCursorSlot(slot, pointer);
+					}
+					else if (!locked || Main.mouseItem.IsAir) ItemSlot.Handle(items, context, index);
 					else ItemSlot.MouseHover(items, Math.Abs(context), index);
 				}
 				else {
@@ -392,12 +476,16 @@ public partial class MobileInventorySystem : MobileSystem
 				used = true;
 			}
 		}
-		if (Hover(r)) { Main.HoverItem = new Item(); Main.hoverItemName = ""; }
+		if (hovering) { Main.HoverItem = new Item(); Main.hoverItemName = ""; }
 		DrawPhoneSlot(items[index], context, index, element, locked);
 	}
 	private static void SetSlotScale(Rectangle r) => Main.inventoryScale = r.Width / (float)TextureAssets.InventoryBack.Value.Width;
-	private bool Hover(Rectangle r) => !editorRendering && !suppressOpeningPointer && (touchInput || !pointerNeedsRelease) && !toolsBlockFrame && !PlayerInput.IgnoreMouseInterface
-		&& !MobileExternalUiSystem.BlocksInventory(pointer) && r.Contains(pointer.ToPoint());
+	private bool Hover(Rectangle r)
+	{
+		RecordHitArea(r);
+		return !editorRendering && !suppressOpeningPointer && (touchInput || !pointerNeedsRelease) && !toolsBlockFrame && !PlayerInput.IgnoreMouseInterface
+			&& !MobileExternalUiSystem.BlocksInventory(pointer) && r.Contains(pointer.ToPoint());
+	}
 	private bool Click(Rectangle r)
 	{
 		if (used || !pointerPressed || !Hover(r)) return false;

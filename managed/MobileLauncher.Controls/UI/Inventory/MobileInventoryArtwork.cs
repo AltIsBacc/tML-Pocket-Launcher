@@ -39,7 +39,10 @@ public partial class MobileInventorySystem
 	}
 
 	private void InventorySurface(Rectangle bounds, string material, Color color)
-		=> DrawSurface(Main.spriteBatch, bounds, material, color);
+	{
+		RecordHitArea(bounds);
+		DrawSurface(Main.spriteBatch, bounds, material, color);
+	}
 
 	private void DrawSurface(SpriteBatch batch, Rectangle bounds, string material, Color tint)
 	{
@@ -53,6 +56,7 @@ public partial class MobileInventorySystem
 
 	private void InventoryFrame(Rectangle bounds, string material, Color color)
 	{
+		RecordHitArea(bounds);
 		if (DrawMaterialOverride(Main.spriteBatch, material, bounds, color)) return;
 		MobileMenuFrame.Draw(Main.spriteBatch, OriginalTexture(material) ?? TextureAssets.InventoryBack.Value, bounds, color, layout.Scale, 6);
 	}
@@ -74,7 +78,7 @@ public partial class MobileInventorySystem
 	{
 		if (element.Id == null) return false;
 		if (editorRendering) editorElements?.Add(new(element.Id, element.Bounds, material));
-		else visibleElements.Add(element.Bounds);
+		else RecordHitArea(element.Bounds);
 		return TextureProfile?.InventoryElementTextures?.TryGetValue(element.Id, out var png) == true
 			&& CustomControlTextures.Draw(Main.spriteBatch, png, element.Bounds.Center.ToVector2(), element.Bounds.Size(), tint, stretch: true);
 	}

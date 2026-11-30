@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Terraria;
 
 namespace MobileJoystick;
 
@@ -13,8 +14,11 @@ internal static class MobileControlAvoidance
 
 	internal static bool Obscures(MobileControlButton button)
 	{
+		// The actual contact is checked against interactive panels separately.
+		// A panel near a button's rim should leave its exposed portion usable.
+		Rectangle bounds = Bounds(button);
 		foreach (var panel in panels)
-			if (Overlaps(button, panel.Bounds)) return true;
+			if (panel.Bounds.Contains(bounds) || panel.Bounds.Contains(button.Center.ToPoint())) return true;
 		return false;
 	}
 
@@ -27,6 +31,14 @@ internal static class MobileControlAvoidance
 
 	internal static bool Obscures(MobileControlStick stick)
 	{
+		// A panel touching the rim still leaves usable movement directions.
+		// New contacts on the panel itself are filtered at their actual position.
+		if (stick.Role == MobileJoystickRole.Move) {
+			Rectangle pad = Bounds(stick.Center, new Vector2(stick.Radius));
+			foreach (var panel in panels)
+				if (panel.Bounds.Contains(pad)) return true;
+			return false;
+		}
 		foreach (var panel in panels)
 			if (CircleOverlaps(stick.Center, stick.Radius, panel.Bounds)) return true;
 		return false;
