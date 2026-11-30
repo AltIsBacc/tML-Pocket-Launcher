@@ -181,6 +181,17 @@
   width: 18px;
   height: 18px;
 }
+.workshop-download[aria-busy='true'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding-inline: 6px;
+  opacity: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .workshop-progress {
   display: inline-block;
   width: 16px;

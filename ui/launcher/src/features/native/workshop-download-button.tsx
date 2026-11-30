@@ -14,17 +14,20 @@ export function WorkshopDownloadButton({ id, title, appId, compact, disabled, ex
     return entry.method === 'workshop.download' && params?.appId === appId && params.id === id &&
       (entry.status === 'queued' || entry.status === 'running');
   });
-  const text = task ? t('下载进行中') : version ? t('更新至 {version}', { version }) : t('下载并安装');
+  const text = version ? t('更新至 {version}', { version }) : t('下载并安装');
+  const progressText = task && (task.progress >= 0
+    ? task.progress + '%'
+    : task.message.split(' · ').at(-1)?.match(/^[\d.]+ MB$/)?.[0] || t('下载中'));
   return (
     <Button className={compact ? 'workshop-download' : undefined} title={task?.message || text}
-      aria-label={text + ' · ' + title} aria-busy={!!task}
+      aria-label={(progressText || text) + ' · ' + title} aria-busy={!!task}
       disabled={disabled || nativeState?.busy || downloads.activeCount > 0}
       onClick={() => downloads.start({
         method: 'workshop.download', params: { appId, id, title, expectedMod, expectedVersion: version },
         name: title, source: t('{game} 创意工坊', { game: appId === 1281930 ? 'tModLoader' : 'Terraria' }),
       })}>
       {task ? <span className="steam-spinner workshop-progress" aria-hidden="true" /> : <Icon name="download" />}
-      {!compact && (task && task.progress >= 0 ? task.progress + '%' : text)}
+      {task ? <span>{progressText}</span> : !compact && text}
     </Button>
   );
 }
