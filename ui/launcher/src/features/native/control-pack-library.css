@@ -442,3 +442,49 @@
     height: 32px;
   }
 }
+
+/* Pack details: information flows down the left side; the preview has its own action row. */
+.pack-detail .pack-summary {
+  grid-template-columns: minmax(12rem, 28%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(8px, 1.5vw, 20px);
+  overflow: auto;
+}
+.pack-detail-controls {
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 4px 4px 0;
+}
+.pack-detail-controls > * { flex: none; }
+.pack-detail-controls .pack-line, .pack-detail-controls .pack-meta { flex-wrap: wrap; }
+.pack-detail-controls .pack-line h2, .pack-detail-controls .pack-meta span,
+.pack-detail-controls .pack-blurb span {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: unset;
+}
+.pack-detail-controls .pack-preview-settings { display: grid; gap: 6px; }
+.pack-detail-controls .preview-background-toggle { flex-wrap: wrap; justify-content: space-between; }
+.pack-detail-controls select { min-width: 0; max-width: 100%; }
+.pack-detail-controls .pack-blurb { height: auto; align-items: center; }
+.pack-detail-controls .pack-commandbar { margin-top: auto; }
+.pack-detail-preview {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  gap: 4px;
+}
+.pack-detail-preview .pack-art { background: transparent; border: 0; }
+.pack-detail-preview .pack-file-actions { justify-self: end; grid-column: 1; }
+@media (max-width: 620px) {
+  .pack-detail .pack-summary { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: start; }
+  .pack-detail-controls { overflow: visible; }
+  .pack-detail-preview .pack-art { aspect-ratio: 16 / 9; }
+}
