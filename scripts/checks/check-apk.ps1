@@ -79,6 +79,9 @@ if ($entries -contains 'assets/ui/preview.html' -or @($entries | Where-Object { 
     throw 'Production UI must not contain development previews or source maps'
 }
 
+& python (Join-Path $PSScriptRoot 'check-runtime-assets.py') $ApkPath
+if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime and control artwork checks failed' }
+
 # The stores host loads libmain directly, without the game's SDL preloads.
 # Validate its transitive DT_NEEDED entries against actual APK filenames.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
