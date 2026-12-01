@@ -43,6 +43,8 @@ __pycache__/
 *.pfx
 *.pem
 *.credentials.json
+# Public debug-only key; release keys stay ignored.
+!/android/debug.keystore
 
 # External renderer projects and header checkouts
 /android/renderer-dxvk/

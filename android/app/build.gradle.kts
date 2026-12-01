@@ -211,6 +211,14 @@ android {
         }
     } else null
 
+    // Shared debug key so APKs from CI and every machine can update each other.
+    signingConfigs.getByName("debug") {
+        storeFile = rootProject.file("debug.keystore")
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+    }
+
     buildTypes {
         debug {
             if (providers.gradleProperty("firstFrameTest").isPresent) {
