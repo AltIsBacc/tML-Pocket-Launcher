@@ -1,0 +1,82 @@
+name: Build Android debug APK
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TML_VERSION: v2026.09.3.1
+  TML_SHA256: 5aaed81b245044286c3ade200f8bac9162ef932ee8ff11a31e05da49a186c07b
+  CMAKE_VERSION: 3.28.3
+
+jobs:
+  build:
+    # The Gradle and CMake build scripts call powershell, node.exe and npm.cmd.
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Fetch native and patch submodules
+        run: git submodule update --init --recursive external/SDL external/FNA3D external/FAudio external/tML-Pocket-Patches
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Android SDK packages
+        run: |
+          $sdkmanager = "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat"
+          1..30 | ForEach-Object { 'y' } | & $sdkmanager --licenses | Out-Null
+          & $sdkmanager --channel=3 'platforms;android-37.0' 'ndk;30.0.14904198'
+          if ($LASTEXITCODE -ne 0) { throw 'Android SDK installation failed' }
+
+      - name: Install CMake
+        run: |
+          $name = "cmake-$env:CMAKE_VERSION-windows-x86_64"
+          $zip = "$env:RUNNER_TEMP\cmake.zip"
+          Invoke-WebRequest "https://github.com/Kitware/CMake/releases/download/v$env:CMAKE_VERSION/$name.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          $directory = "$env:RUNNER_TEMP\$name".Replace('\', '/')
+          "cmake.dir=$directory" | Set-Content android/local.properties
+
+      - name: Download tModLoader compile references
+        run: |
+          $zip = "$env:RUNNER_TEMP\tModLoader.zip"
+          Invoke-WebRequest "https://github.com/tModLoader/tModLoader/releases/download/$env:TML_VERSION/tModLoader.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:TML_SHA256) { throw 'tModLoader.zip checksum mismatch' }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\tml"
+          "TML_REFERENCE_ROOT=$env:RUNNER_TEMP\tml" >> $env:GITHUB_ENV
+
+      - name: Build debug APK
+        working-directory: android
+        run: .\gradlew.bat :app:assembleDebug --console=plain --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tml-pocket-debug-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
