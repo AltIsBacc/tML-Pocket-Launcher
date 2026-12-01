@@ -1,7 +1,11 @@
-import * as SelectPrimitive from '@animate-ui/react/primitives/radix-ui/select';
+import * as AnimatedSelect from '@animate-ui/react/primitives/radix-ui/select';
+import { Select as RadixSelect } from 'radix-ui';
+import { supportsControlAnimations } from '../webview-compat';
 import * as SliderPrimitive from '@animate-ui/react/primitives/radix-ui/slider';
 import { useCallback, useState } from 'react';
 import { Icon } from './ui';
+
+const SelectPrimitive = supportsControlAnimations ? AnimatedSelect : RadixSelect;
 
 type SelectProps = {
   label: string;

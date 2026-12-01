@@ -15,6 +15,7 @@
   margin-bottom: 22px;
 }
 .main {
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 48px minmax(0, 1fr);
   min-height: 0;
   container-type: inline-size;

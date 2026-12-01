@@ -272,7 +272,7 @@ export function NativeGamesPage() {
 type MobileTerrariaCandidate = {
   status: 'unity' | 'unsupported' | 'signature-mismatch';
   packageName: string;
-  channel: 'google-play';
+  channel: 'google-play' | 'google-play-jp';
   version: string;
   apkCount: number;
 };
@@ -287,6 +287,7 @@ function MobileTerrariaInspection() {
   const { t, locale } = useTranslation();
   const { nativeState, closeDialog, navigate, notify } = useLauncher();
   const [result, setResult] = useState<MobileTerrariaResult>();
+  const [selectedPackage, setSelectedPackage] = useState<string>();
   const [error, setError] = useState('');
   const [conversionError, setConversionError] = useState('');
   const [inspectionAttempt, setInspectionAttempt] = useState(0);
@@ -336,7 +337,9 @@ function MobileTerrariaInspection() {
     );
   }
 
-  const selected = result.packages[0];
+  const selected = result.packages.find(
+    (candidate) => candidate.packageName === (selectedPackage ?? result.packageName),
+  );
   if (!selected) return <p role="alert">{t('请重新检测 Terraria PE 安装包。')}</p>;
 
   const conversionMessage = nativeState?.message ?? '';
@@ -357,7 +360,24 @@ function MobileTerrariaInspection() {
 
   return (
     <div className="native-stack">
-      {selected.status !== 'signature-mismatch' && <p>{t('Google Play 版签名已验证')}</p>}
+      {result.packages.length > 1 && (
+        <LabeledSelect
+          label={t('切换 Terraria 版本')}
+          value={selected.packageName}
+          options={result.packages.map((candidate) => [
+            candidate.packageName,
+            t(candidate.channel === 'google-play-jp' ? '日版' : '国际版'),
+          ])}
+          disabled={converting}
+          onChange={(name) => {
+            setSelectedPackage(name);
+            setConversionError('');
+          }}
+        />
+      )}
+      {selected.status !== 'signature-mismatch' && (
+        <p>{t(selected.channel === 'google-play-jp' ? '日版签名已验证' : 'Google Play 版签名已验证')}</p>
+      )}
       <p>
         {t('已检测到 Terraria {version}，共 {count} 个 APK。', {
           version: selected.version || t('未知版本'),
@@ -365,7 +385,9 @@ function MobileTerrariaInspection() {
         })}
       </p>
       {selected.status === 'signature-mismatch' ? (
-        <p role="alert">{t('已安装的 Terraria 签名与 Google Play 版不匹配。')}</p>
+        <p role="alert">
+          {t('已安装的 Terraria 与 Google Play 版使用了不同的签名证书。即使包名和版本号相同，第三方用自己的证书重新签名后，也会出现此提示。')}
+        </p>
       ) : selected.status === 'unsupported' ? (
         <p>{t('安装包缺少受支持的 Unity 资源容器。')}</p>
       ) : !result.targetTml ? (

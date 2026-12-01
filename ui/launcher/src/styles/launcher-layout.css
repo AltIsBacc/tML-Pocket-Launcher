@@ -3,6 +3,7 @@
   --control-radius: 12px;
 }
 .app-shell {
+  height: 100vh;
   height: 100dvh;
   min-height: 0;
   overflow: hidden;

@@ -166,7 +166,7 @@ class GamePackageInstaller(private val filesDir: File) {
                     id,
                     layout?.version ?: record.optString("version", "未知版本"),
                     catalog.activeId == id,
-                    layout != null,
+                    layout?.content,
                 )
             }
             .sortedWith(
@@ -180,10 +180,12 @@ class GamePackageInstaller(private val filesDir: File) {
         val catalog = TmlVersionCatalog(state)
         val versions = installedVersions(catalog)
         val selectedId = versionId ?: catalog.activeId
-        val tml = versions.firstOrNull { it.id == selectedId && it.available }?.version
+        val tml = versions.firstOrNull { it.id == selectedId && it.available }
         val source = sourceFrom(state)
         val editions = installedTerraria(state)
         val terraria = editions[source]
+        val compatible = terraria != null && tml?.content != null &&
+            supportsTerrariaContent(source, terraria.root, tml.content)
         JSONObject()
             .put("packageRevision", stateFile.lastModified())
             .put("terraria", terraria?.version ?: JSONObject.NULL)
@@ -194,12 +196,13 @@ class GamePackageInstaller(private val filesDir: File) {
                     .put("hasPeTextures", edition == TerrariaSource.ANDROID &&
                         MobileTerrariaPackage.convertedControlArt(layout.root) != null)
             }))
-            .put("tml", tml ?: JSONObject.NULL)
+            .put("tml", tml?.version ?: JSONObject.NULL)
+            .put("peContentMismatch", source == TerrariaSource.ANDROID && terraria != null && tml != null && !compatible)
             .put("installedVersions", JSONArray(versions.map {
                 JSONObject().put("id", it.id).put("version", it.version)
                     .put("active", it.id == selectedId).put("available", it.available)
             }))
-            .put("ready", terraria != null && tml != null && compatibleTml(state, tml))
+            .put("ready", compatible)
     }
 
     fun selectVersion(id: String) =
@@ -344,9 +347,7 @@ class GamePackageInstaller(private val filesDir: File) {
                     val kind = terrariaPackage(state, source) ?: return@synchronized null
                     val terraria = installedLayout(kind, state) ?: return@synchronized null
                     val record = state.getJSONObject(kind.name)
-                    if (!compatibleTml(state, tml.version)) return@synchronized null
-                    if (source == TerrariaSource.ANDROID &&
-                        !MobileTerrariaConverter.hasTmlTextures(terraria.root, tml.content)) return@synchronized null
+                    if (!supportsTerrariaContent(source, terraria.root, tml.content)) return@synchronized null
                     InstalledGame(
                         tml.root,
                         terraria.root,
@@ -428,9 +429,9 @@ class GamePackageInstaller(private val filesDir: File) {
             runCatching { installedLayout(kind, state) }.getOrNull()?.let { source to it }
         }.toMap()
 
-    private fun compatibleTml(state: JSONObject, version: String): Boolean =
-        sourceFrom(state) != TerrariaSource.ANDROID ||
-            mobileRecord(state)?.optString("targetTml")?.removePrefix("v") == version.removePrefix("v")
+    private fun supportsTerrariaContent(source: TerrariaSource, terrariaRoot: File, tmlContent: File): Boolean =
+        source != TerrariaSource.ANDROID ||
+            runCatching { MobileTerrariaConverter.hasTmlTextures(terrariaRoot, tmlContent) }.getOrDefault(false)
 
     internal fun mobileTerrariaIsCurrent(context: Context, fingerprint: String, targetTml: String): Boolean =
         synchronized(installLock) {

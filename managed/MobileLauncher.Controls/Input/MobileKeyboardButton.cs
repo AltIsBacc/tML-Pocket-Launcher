@@ -9,12 +9,15 @@ namespace MobileJoystick;
 internal static class MobileKeyboardButton
 {
     private static readonly List<MobileControlButton> buttons = new();
+    private static bool HiddenInInventory => MobileJoystickInput.InventoryGameplayControls
+        && !MobileChatSystem.IsOpen && !Main.drawingPlayerChat;
 
     internal static bool IsDedicated(MobileControlButton button) =>
         button.Action == MobileControlAction.ShowKeyboard ||
         button.Launcher?.Type == "button" && button.Launcher.String("keycode") == "ACTION_ShowKeyboard";
 
     internal static bool Hit(Vector2 normalized) {
+        if (HiddenInInventory) return false;
         Vector2 point = normalized * new Vector2(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
         foreach (var button in buttons)
             if (button.Contains(point)) return true;
@@ -26,6 +29,7 @@ internal static class MobileKeyboardButton
     internal static void Draw(SpriteBatch batch) {
         buttons.Clear();
         var config = MobileJoystickConfig.Instance;
+        if (HiddenInInventory) return;
         if (config?.EnableMobileControls != true || !config.EnableTouchInput || config.HideGameControls ||
             !Main.hasFocus || MobileMenuSystem.UsesDirectEditorTouch) return;
         var preset = MobileJoystickLayout.GetCustomPreset(config);

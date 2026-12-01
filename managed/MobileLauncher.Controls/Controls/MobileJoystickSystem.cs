@@ -207,7 +207,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		foreach (MobileControlButton button in layout.Buttons) {
 			if (inventoryOverlay ? !MobileJoystickInput.ShowOnInventoryOverlay(button) : !MobileJoystickInput.IsButtonAvailable(button)) continue;
 			if (button.Launcher != null) { LauncherControlArtwork.Draw(spriteBatch, button, color); continue; }
-			if (button.Id == null && button.Action is MobileControlAction.Inventory or MobileControlAction.Settings) {
+			if (!inventoryOverlay && button.Id == null && button.Action is MobileControlAction.Inventory or MobileControlAction.Settings) {
 				continue;
 			}
 
@@ -297,7 +297,7 @@ public partial class MobileJoystickSystem : MobileSystem
 			DrawTouchCrosshair(spriteBatch, target, layout.Scale, Color.White);
 		}
 
-		DrawRadialControl(spriteBatch, color);
+		if (!inventoryOverlay) DrawRadialControl(spriteBatch, color);
 		DrawStatusText(spriteBatch, layout);
 	}
 

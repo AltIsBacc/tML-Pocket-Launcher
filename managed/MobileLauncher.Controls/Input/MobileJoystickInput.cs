@@ -295,9 +295,14 @@ internal static partial class MobileJoystickInput
 		if (!Main.dedServ) LockOnHelper.Toggle(forceOff: true);
 	}
 
-	internal static bool ShowOnInventoryOverlay(MobileControlButton button) =>
-		!MobileKeyboardButton.IsDedicated(button) && (!ControlsHidden || IsControlVisibilityToggle(button))
-		&& (button.Launcher?.Flag("isVisible", true) ?? true);
+	internal static bool ShowOnInventoryOverlay(MobileControlButton button)
+	{
+		if (ControlsHidden) return false;
+		// Imported virtual sticks are stored in Buttons. Native Move/Aim sticks use Layout.Sticks.
+		if (button.Launcher?.Type == "joystick") return button.Launcher.Flag("isVisible", true);
+		// The mobile bag has its own close button; the vanilla bag still needs its inventory shortcut.
+		return button.Action == MobileControlAction.Inventory && !MobileInventorySystem.Active;
+	}
 
 	internal static bool IsButtonAvailable(MobileControlButton button)
 	{
@@ -739,6 +744,7 @@ internal static partial class MobileJoystickInput
 
 	private static void UpdateRadialControls()
 	{
+		if (Radial.Active && !IsButtonAvailable(Radial.Button)) Radial.Reset();
 		if (Radial.Active) {
 			bool found = false;
 			foreach (MobileTouchContact contact in Contacts) {

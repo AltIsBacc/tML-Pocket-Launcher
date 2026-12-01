@@ -27,8 +27,10 @@ data class InstalledTmlVersion(
     val id: String,
     val version: String,
     val active: Boolean,
-    val available: Boolean,
-)
+    val content: File?,
+) {
+    val available: Boolean get() = content != null
+}
 
 data class InstalledGame(
     val tmlRoot: File,

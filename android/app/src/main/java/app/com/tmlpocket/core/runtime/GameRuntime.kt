@@ -6,6 +6,7 @@ import android.system.Os
 import android.util.Log
 import app.com.tmlpocket.feature.installation.TouchDrawings
 import app.com.tmlpocket.R
+import app.com.tmlpocket.BuildConfig
 import app.com.tmlpocket.core.platform.AndroidBridge
 import app.com.tmlpocket.core.platform.NativeCoreClr
 import app.com.tmlpocket.feature.launcher.LauncherSettings
@@ -123,11 +124,14 @@ object GameRuntime {
         if (code != -2147450743 || !isXiaomi()) return "" // hostfxr CoreClrInitFailure
         val strings = LauncherSettings(context).localizedContext()
         val prefs = compatPrefs(context, forStore)
-        if (prefs.getString("fingerprint", null) == Build.FINGERPRINT)
-            return strings.getString(R.string.xiaomi_compat_failed)
-        if (!prefs.edit().putString("fingerprint", Build.FINGERPRINT).commit()) return ""
-        return if (forStore) strings.getString(R.string.xiaomi_compat_store)
-            else strings.getString(R.string.xiaomi_compat_game)
+        val hint = if (prefs.getString("fingerprint", null) == Build.FINGERPRINT) {
+            R.string.xiaomi_compat_failed
+        } else {
+            if (!prefs.edit().putString("fingerprint", Build.FINGERPRINT).commit()) return ""
+            if (forStore) R.string.xiaomi_compat_store else R.string.xiaomi_compat_game
+        }
+        return if (BuildConfig.ANTUTU_COMPAT) strings.getString(hint)
+            else strings.getString(hint) + " " + strings.getString(R.string.xiaomi_compat_download)
     }
 
     internal fun configureXiaomiStartup(context: Context, forStore: Boolean) {

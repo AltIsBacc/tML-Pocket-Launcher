@@ -33,8 +33,10 @@ export function NativeHomePage() {
     },
     {
       title: 'tModLoader',
-      detail: status?.tml || t('下载官方版本，或导入发行 ZIP'),
-      ready: !!status?.tml,
+      detail: status?.peContentMismatch
+        ? t('{version} 无法提供转换后的 PE 资源所需文件，请选择其他 tModLoader 版本。', { version: status.tml })
+        : status?.tml || t('下载官方版本，或导入发行 ZIP'),
+      ready: !!status?.tml && !status.peContentMismatch,
       icon: <img src="/tmodloader.png" alt="" />,
       action: versions,
     },

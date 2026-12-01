@@ -251,6 +251,17 @@ function Library() {
           <Icon name="layout" />
           {t('控制布局包')}
         </h2>
+        <select
+          className="pack-picker"
+          aria-label={t('选择布局包')}
+          value={selected?.id ?? ''}
+          disabled={busy || !packs.length}
+          onChange={(event) => select(event.currentTarget.selectedIndex)}
+        >
+          {packs.map((pack) => (
+            <option key={pack.id} value={pack.id}>{displayName(pack)}</option>
+          ))}
+        </select>
         <div
           ref={ref}
           className="pack-rows"

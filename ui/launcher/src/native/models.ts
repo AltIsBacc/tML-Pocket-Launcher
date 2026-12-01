@@ -98,6 +98,7 @@ export interface NativeSnapshot {
   downloadCanPause?: boolean;
   launchStage?: 'resources' | 'ownership' | 'controls' | 'handoff' | null;
   ready: boolean;
+  peContentMismatch?: boolean;
   storageGranted?: boolean;
   runtime: boolean;
   terraria: string | null;

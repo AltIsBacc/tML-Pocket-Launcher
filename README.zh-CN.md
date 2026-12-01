@@ -133,7 +133,7 @@ Pop-Location
 .\scripts\checks\check-apk.ps1 -ApkPath android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 ```
 
-Android Studio 和命令行的 Debug、Release 构建默认包含 Terraria PE 转换器。转换使用内置贴图尺寸清单和本机 PE 资源。启动游戏时选择兼容的 tModLoader `2026.09.3.1`。
+Android Studio 和命令行的 Debug、Release 构建默认包含 Terraria PE 转换器。转换使用内置贴图尺寸清单和本机 PE 资源。启动器会检查所选 tModLoader 版本是否包含转换资源所需的着色器和纹理。
 
 真机启动、账号资源传输和触控游玩需在设备上验证。
 

@@ -14,6 +14,8 @@ const english: Record<string, string> = {
   '卸载 {source} 版 Terraria': 'Uninstall Terraria from {source}',
   '删除此版本的游戏资源。存档和模组会保留。': 'Remove this edition’s game assets. Saves and mods are kept.',
   '带 PE 纹理': 'Includes PE textures',
+  '{version} 无法提供转换后的 PE 资源所需文件，请选择其他 tModLoader 版本。':
+    '{version} cannot supply the files required by the converted PE assets. Select another tModLoader version.',
   当前使用: 'In use',
   重新安装: 'Reinstall',
   安装游戏: 'Install',
@@ -61,8 +63,11 @@ const english: Record<string, string> = {
   '安装包缺少受支持的 Unity 资源容器。':
     'The installed app is missing a supported Unity asset container.',
   'Google Play 版签名已验证': 'Google Play edition signature verified',
-  '已安装的 Terraria 签名与 Google Play 版不匹配。':
-    'The installed Terraria signing certificate does not match the Google Play edition.',
+  '日版签名已验证': 'Japanese edition signature verified',
+  '日版': 'Japanese edition',
+  '国际版': 'International edition',
+  '已安装的 Terraria 与 Google Play 版使用了不同的签名证书。即使包名和版本号相同，第三方用自己的证书重新签名后，也会出现此提示。':
+    'The installed Terraria APK has a different signing certificate from the Google Play edition. A third party can sign an APK with its own certificate while keeping the same package name and version.',
   '此 APK 未包含 Terraria PE 转换配置。': 'This APK has no Terraria PE conversion profile.',
   '请先安装并选择 tModLoader {version}。': 'Install and select tModLoader {version} first.',
   '在线版本目录暂不可用，可下载以下兼容版本或导入 ZIP。':

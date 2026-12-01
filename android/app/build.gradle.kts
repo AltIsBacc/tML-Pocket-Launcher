@@ -80,10 +80,14 @@ android {
 
     defaultConfig {
         applicationId = "app.com.tmlpocket"
+        val antutuCompat = providers.gradleProperty("antutuCompat").isPresent
+        if (antutuCompat) applicationId = "com.antutu.ABenchMark"
+        manifestPlaceholders["launcherLabel"] = if (antutuCompat) "@string/app_name_antutu" else "@string/app_name"
+        buildConfigField("boolean", "ANTUTU_COMPAT", antutuCompat.toString())
         minSdk = 28
         targetSdk = 37
-        versionCode = 1040425
-        versionName = "0.1.15"
+        versionCode = 1040426
+        versionName = "0.1.15.1"
 
         externalNativeBuild {
             cmake {
