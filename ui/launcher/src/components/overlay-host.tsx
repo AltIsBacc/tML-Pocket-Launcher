@@ -1,9 +1,13 @@
 import { useTranslation } from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import * as Dialog from '@animate-ui/react/primitives/radix-ui/dialog';
+import * as AnimatedDialog from '@animate-ui/react/primitives/radix-ui/dialog';
+import { Dialog as RadixDialog } from 'radix-ui';
+import { supportsControlAnimations } from '../webview-compat';
 import { IconButton } from './ui';
 import { useLauncher } from '../state/launcher';
 import { NativeDownloadsPage } from '../features/native/steam/downloads';
+
+const Dialog = supportsControlAnimations ? AnimatedDialog : RadixDialog;
 
 export function OverlayHost() {
   const { t } = useTranslation();
@@ -50,8 +54,10 @@ export function OverlayHost() {
         <Dialog.Overlay
           data-slot="dialog-overlay"
           className="animate-overlay"
-          transition={{ duration: motionEnabled ? 0.2 : 0 }}
-          exitTransition={{ duration: motionEnabled ? 0.16 : 0 }}
+          {...(supportsControlAnimations && {
+            transition: { duration: motionEnabled ? 0.2 : 0 },
+            exitTransition: { duration: motionEnabled ? 0.16 : 0 },
+          })}
         />
         <Dialog.Content
           className={`dialog animate-dialog ${dialog.drawer ? 'drawer animate-sheet' : 'animate-modal'} ${dialog.surface === 'files' ? 'file-dialog' : dialog.surface === 'download' ? 'download-dialog' : ''}`}
@@ -61,14 +67,13 @@ export function OverlayHost() {
           data-closing={open ? undefined : ''}
           aria-hidden={open ? undefined : true}
           inert={!open}
-          transition={{
-            duration: motionEnabled ? (dialog.drawer ? 0.26 : 0.2) : 0,
-            ease: [0.23, 1, 0.32, 1],
-          }}
-          exitTransition={{
-            duration: motionEnabled ? 0.16 : 0,
-            ease: [0.23, 1, 0.32, 1],
-          }}
+          {...(supportsControlAnimations && {
+            transition: {
+              duration: motionEnabled ? (dialog.drawer ? 0.26 : 0.2) : 0,
+              ease: [0.23, 1, 0.32, 1],
+            },
+            exitTransition: { duration: motionEnabled ? 0.16 : 0, ease: [0.23, 1, 0.32, 1] },
+          })}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             document.querySelector<HTMLElement>('.animate-dialog')?.focus({ preventScroll: true });
