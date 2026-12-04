@@ -8,10 +8,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal val gameActions =
-    """Jump Grapple Heal Mana Buff Mount SmartInteract SmartCursor AimModeToggle TargetLockToggle Interact UseItem Inventory Map MapStyle Settings Chat ZoomIn ZoomOut QuickPotions Zoom RadialMenu Unbound SwapUseInteract CycleUseProfile QuickMount AutoSelect Loadout1 Loadout2 Loadout3 SwitchLoadout ModKeybind LauncherControl KeyboardKey ToggleGameControls MapAlphaCycle TogglePointerMode PerformanceDisplay ShowKeyboard PreviousHotbarSlot NextHotbarSlot"""
+    """Jump Grapple Heal Mana Buff Mount SmartInteract SmartCursor AimModeToggle TargetLockToggle Interact UseItem Inventory Map MapStyle Settings Chat ZoomIn ZoomOut QuickPotions Zoom RadialMenu Unbound SwapUseInteract CycleUseProfile QuickMount AutoSelect Loadout1 Loadout2 Loadout3 SwitchLoadout ModKeybind LauncherControl KeyboardKey ToggleGameControls MapAlphaCycle TogglePointerMode PerformanceDisplay ShowKeyboard PreviousHotbarSlot NextHotbarSlot MouseMiddle MouseLeftAndRight"""
         .split(" ")
 internal val actionLabels =
-    "跳跃|钩爪|治疗|魔力|增益|坐骑|智能互动|智能光标|瞄准模式|锁定|互动|使用物品|背包|地图|地图样式|设置|聊天|放大|缩小|药水|缩放|轮盘|无绑定|使用／互动|切换使用模式|快速坐骑|自动选择|装备配置 1|装备配置 2|装备配置 3|切换装备配置|模组按键|扩展控件|键盘按键|隐藏／显示游戏控制|循环地图透明度|切换触屏和鼠标|性能显示|弹出输入法|快捷栏上一格|快捷栏下一格"
+    "跳跃|钩爪|治疗|魔力|增益|坐骑|智能互动|智能光标|瞄准模式|锁定|互动|使用物品|背包|地图|地图样式|设置|聊天|放大|缩小|药水|缩放|轮盘|无绑定|使用／互动|切换使用模式|快速坐骑|自动选择|装备配置 1|装备配置 2|装备配置 3|切换装备配置|模组按键|扩展控件|键盘按键|隐藏／显示游戏控制|循环地图透明度|切换触屏和鼠标|性能显示|弹出输入法|快捷栏上一格|快捷栏下一格|鼠标中键|鼠标左右键同按"
         .split('|')
 internal val controlKinds = listOf("Joystick", "Button", "RadialMenu")
 internal val stickRoles = listOf("Move", "Aim", "Grapple", "Unbound")
@@ -36,8 +36,19 @@ internal val JSONObject.paint
 internal val JSONObject.kind
     get() = index("Kind", controlKinds, 1)
 
+private fun JSONObject.modButtonName(): String? {
+    if (kind != 1) return null
+    val code = launcherData?.optString("keycode").orEmpty()
+    val key = when {
+        code.startsWith("TRIGGER_") && '/' in code -> code.removePrefix("TRIGGER_")
+        gameActions[index("Action", gameActions)] == "ModKeybind" -> optString("ModKeybind")
+        else -> return null
+    }
+    return optString("Name").trim().ifBlank { key.substringAfter('/').ifBlank { key } }.takeIf(String::isNotBlank)
+}
+
 internal fun JSONObject.controlName(ui: ControlUi): String =
-    launcherData?.optString("name")?.takeIf(String::isNotBlank)
+    modButtonName() ?: launcherData?.optString("name")?.takeIf(String::isNotBlank)
         ?: optString("Name").takeIf(String::isNotBlank)
         ?: ui.t(
             when (kind) {

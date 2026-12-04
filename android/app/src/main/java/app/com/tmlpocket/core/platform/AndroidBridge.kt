@@ -18,6 +18,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import app.com.tmlpocket.feature.game.DiscordPresence
 import app.com.tmlpocket.feature.game.GameActivity
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
@@ -380,6 +381,12 @@ object AndroidBridge {
     }
 
     @JvmStatic
+    fun setDiscordPresence(details: String, state: String, resetTimestamp: Int): Int {
+        DiscordPresence.updateLive(details, state, resetTimestamp != 0)
+        return 0
+    }
+
+    @JvmStatic
     fun setStartupStatus(title: String, detail: String, progressPercent: Int): Int {
         val activity = currentActivity()
         if (activity == null) {
@@ -501,6 +508,19 @@ object AndroidBridge {
             // Desktop windowed preferences must not expose Android system bars over the game.
             gameActivity.enterImmersiveMode()
         }
+        return 0
+    }
+
+    @JvmStatic fun openControlName(options: String, id: Int): Int {
+        val game = currentActivity() as? GameActivity ?: return -1
+        val data = org.json.JSONObject(options)
+        game.runOnUiThread { game.openControlName(id, data) }
+        return 0
+    }
+
+    @JvmStatic fun closeControlName(id: Int): Int {
+        val game = currentActivity() as? GameActivity ?: return -1
+        game.runOnUiThread { game.inlineName.close(id) }
         return 0
     }
 

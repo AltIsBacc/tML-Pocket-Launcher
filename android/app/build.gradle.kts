@@ -29,30 +29,40 @@ abstract class MobileControlAssets : Sync() {
     abstract val assetsDirectory: DirectoryProperty
 }
 
+val isWindowsHost = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+
 val verifyExternalSources by tasks.registering(Exec::class) {
     workingDir(rootDir)
-    commandLine(
-        "powershell",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "../scripts/checks/check-native-sources.ps1"
-    )
+    if (isWindowsHost) {
+        commandLine(
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            "../scripts/checks/check-native-sources.ps1"
+        )
+    } else {
+        commandLine("python3", "../scripts/build/prepare-launcher-linux.py", "verify-sources")
+    }
 }
 
 val prepareLauncherAssets by tasks.registering(Exec::class) {
     dependsOn(verifyExternalSources)
     workingDir(rootDir)
-    commandLine(
-        "powershell",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "../scripts/build/prepare-launcher.ps1"
-    )
-    if (arm32) args("-Arm32")
+    if (isWindowsHost) {
+        commandLine(
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            "../scripts/build/prepare-launcher.ps1"
+        )
+        if (arm32) args("-Arm32")
+    } else {
+        commandLine("python3", "../scripts/build/prepare-launcher-linux.py", "prepare-launcher")
+    }
 }
 
 val prepareMobileControlAssets by tasks.registering(MobileControlAssets::class) {
@@ -96,9 +106,30 @@ android {
     defaultConfig {
         applicationId = "app.com.tmlpocket"
         val antutuCompat = providers.gradleProperty("antutuCompat").isPresent
+        val localProps = Properties().apply {
+            val file = rootProject.file("local.properties")
+            if (file.isFile) file.inputStream().use { load(it) }
+        }
+        val discordSdk = file("libs/discord_partner_sdk.aar")
+        val discordAppId = (
+            providers.gradleProperty("discordAppId").orNull
+                ?: localProps.getProperty("discord.appId")
+            )?.trim()?.toLongOrNull() ?: 0L
+        val discordLargeImage = (
+            providers.gradleProperty("discordLargeImage").orNull
+                ?: localProps.getProperty("discord.largeImage")
+            )?.trim().orEmpty().ifEmpty {
+                "https://raw.githubusercontent.com/FireworkSky/tML-Pocket-Launcher/main/docs/branding/tml-pocket-launcher/current/pocket-launcher-192.png"
+            }
         if (antutuCompat) applicationId = "com.antutu.ABenchMark"
         manifestPlaceholders["launcherLabel"] = if (antutuCompat) "@string/app_name_antutu" else "@string/app_name"
         buildConfigField("boolean", "ANTUTU_COMPAT", antutuCompat.toString())
+        buildConfigField("long", "DISCORD_APP_ID", "${if (discordSdk.isFile) discordAppId else 0L}L")
+        buildConfigField(
+            "String",
+            "DISCORD_LARGE_IMAGE",
+            "\"${discordLargeImage.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+        )
         minSdk = if (arm32) 25 else 28
         targetSdk = 37
         versionCode = 1040428
@@ -123,7 +154,13 @@ android {
     externalNativeBuild {
         cmake {
             path = file("../native/CMakeLists.txt")
-            version = "3.28.3"
+            val sdkDirFromProps = rootDir.resolve("local.properties").takeIf { it.isFile }?.let { propsFile ->
+                Properties().apply { propsFile.inputStream().use { load(it) } }.getProperty("sdk.dir")
+            } ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+            val preferredCmake = listOf("3.28.3", "3.31.6", "3.22.1").firstOrNull { candidate ->
+                sdkDirFromProps != null && File(sdkDirFromProps, "cmake/$candidate").isDirectory
+            } ?: "3.28.3"
+            version = preferredCmake
         }
     }
 
@@ -212,4 +249,6 @@ dependencies {
     implementation(libs.games.frame.pacing)
     implementation(libs.commons.compress)
     implementation(libs.xz)
+    val discordSdk = file("libs/discord_partner_sdk.aar")
+    if (discordSdk.isFile) implementation(files(discordSdk))
 }

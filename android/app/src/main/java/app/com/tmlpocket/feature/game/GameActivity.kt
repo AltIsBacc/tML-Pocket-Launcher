@@ -49,6 +49,11 @@ class GameActivity : SDLActivity() {
         val controller = SavedStateRegistryController.create(this)
         override val savedStateRegistry get() = controller.savedStateRegistry
     }
+
+    internal val inlineName = InlineControlName(this)
+    internal fun openControlName(id: Int, options: org.json.JSONObject) {
+        if (!isFinishing && !isDestroyed) inlineName.open(id, options, mSurface)
+    }
     private var overlay: GameOverlay? = null
     private var toolsOverlay: GameToolsOverlay? = null
     private var noticeBanner: GameNoticeView? = null
@@ -128,6 +133,7 @@ class GameActivity : SDLActivity() {
         AndroidBridge.attach(this)
         bridgeAttached = true
         AndroidBridge.setStartupLoading(true)
+        DiscordPresence.start(this, intent.getStringExtra("tmlVersion"))
         val filter = IntentFilter(EDITOR_REJOIN)
         if (Build.VERSION.SDK_INT >= 33)
             registerReceiver(editorRejoin, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -184,18 +190,21 @@ class GameActivity : SDLActivity() {
     override fun sendCommand(command: Int, data: Any?): Boolean =
         super.sendCommand(command, if (command == COMMAND_CHANGE_WINDOW_STYLE) 1 else data)
 
+    // Suppress the on-screen soft IME when a physical hardware keyboard is active so keys/shortcuts stay on SDLSurface.
+    private fun hasActiveHardwareKeyboard(): Boolean =
+        resources.configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
+            resources.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+
     // SDL enables text events during window creation, before a game text field is focused.
-    override fun shouldShowTextInput(): Boolean {
-        val configuration = resources.configuration
-        val physicalKeyboard = configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
-            configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
-        return AndroidBridge.isImeRequestedVisible() && overlay?.showingTextPrompt != true && !physicalKeyboard
-    }
+    override fun shouldShowTextInput(): Boolean =
+        AndroidBridge.isImeRequestedVisible() &&
+            overlay?.showingTextPrompt != true &&
+            !hasActiveHardwareKeyboard() && !inlineName.active
 
     // Floating keyboards and IME toolbars/popups can steal window focus while the activity stays resumed.
     override fun shouldKeepFocusForTextInput(): Boolean =
         activityResumed && !startupVisible && !failed && overlay?.interactive != true &&
-            (mScreenKeyboardShown || shouldShowTextInput())
+            (inlineName.active || mScreenKeyboardShown || shouldShowTextInput())
 
     internal fun setTouchMouseEnabled(enabled: Boolean) {
         mSurface.setTouchMouseEnabled(enabled)
@@ -203,6 +212,7 @@ class GameActivity : SDLActivity() {
     }
 
     fun hideGameKeyboard() {
+        if (inlineName.active) return
         sendCommand(COMMAND_TEXTEDIT_HIDE, null)
     }
 
@@ -299,6 +309,7 @@ class GameActivity : SDLActivity() {
 
     override fun onPause() {
         viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        inlineName.close()
         activityResumed = false
         mSurface?.releaseTouchMouse()
         if (!mBrokenLibraries && mHasFocus && !hasWindowFocus()) {
@@ -310,6 +321,7 @@ class GameActivity : SDLActivity() {
             AndroidBridge.onActivityPaused(this)
             AndroidBridge.postLifecycle(true)
         }
+        DiscordPresence.hide()
         super.onPause()
     }
 
@@ -322,6 +334,7 @@ class GameActivity : SDLActivity() {
             AndroidBridge.onActivityResumed(this)
             AndroidBridge.postLifecycle(false)
         }
+        DiscordPresence.show()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -365,12 +378,16 @@ class GameActivity : SDLActivity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (startupVisible && !failed && overlay?.interactive != true) return true
+        inlineName.outside(event)
         return super.dispatchTouchEvent(event)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.isFromSource(InputDevice.SOURCE_MOUSE) &&
-            (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_FORWARD)) return true
+        // Android synthesizes KEYCODE_BACK/FORWARD for physical mouse right/side clicks; never treat those as Android Back.
+        val isMouseSource = (event.source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
+        if (isMouseSource && (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_FORWARD)) {
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK &&
             !org.libsdl.app.SDLControllerManager.isDeviceSDLJoystick(event.deviceId)) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) handleGameBack()
@@ -378,6 +395,7 @@ class GameActivity : SDLActivity() {
         }
         overlay?.takeIf { it.interactive }?.let { return it.dispatchKeyEvent(event) }
         if (startupVisible && !failed) return true
+        if (inlineName.active) return window.superDispatchKeyEvent(event)
         if (bridgeAttached) AndroidBridge.postKey(event)
         return super.dispatchKeyEvent(event)
     }
@@ -389,6 +407,7 @@ class GameActivity : SDLActivity() {
     override fun superOnBackPressed() = handleGameBack()
 
     private fun handleGameBack() {
+        if (inlineName.active) { inlineName.close(); return }
         if (overlay?.handleBack() == true) return
         if (toolsOverlay?.closeMenu() == true) return
         if (bridgeAttached && !startupVisible) AndroidBridge.postBack()
@@ -462,7 +481,9 @@ class GameActivity : SDLActivity() {
         viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDestroy()
         // CoreCLR and SDL cannot be initialized twice in this process.
-        Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 100)
+        DiscordPresence.stop {
+            Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 100)
+        }
     }
 
     private fun ensureOverlay(): GameOverlay =

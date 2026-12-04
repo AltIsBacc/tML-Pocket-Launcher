@@ -304,7 +304,7 @@ private fun ControlFace(c: JSONObject, label: String, textures: JSONObject?, opa
         when {
             source != null || data != null -> ""
             stick -> "JoystickPad"
-            action in listOf(0, 7, 8, 9, 19, 36, 37, 38, 39, 40) -> "PhoneTealCircle"
+            action in listOf(0, 7, 8, 9, 19, 36, 37, 38, 39, 40, 41, 42) -> "PhoneTealCircle"
             action in listOf(1, 5, 25) -> "PhoneGreenCircle"
             action in listOf(13, 14, 16) -> "HudToolbar"
             else -> "PhonePurpleCircle"
@@ -315,6 +315,8 @@ private fun ControlFace(c: JSONObject, label: String, textures: JSONObject?, opa
             action == 36 -> "DirectTouchGlyph"
             action == 37 -> "PerformanceGlyph"
             action == 38 -> "KeyboardGlyph"
+            action == 41 -> "MouseMiddleGlyph"
+            action == 42 -> "MouseLeftAndRightGlyph"
             else -> glyphs.getOrNull(action).orEmpty()
         }
     val fill =

@@ -10,6 +10,7 @@ import { Menu } from './icons/menu';
 import { LayoutTemplate } from './icons/layout-template';
 import { Settings } from './icons/settings';
 import { useTranslation } from '../i18n';
+import { LiquidGlass } from './liquid-glass-surface';
 
 export function Icon({ name, className = '' }: { name: string; className?: string }) {
   if (name === 'home') return <Menu aria-hidden="true" focusable="false" className={className} />;
@@ -133,6 +134,7 @@ export function WorkspaceTabs<T extends string>({
   action,
   label,
   className = '',
+  inline = false,
 }: {
   value: T;
   onChange: (value: T) => void;
@@ -140,15 +142,17 @@ export function WorkspaceTabs<T extends string>({
   action?: { label: string; run: () => void };
   label: string;
   className?: string;
+  inline?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(() =>
-    typeof document === 'undefined' ? null : document.getElementById('page-tabs'),
+    inline || typeof document === 'undefined' ? null : document.getElementById('page-tabs'),
   );
   useLayoutEffect(() => {
+    if (inline) return;
     const target = document.getElementById('page-tabs');
     if (target && target !== slot) setSlot(target);
-  }, [slot]);
+  }, [slot, inline]);
   useLayoutEffect(() => {
     const strip = list.current;
     const tab = strip?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
@@ -157,46 +161,51 @@ export function WorkspaceTabs<T extends string>({
     const selected = tab.getBoundingClientRect();
     if (selected.left < viewport.left) strip.scrollLeft += selected.left - viewport.left;
     else if (selected.right > viewport.right) strip.scrollLeft += selected.right - viewport.right;
-  }, [value, slot]);
+  }, [value, slot, inline]);
+  const tabHeader = (
+    <>
+      <LiquidGlass shape="capsule" className="segmented-glass-shell" data-glass-role="segmented">
+        <TabsPrimitive.List
+          ref={list}
+          className={`tabbar ${className}`}
+          aria-label={label}
+          transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Home' && event.key !== 'End') return;
+            event.preventDefault();
+            const index = event.key === 'Home' ? 0 : items.length - 1;
+            onChange(items[index].value);
+            event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[index]?.focus();
+          }}
+        >
+          {items.map((item) => (
+            <TabsPrimitive.Trigger
+              key={item.value}
+              value={item.value}
+              id={item.id}
+              className={`tab ${value === item.value ? 'active' : ''}`}
+              {...item.data}
+            >
+              {item.label}
+              {item.count !== undefined && <span className="tab-count">{item.count}</span>}
+            </TabsPrimitive.Trigger>
+          ))}
+        </TabsPrimitive.List>
+      </LiquidGlass>
+      {action && (
+        <LiquidGlass shape="capsule" interactive className="topbar-action-pill">
+          <button type="button" className="tab home-news-action" aria-haspopup="dialog" onClick={action.run}>{action.label}</button>
+        </LiquidGlass>
+      )}
+    </>
+  );
   return (
     <TabsPrimitive.Root
-      className="workspace-tabs"
+      className={`workspace-tabs${inline ? ' inline-tabs' : ''}`}
       value={value}
       onValueChange={(next) => onChange(next as T)}
     >
-      {slot &&
-        createPortal(
-          <>
-          <TabsPrimitive.List
-            ref={list}
-            className={`tabbar ${className}`}
-            aria-label={label}
-            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-            onKeyDown={(event) => {
-              if (event.key !== 'Home' && event.key !== 'End') return;
-              event.preventDefault();
-              const index = event.key === 'Home' ? 0 : items.length - 1;
-              onChange(items[index].value);
-              event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[index]?.focus();
-            }}
-          >
-            {items.map((item) => (
-              <TabsPrimitive.Trigger
-                key={item.value}
-                value={item.value}
-                id={item.id}
-                className={`tab ${value === item.value ? 'active' : ''}`}
-                {...item.data}
-              >
-                {item.label}
-                {item.count !== undefined && <span className="tab-count">{item.count}</span>}
-              </TabsPrimitive.Trigger>
-            ))}
-          </TabsPrimitive.List>
-          {action && <button type="button" className="tab home-news-action" aria-haspopup="dialog" onClick={action.run}>{action.label}</button>}
-          </>,
-          slot,
-        )}
+      {inline ? tabHeader : slot && createPortal(tabHeader, slot)}
       {items.map((item) => (
         <TabsPrimitive.Content
           key={item.value}
