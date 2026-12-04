@@ -1,0 +1,430 @@
+package app.com.tmlpocket.feature.launcher.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import app.com.tmlpocket.BuildConfig
+import androidx.compose.ui.res.painterResource
+import app.com.tmlpocket.R
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal const val projectSite = "https://github.com/FireworkSky/tML-Pocket-Launcher"
+
+@Composable
+internal fun SettingsPage(page: String, ui: LauncherUi) {
+    val section = ui.settingSection
+    if (page == "settings" && section == "补丁") {
+        LibraryPage("patches",ui)
+        return
+    }
+    val scrollWithRail = page == "settings" && LocalConfiguration.current.screenWidthDp < 600
+    Column(if (scrollWithRail) Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (page) {
+            "settings" -> {
+                when (section) {
+                    "外观" -> AppearanceSettings(ui)
+                    "性能与运行" -> RuntimeSettings(ui)
+                    "游戏渲染" -> RendererSettings(ui)
+                    "触控与输入" -> InputSettings(ui)
+                    "存储" -> StorageSettings(ui)
+                    "关于" -> AboutSection(ui)
+                }
+            }
+            "about" -> AboutSection(ui)
+            "storage" -> StorageSettings(ui)
+            "logs" -> DiagnosticLogs(ui)
+            "activity" -> ActivityList(ui)
+            "news" -> NewsSection(ui)
+        }
+        if (page == "settings" && LocalLauncherSkin.current == "liquid" && LocalConfiguration.current.screenWidthDp <= 480) Spacer(Modifier.height(80.dp))
+        if (page != "settings" || section != "外观") Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun Choice(ui: LauncherUi, label: String, value: String, choices: Map<String,String>, before: (@Composable () -> Unit)? = null, change: (String)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    SettingsRow(ui,label) {
+        before?.invoke()
+        Box {
+            LauncherButton(onClick = { expanded = true },modifier = Modifier.widthIn(min = 120.dp,max = if (LocalConfiguration.current.screenWidthDp <= 480) 190.dp else 310.dp)) {
+                Text(ui.t(choices[value] ?: value),fontSize = 12.sp,maxLines = 2)
+                Text("⌄",Modifier.padding(start = 10.dp),fontSize = 13.sp)
+            }
+            LauncherSelectMenu(expanded, { expanded = false }) {
+                choices.forEach { (id, title) -> DropdownMenuItem(text = { Text(ui.t(title)) }, onClick = { expanded = false; change(id) }) }
+            }
+        }
+    }
+}
+
+private val settingDescriptions = mapOf(
+    "界面动效" to "减少动态效果，保留操作反馈。",
+    "启动前校验" to "检查实际资源、模组依赖和补丁目标版本。",
+    ".NET 运行时" to "按实例保存，重启游戏后生效。",
+    ".NET 10 模组开发包" to "约 6.9 MiB，所有实例共用。在游戏内的「创意工坊 → 开发模组」创建或编译项目。用手机编辑器修改当前实例 ModSources 下的源码。",
+    "CPU 调度" to "按实例保存，下次启动游戏时生效。无法识别性能核时沿用系统调度。",
+    "启动参数" to "每行一个参数，在下一次启动生效。",
+    "渲染模式" to "选择 SDL2/FNA3D 图形后端。",
+    "GLES 离屏渲染优化（实验）" to "允许 GPU 跳过读取即将重绘的临时画面。下次启动游戏时生效。",
+    "节省纹理内存（实验）" to "支持 ASTC 的设备可压缩游戏和模组纹理。首次启动可能较慢，贴图细节可能略有变化。重启游戏后生效。",
+    "Vulkan 性能日志" to "每 120 帧记录上传量、跳过的空提交和等待耗时。下次启动游戏时生效。",
+    "内部渲染分辨率" to "降低分辨率可减轻绘制负担，画面会变软，视野也可能缩小。下次启动生效。",
+    "解锁高刷新率" to "下次启动游戏时请求屏幕支持的最高刷新率。配合 120 FPS 补丁使用，实际帧率取决于系统设置和游戏负载。",
+    ".NET 内存回收" to "提高内存回收频率，减少游戏和模组的内存占用。回收更频繁时可能出现短暂停顿。",
+    "纹理备份存到磁盘（实验）" to "将原版及模组纹理的无损备份写入临时缓存，减少常驻内存。读取原像素时会产生额外磁盘访问。",
+    "文本输入" to "游戏内使用 Android 系统键盘。",
+    "游戏与用户数据" to "资源、存档与模组分开保存。",
+    "存档备份" to "备份或恢复当前实例中的角色和世界。",
+    "仅在 Wi-Fi 下下载" to "启用后阻止使用计费网络下载。",
+    "下载任务" to "查看进度，暂停或继续下载 tML 版本。",
+    "缓存管理" to "仅清理启动器下载临时文件。",
+    "界面语言" to "选择启动器的显示语言。",
+    "主题样式" to "选择启动器使用的主题视觉样式。",
+    "启动器方向" to "默认横屏，切换后保留当前页面。",
+    "单指点按映射为鼠标左键" to "直接触控时，单指轻点会在触点位置单击左键。下次启动游戏时生效。",
+    "MobileJoystick" to "随启动器加载的游戏补丁，提供双摇杆、触屏背包、菜单与地图。",
+)
+
+@Composable
+internal fun SettingsRow(ui: LauncherUi, title: String, detail: String = settingDescriptions[title].orEmpty(), minHeight: androidx.compose.ui.unit.Dp = if (LocalConfiguration.current.screenWidthDp <= 480) 84.dp else 88.dp, content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = minHeight).padding(horizontal = if (LocalConfiguration.current.screenWidthDp <= 480) 18.dp else 22.dp,vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(ui.t(title),fontSize = 13.sp,lineHeight = 19.sp)
+            if (detail.isNotEmpty()) Text(ui.t(detail),Modifier.padding(top = 4.dp),fontSize = 11.sp,lineHeight = 16.sp,color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun Toggle(ui: LauncherUi, title: String, checked: Boolean, change: (Boolean)->Unit) {
+    SettingsRow(ui,title) { LauncherSwitch(checked,onCheckedChange = change) }
+}
+
+@Composable
+private fun SettingToggle(ui: LauncherUi, key: String, title: String, default: Boolean = false) =
+    Toggle(ui, title, ui.preferences.optBoolean(key, default)) { ui.save(key, it) }
+
+@Composable
+private fun AppearanceSettings(ui: LauncherUi) {
+    val p = ui.preferences
+    SettingsPanel {
+        SettingsHeading(ui.t("界面外观"))
+        Choice(ui, "界面语言", p.optString("language","system"), mapOf("system" to "跟随系统", "zh-CN" to "简体中文", "en" to "English", "ru" to "Русский")) { ui.save("language",it) }
+        ThemeModeRow(ui)
+        Choice(ui, "主题样式", p.optString("themeStyle","liquid"), mapOf("liquid" to "液态玻璃","tml" to "泰拉风","default" to "玻璃风"), before = { if (p.optString("themeStyle") == "liquid") LiquidControls(ui) }) { ui.save("themeStyle",it) }
+        Choice(ui, "启动器方向", p.optString("orientation","landscape"), mapOf("portrait" to "竖屏","landscape" to "横屏")) { ui.save("orientation",it) }
+        SettingToggle(ui,"motion","界面动效",true)
+    }
+    Spacer(Modifier.height(8.dp))
+    SettingsPanel { WallpaperSettings(ui) }
+    Spacer(Modifier.height(8.dp))
+    var sheet by rememberSaveable { mutableStateOf("") }
+    Column {
+        SettingsPanel {
+            SettingsHeading(ui.t("工作空间"))
+            SettingsRow(ui, "首页快捷入口", "固定四项常用操作，按你的习惯选择。") {
+                WorkspaceAction(ui, "自定义", R.drawable.launcher_sliders) { sheet = "shortcuts" }
+            }
+            SettingsRow(ui, "操作记录", "查看本次预览的配置、任务与管理操作。") {
+                WorkspaceAction(ui, "查看记录", R.drawable.launcher_file) { sheet = "activity" }
+            }
+        }
+        AppearanceCaption(ui, "主题、屏幕方向、动效和快捷入口偏好保存在此浏览器；操作记录仅保留在本次会话。")
+    }
+    when (sheet) {
+        "shortcuts" -> ShortcutPicker(ui) { sheet = "" }
+        "activity" -> SettingsSheet(ui, "操作记录", "本次会话的最近 50 条记录；配置、下载和提示分开查看。", { sheet = "" }) {
+            ActivityList(ui)
+        }
+    }
+}
+
+@Composable
+private fun ThemeModeRow(ui: LauncherUi) {
+    val options = listOf("light" to "浅色","dark" to "深色","system" to "跟随系统")
+    val compact = LocalConfiguration.current.screenWidthDp <= 480
+    val button: @Composable (Pair<String,String>,Modifier) -> Unit = { (id,label),modifier ->
+        LauncherButton(onClick = { ui.save("theme",id) },selected = id == ui.preferences.optString("theme","system"),modifier = modifier) {
+            when (id) {
+                "system" -> Icon(androidx.compose.ui.res.painterResource(app.com.tmlpocket.R.drawable.launcher_settings),null,Modifier.size(13.dp))
+                "light" -> Text("☼",fontSize = 14.sp)
+                else -> Text("☾",fontSize = 15.sp)
+            }
+            Text(ui.t(label),fontSize = 12.sp)
+        }
+    }
+    if (compact) Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp,vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(ui.t("主题模式"),fontSize = 13.sp)
+        Text(ui.t("选择浅色、深色或跟随系统。"),Modifier.padding(bottom = 12.dp),fontSize = 11.sp,color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            button(options[0],Modifier.weight(1f))
+            button(options[1],Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            button(options[2],Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
+        }
+    } else SettingsRow(ui,"主题模式","选择浅色、深色或跟随系统。") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { options.forEach { button(it,Modifier) } }
+    }
+}
+
+@Composable
+private fun RuntimeSettings(ui: LauncherUi) {
+    val p = ui.preferences
+    val supported = ui.state.optJSONArray("dotnetRuntimes") ?: JSONArray()
+    var editArgs by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("unknown") }
+    LaunchedEffect(ui.state) { status = runCatching { ui.request("system.childProcessLimit").toString() }.getOrDefault("unknown") }
+    PerformanceSettings(ui)
+    Spacer(Modifier.height(12.dp))
+    SettingsPanel {
+        SettingsHeading(ui.t("游戏与运行"))
+        Choice(ui,".NET 内存回收",p.optString("managedMemoryMode","default"),mapOf("default" to "跟随性能模式","balanced" to "均衡","aggressive" to "更省内存")) { ui.save("managedMemoryMode",it) }
+        SettingsRow(ui,"启动前校验") { SettingsBadge(ui.t("始终启用")) }
+        if (supported.length() == 1) SettingsRow(ui,".NET 运行时") { Text(".NET " + supported.getString(0)) }
+        else if (supported.length() > 1) Choice(ui,".NET 运行时",p.optString("dotnetRuntime","10"),(0 until supported.length()).associate { supported.getString(it) to (".NET " + supported.getString(it)) }) { ui.save("dotnetRuntime",it) }
+        SettingsRow(ui,".NET 10 模组开发包") {
+            if (ui.state.optBoolean("modDevelopmentInstalled")) Text(ui.t("已安装"),style = MaterialTheme.typography.labelMedium)
+            else LauncherButton(onClick = { ui.action("modDevelopment.download") },enabled = !ui.state.optBoolean("busy")) { Text(ui.t("下载开发包")) }
+        }
+        if (status != "unsupported") SettingsRow(ui,"停止限制子进程",when(status) {
+            "unrestricted" -> "已停止限制。"; "restricted" -> "系统仍在限制子进程。"; else -> "请在系统设置中确认开关状态。"
+        }) { LauncherButton(onClick = { ui.action("system.developerOptions") }) { Text(ui.t("打开开发者选项")) } }
+        SettingsRow(ui,"启动参数") { LauncherButton(onClick = { editArgs = true }) { Text(ui.t("编辑参数")) } }
+    }
+    if (editArgs) {
+        val stored = p.optJSONArray("launchArguments")
+        var args by remember { mutableStateOf(stored?.libraryStrings()?.joinToString("\n").orEmpty()) }
+        SettingsSheet(ui,"启动参数","每行一个参数，下一次启动生效。数据目录由启动器管理。",{ editArgs=false }) {
+            var saving by remember { mutableStateOf(false) }
+            OutlinedTextField(args,{ args=it },Modifier.fillMaxWidth(),minLines=4,label={ Text(ui.t("启动参数")) })
+            LauncherButton(onClick={
+                saving=true
+                ui.run {
+                    try {
+                        ui.request("settings.save",params("preferences" to params("launchArguments" to JSONArray(args.lines().map(String::trim).filter(String::isNotEmpty)))))
+                        ui.notify("启动参数已保存。")
+                        editArgs=false
+                    } finally { saving=false }
+                }
+            },enabled=!saving,highlighted=true) { Text(ui.t("保存")) }
+        }
+    }
+}
+
+@Composable
+private fun RendererSettings(ui: LauncherUi) {
+    val p = ui.preferences
+    val renderers = ui.state.optJSONArray("renderers").objects().associate { it.getString("identity") to it.getString("displayName") }
+        .ifEmpty { mapOf("native" to "系统原生 OpenGL ES 3","vulkan" to "SDL GPU · Vulkan") }
+    val renderer = p.optString("rendererPlugin","native").takeIf { it in renderers } ?: "native"
+    SettingsPanel {
+        SettingsHeading(ui.t("游戏渲染"))
+        Choice(ui,"渲染模式",renderer,renderers) { ui.save("rendererPlugin",it) }
+        if (renderer == "native") SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
+        if (renderer in setOf("native","vulkan")) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
+        if (renderer == "vulkan") SettingToggle(ui,"vulkanDiagnostics","Vulkan 性能日志")
+        Choice(ui,"内部渲染分辨率",if (p.optBoolean("fixed1080p")) "fixed" else p.optString("renderResolutionPercent","100"),
+            mapOf("100" to "原始分辨率（关闭）","fixed" to "2400 × 1080","75" to "75%","60" to "60%（受游戏最低分辨率限制）")) {
+            val patch = params("fixed1080p" to (it == "fixed"))
+            if (it != "fixed") patch.put("renderResolutionPercent",it.toInt())
+            ui.action("settings.save",params("preferences" to patch))
+        }
+        SettingToggle(ui,"highRefreshRate","解锁高刷新率",true)
+    }
+    if (renderer in setOf("native","vulkan")) SettingsPanel {
+        SettingsHeading(ui.t("纹理缓存"))
+        SettingToggle(ui,"textureOriginalsOnDisk","纹理备份存到磁盘（实验）",true)
+        Text(ui.t("按实例保存，重启游戏后生效。"),Modifier.padding(12.dp),style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun InputSettings(ui: LauncherUi) {
+    val instance = ui.state.optString("activeInstance")
+    var profile by remember(instance) { mutableStateOf<JSONObject?>(null) }
+    var saving by remember(instance) { mutableStateOf(false) }
+    LaunchedEffect(instance) {
+        try { profile = ui.request("controls.read") as JSONObject }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (failure: Exception) { ui.notify(failure.localizedMessage ?: "Android 操作失败") }
+    }
+    SettingsPanel {
+        SettingsHeading(ui.t("触控与输入"))
+        SettingsRow(ui,"MobileJoystick") { SettingsBadge(ui.t("内置触控系统")) }
+        for ((field, title, description) in listOf(
+            Triple("SingleTapLeftClick", "单指点按映射为鼠标左键", "直接触控时，单指轻点会在触点位置单击左键。下次启动游戏时生效。"),
+            Triple("AutoHideControlsForKeyboardMouse", "键鼠自动隐藏触控", "使用实体键盘或鼠标时自动隐藏触控按键并切换为桌面快捷栏，轻触屏幕恢复触控。"),
+            Triple("ShowModHotkeyWheel", "模组快捷键轮盘", "在游戏内提供 4 向模组快捷轮盘，自动填充怒气、肾上腺素、冲刺与和谐法杖等常用模组键位。")
+        )) {
+            SettingsRow(ui, title, description) {
+                val default = field != "SingleTapLeftClick"
+                LauncherSwitch(checked = profile?.optBoolean(field, default) ?: default, enabled = profile != null && !saving,
+                    onCheckedChange = { value ->
+                        saving = true
+                        ui.run {
+                            try { profile = ui.request("controls.save", params("category" to "controls", "settings" to params(field to value))) as JSONObject }
+                            finally { saving = false }
+                        }
+                    })
+            }
+        }
+        SettingsRow(ui,"文本输入") { SettingsBadge(ui.t("系统键盘")) }
+    }
+}
+
+@Composable
+private fun StorageSettings(ui: LauncherUi) {
+    var sheet by rememberSaveable { mutableStateOf("") }
+    SettingsPanel {
+        SettingsHeading(ui.t("存储与下载"))
+        SettingsRow(ui,"游戏与用户数据") { SettingAction(ui,"查看目录") { sheet="数据目录" } }
+        SettingsRow(ui,"存档备份") { SettingAction(ui,"管理备份") { sheet="存档备份" } }
+        SettingToggle(ui,"wifiOnly","仅在 Wi-Fi 下下载")
+        SettingsRow(ui,"下载任务") { SettingAction(ui,"查看任务") { ui.navigate("downloads") } }
+        SettingsRow(ui,"缓存管理") { SettingAction(ui,"管理缓存") { sheet="缓存管理" } }
+    }
+    if(sheet.isNotEmpty()) SettingsSheet(ui,sheet,if(sheet=="存档备份") "备份或恢复当前实例中的角色和世界。" else "查看游戏资源、存档和模组的位置。",{ sheet="" }, scroll=sheet!="存档备份") {
+        if(sheet=="存档备份") {
+            SettingToggle(ui,"autoBackup","启动前自动备份")
+            LibraryPage("backups",ui)
+        } else StorageDetails(ui,sheet=="缓存管理")
+    }
+
+}
+
+@Composable
+private fun DiagnosticLogs(ui: LauncherUi) {
+    var logs by remember { mutableStateOf("") }
+    var refresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(refresh) { ui.run { logs = (ui.request("logs") as JSONObject).optString("text") } }
+    TextButton(onClick = { refresh++ }) { Text(ui.t("刷新")) }
+    for ((id,title) in listOf("gameDiagnostics.share" to "导出游戏日志","crashReport.shareLatest" to "分享最近一次崩溃诊断包","crashReport.shareLauncher" to "导出启动器日志")) {
+        TextButton(onClick = { ui.action(id) }) { Text(ui.t(title)) }
+    }
+    androidx.compose.foundation.text.selection.SelectionContainer { Text(logs) }
+}
+
+@Composable
+private fun AboutSection(ui: LauncherUi) {
+    var sheet by rememberSaveable { mutableStateOf("") }
+    SettingsPanel {
+        SettingsHeading(ui.t("关于启动器"))
+        Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Image(androidx.compose.ui.res.painterResource(app.com.tmlpocket.R.drawable.launcher_pocket_launcher),null,Modifier.size(48.dp))
+            Column {
+                Text("tML Pocket Launcher",style=MaterialTheme.typography.titleMedium)
+                Text(ui.t("在 Android 上玩 tModLoader。导入自己的 Terraria 资源，为不同玩法建立实例，各自保存角色、世界、模组和触控布局。"),fontSize=12.sp)
+                SettingsBadge("Android · ${BuildConfig.VERSION_NAME}")
+            }
+        }
+        AboutLinkRow(ui,"项目作者","FireworkSky 开发和维护这款启动器，将桌面版 tModLoader 适配到 Android。","FireworkSky","https://github.com/FireworkSky")
+        AboutLinkRow(ui,"项目地址","源代码、构建步骤和改动记录都在 GitHub 仓库中。","GitHub",projectSite)
+        AboutLinkRow(ui,"贡献者与致谢","Aalt-hy 参与了工作区标签、页面过渡和玻璃面板的设计。游戏内触控基于 yu 的 MobileJoystick，部分 Android 适配来自 RotatingartLauncher。","查看贡献记录","$projectSite/graphs/contributors")
+        AboutLinkRow(ui,"第一次使用","从选择 Steam、GOG 或手机版资源开始，跟着指南完成首次启动，再添加想玩的模组。","阅读入门指南","$projectSite/blob/HEAD/docs/getting-started.md")
+        SettingsRow(ui,"版本与更新","在发布页查看各版本的更新说明和可下载的 APK。") { SettingAction(ui,"检查更新") { ui.updateCheck++ } }
+    }
+    SettingsPanel {
+        SettingsHeading(ui.t("社区交流"))
+        AboutLinkRow(ui,"QQ 群","在「tML Pocket Launcher 一群」聊模组搭配、分享触控布局，或请群友一起排查安装问题。","加入 QQ 群","https://qm.qq.com/q/260HNI4rsU")
+        AboutLinkRow(ui,"Discord","来和其他玩家交流游玩体验。分享设备型号、模组版本和截图，方便大家比较同一模组在不同手机上的表现。","加入 Discord","https://discord.gg/EzChN5tDW")
+        AboutLinkRow(ui,"报告问题或提出建议","遇到能重复出现的问题，可以在 GitHub Issues 留下操作步骤和诊断日志，并在同一条记录里跟进进展。","查看 GitHub Issues","$projectSite/issues")
+        LibraryDetails(ui,ui.t("更多")) { SettingAction(ui,"QQ 频道") { ui.open("https://pd.qq.com/s/dl5d1o946h") }; SettingAction(ui,"YouTube") { ui.open("https://www.youtube.com/@tMLPocketLauncher") } }
+    }
+    SettingsPanel {
+        SettingsHeading(ui.t("支持我们"))
+        SettingsRow(ui,"赞助地址","可以通过爱发电或 UniFans 自愿赞助项目。") { Column {
+            SettingAction(ui,"前往爱发电") { ui.open("https://ifdian.net/a/FireworkSky") }
+            SettingAction(ui,"前往 UniFans") { ui.open("https://app.unifans.net/c/tmlpocket123456") }
+        } }
+        AboutLinkRow(ui,"参与项目","发现文档漏了一步，或已经修好了一个问题？可以提交文档修改、代码补丁和设备测试结果。","阅读贡献指南","$projectSite/blob/HEAD/CONTRIBUTING.md")
+        SettingsRow(ui,"支持者名单","感谢支持开发的玩家。这里展示愿意公开署名的支持者昵称。") { Text(ui.t("暂无公开名单"),fontSize=12.sp) }
+    }
+    SettingsPanel {
+        SettingsHeading(ui.t("日志与许可"))
+        SettingsRow(ui,"诊断日志","查看并分享最近的游戏运行日志。") { SettingAction(ui,"查看日志") { sheet="诊断日志" } }
+        SettingsRow(ui,"开源与许可","依赖、项目来源及授权信息。") { SettingAction(ui,"查看说明") { sheet="开源与许可" } }
+        LibraryDetails(ui,ui.t("法律声明、注意事项与问题反馈")) { NoticeScreen(ui,false) }
+        LibraryActions { SettingAction(ui,"公告") { ui.navigate("news") }; SettingAction(ui,"操作记录") { ui.navigate("activity") } }
+    }
+    if(sheet=="诊断日志") SettingsSheet(ui,sheet,"读取本机最近的运行日志。",{ sheet="" }) { DiagnosticLogs(ui) }
+    if(sheet=="开源与许可") LauncherAlertDialog({ sheet="" },title={ Text(ui.t(sheet)) },text={ Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        listOf("Animate UI: MIT + Commons Clause。","Inspira UI: MIT。","SteamKit2: LGPL-2.1-only。未修改的独立程序集，源码来自 SteamRE/SteamKit。",
+            "RotatingartLauncher 触摸、显示、帧率、控制台与联机适配：GPL-3.0，源码位于 external/tML-Pocket-Patches。MobileJoystick 作者为 yu，游戏补丁源码和素材来源见 managed/MobileLauncher.Gameplay。",
+            "完整许可文件随 APK 提供。").forEach { Text(ui.t(it)) }
+    } },confirmButton={ SettingAction(ui,"关闭") { sheet="" } })
+}
+
+@Composable
+private fun AboutLinkRow(ui: LauncherUi,title:String,description:String,label:String,url:String) {
+    SettingsRow(ui,title,description) { SettingAction(ui,label) { ui.open(url) } }
+}
+
+@Composable
+internal fun SettingsBadge(text:String) {
+    Text(text,Modifier.background(MaterialTheme.colorScheme.primaryContainer,MaterialTheme.shapes.small)
+        .padding(horizontal=7.dp,vertical=3.dp),fontSize=11.sp,color=MaterialTheme.colorScheme.onPrimaryContainer)
+}
+
+@Composable
+private fun SettingAction(ui:LauncherUi,label:String,click:()->Unit) {
+    TextButton(onClick=click) { Text(ui.t(label),fontSize=12.sp) }
+}
+
+@Composable
+private fun SettingsSheet(ui:LauncherUi,title:String,description:String,close:()->Unit,scroll:Boolean=true,
+    content:@Composable ColumnScope.()->Unit) {
+    LauncherPopup(close,LauncherPopupKind.Sheet) {
+        Column(Modifier.fillMaxSize().padding(22.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(ui.t(title),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                PackButton("×",accessibility=ui.t("关闭"),click=close)
+            }
+            Text(ui.t(description),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
+            Column(Modifier.weight(1f).then(if(scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+        }
+    }
+}
+
+@Composable
+private fun StorageDetails(ui:LauncherUi,cache:Boolean) {
+    var info by remember { mutableStateOf(JSONObject()) }
+    var clear by remember { mutableStateOf(false) }
+    LaunchedEffect(ui.state.optString("activeInstance"),ui.state.optBoolean("storageGranted")) { ui.run { info=ui.request("storage") as JSONObject } }
+    for((key,label) in mapOf("sharedRoot" to "共享游戏目录","games" to "发行包","userdata" to "用户数据","mods" to "模组","cache" to "下载缓存","availableBytes" to "可用空间","cacheBytes" to "可清理缓存")) {
+        if(!info.has(key)) continue
+        val value=if(key.endsWith("Bytes")) librarySize(info.optLong(key)) else info.optString(key)
+        val canOpen=key in setOf("games","userdata","mods") || (key=="sharedRoot" && info.optBoolean("sharedExists"))
+        Column(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+            Text(ui.t(label),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value,Modifier.clickable(enabled=canOpen) { ui.action("storage.openFolder",params("folder" to key)) },fontSize=14.sp)
+        }
+    }
+    if(cache) SettingAction(ui,"清理缓存") { clear=true }
+    else if(!ui.state.optBoolean("storageGranted")) SettingAction(ui,"授予文件访问权限") { ui.action("files.permission") }
+    else if(!info.optBoolean("shared") || !info.optBoolean("sharedExists")) SettingAction(ui,"使用共享游戏目录") { ui.run { info=ui.request("storage.enable") as JSONObject } }
+    else Text(ui.t("已使用共享游戏目录"))
+    if(!cache) SettingAction(ui,"文件浏览器") { ui.navigate("files") }
+    if(clear) LauncherAlertDialog({clear=false},title={Text(ui.t("清理缓存"))},confirmButton={
+        SettingAction(ui,"清理") { clear=false; ui.run { info=ui.request("cache.clear") as JSONObject } }
+    },dismissButton={ SettingAction(ui,"取消") { clear=false } })
+}

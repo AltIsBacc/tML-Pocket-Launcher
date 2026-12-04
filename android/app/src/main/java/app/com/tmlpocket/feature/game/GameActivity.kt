@@ -6,9 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
-import android.graphics.Color
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -18,15 +16,21 @@ import android.os.Process
 import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.InputDevice
+import android.content.res.Configuration
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.webkit.WebView
 import android.widget.FrameLayout
-import android.widget.TextView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.com.tmlpocket.R
 import app.com.tmlpocket.core.platform.AndroidBridge
 import app.com.tmlpocket.core.platform.NativeCoreClr
@@ -39,9 +43,15 @@ import org.libsdl.app.SDLActivity
 
 /** Owns the SDL process; installation and downloads stay in the launcher Activity. */
 class GameActivity : SDLActivity() {
+    // SDL is a platform Activity. Its error callback can create Compose content inside super.onCreate.
+    private val viewOwners = object : SavedStateRegistryOwner {
+        override val lifecycle = LifecycleRegistry(this)
+        val controller = SavedStateRegistryController.create(this)
+        override val savedStateRegistry get() = controller.savedStateRegistry
+    }
     private var overlay: GameOverlay? = null
     private var toolsOverlay: GameToolsOverlay? = null
-    private var noticeBanner: TextView? = null
+    private var noticeBanner: GameNoticeView? = null
     private val hideNoticeBanner = Runnable { noticeBanner?.visibility = View.GONE }
     private val startupHistory = ArrayDeque<String>()
     private var failureDismissed: CountDownLatch? = null
@@ -86,12 +96,12 @@ class GameActivity : SDLActivity() {
                 else Process.killProcess(Process.myPid())
             }
         }
-        // The launcher already owns the default WebView profile in the main process.
-        if (!profileConfigured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            WebView.setDataDirectorySuffix("game")
-            profileConfigured = true
-        }
+        viewOwners.controller.performAttach()
+        viewOwners.controller.performRestore(savedInstanceState)
+        window.decorView.setViewTreeLifecycleOwner(viewOwners)
+        window.decorView.setViewTreeSavedStateRegistryOwner(viewOwners)
         super.onCreate(savedInstanceState)
+        viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
@@ -175,7 +185,12 @@ class GameActivity : SDLActivity() {
         super.sendCommand(command, if (command == COMMAND_CHANGE_WINDOW_STYLE) 1 else data)
 
     // SDL enables text events during window creation, before a game text field is focused.
-    override fun shouldShowTextInput(): Boolean = AndroidBridge.isImeRequestedVisible() && overlay?.showingTextPrompt != true
+    override fun shouldShowTextInput(): Boolean {
+        val configuration = resources.configuration
+        val physicalKeyboard = configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
+            configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        return AndroidBridge.isImeRequestedVisible() && overlay?.showingTextPrompt != true && !physicalKeyboard
+    }
 
     // Floating keyboards and IME toolbars/popups can steal window focus while the activity stays resumed.
     override fun shouldKeepFocusForTextInput(): Boolean =
@@ -267,10 +282,25 @@ class GameActivity : SDLActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        viewOwners.controller.performSave(outState)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+    }
+
+    override fun onStop() {
+        viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        super.onStop()
+    }
+
     override fun onPause() {
+        viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         activityResumed = false
         mSurface?.releaseTouchMouse()
-        overlay?.onPause()
         if (!mBrokenLibraries && mHasFocus && !hasWindowFocus()) {
             mHasFocus = false
             nativeFocusChanged(false)
@@ -286,8 +316,8 @@ class GameActivity : SDLActivity() {
     override fun onResume() {
         activityResumed = true
         super.onResume()
+        viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         enterImmersiveMode()
-        overlay?.onResume()
         if (bridgeAttached) {
             AndroidBridge.onActivityResumed(this)
             AndroidBridge.postLifecycle(false)
@@ -339,6 +369,8 @@ class GameActivity : SDLActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+            (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_FORWARD)) return true
         if (event.keyCode == KeyEvent.KEYCODE_BACK &&
             !org.libsdl.app.SDLControllerManager.isDeviceSDLJoystick(event.deviceId)) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) handleGameBack()
@@ -427,6 +459,7 @@ class GameActivity : SDLActivity() {
             unregisterReceiver(editorRejoin)
             AndroidBridge.detach(this)
         }
+        viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDestroy()
         // CoreCLR and SDL cannot be initialized twice in this process.
         Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 100)
@@ -459,24 +492,30 @@ class GameActivity : SDLActivity() {
         ensureOverlay().failed(detail.orEmpty()) { finish() }
     }
 
-    fun overlayUnavailable(source: GameOverlay, crashed: Boolean) {
-        if (source !== overlay) { source.release(); return }
-        overlay = null
-        source.release()
-        Log.w(TAG, "Game overlay renderer lost; crashed=$crashed")
-        if (isFinishing || isDestroyed) return
-        if (failed) {
-            failureDismissed?.countDown()
-            finish()
-            return
+    private var propertySession: String? = null
+
+    internal fun openControlProperties(token: String) {
+        propertySession = token
+        val editor = Intent(this, ControlPropertiesActivity::class.java).putExtra("session", token)
+        try {
+            startActivityForResult(editor, CONTROL_PROPERTIES)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Could not open control properties", error)
+            propertySession = null
+            NativeCoreClr.nativeEditorCommand("-" + token)
         }
-        updateGameWindowVisibility()
-        restoreGameFocus()
     }
 
-    fun restoreGameFocus() {
-        mSurface?.requestFocus()
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != CONTROL_PROPERTIES) return
+        val token = propertySession ?: return
+        propertySession = null
+        val saved = resultCode == RESULT_OK && data?.getStringExtra("session") == token
+        NativeCoreClr.nativeEditorCommand((if (saved) "+" else "-") + token)
     }
+
+    fun restoreGameFocus() { mSurface?.requestFocus() }
 
     fun showTextPrompt(title: String, password: Boolean, result: (String?) -> Unit) {
         if (!isFinishing && !isDestroyed) ensureOverlay().askForText(title, password, result) else result(null)
@@ -492,17 +531,7 @@ class GameActivity : SDLActivity() {
         if (isFinishing || isDestroyed) return
         val density = resources.displayMetrics.density
         val dp = { value: Int -> (value * density).roundToInt() }
-        val banner = noticeBanner ?: TextView(this).apply {
-            isFocusable = false
-            isFocusableInTouchMode = false
-            isClickable = false
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = GradientDrawable().apply {
-                setColor(0xed21232a.toInt())
-                cornerRadius = dp(10).toFloat()
-            }
+        val banner = noticeBanner ?: GameNoticeView(this).apply {
             visibility = View.GONE
             noticeBanner = this
             addContentView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -518,7 +547,7 @@ class GameActivity : SDLActivity() {
         banner.translationX = (if (horizontal == Gravity.RIGHT) -xOffset else xOffset).toFloat()
         banner.translationY = (if (vertical == Gravity.BOTTOM) -yOffset else yOffset).toFloat()
         banner.removeCallbacks(hideNoticeBanner)
-        banner.text = message
+        banner.message = message
         banner.visibility = View.VISIBLE
         banner.requestLayout()
         banner.postDelayed(hideNoticeBanner, if (duration != 0) 3500L else 2000L)
@@ -549,9 +578,9 @@ class GameActivity : SDLActivity() {
     }
 
     companion object {
+        private const val CONTROL_PROPERTIES = 16042
         internal const val EDITOR_REJOIN = "app.com.tmlpocket.REJOIN_LAYOUT_EDITOR"
         const val RESULT_FIRST_FRAME = 1
-        private var profileConfigured = false
         private const val TAG = "tMLPocketCoreClr"
     }
 }

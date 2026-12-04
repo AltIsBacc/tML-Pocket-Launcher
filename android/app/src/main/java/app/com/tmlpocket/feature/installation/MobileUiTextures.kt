@@ -1,5 +1,8 @@
 package app.com.tmlpocket.feature.installation
 
+import android.content.Context
+import android.graphics.BitmapFactory
+import app.com.tmlpocket.R
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -9,11 +12,8 @@ import android.graphics.Rect
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 internal object MobileUiTextures {
     private val ink = Color.rgb(18, 29, 48)
@@ -23,7 +23,9 @@ internal object MobileUiTextures {
     private val gold = Color.rgb(255, 200, 101)
     private val white = Color.rgb(231, 241, 244)
 
-    fun write(output: File, textures: Map<String, Pair<Int, Int>>) {
+    const val WORKSHOP_PROGRESS = "Images/UI/Workshop/InProgress.xnb"
+
+    fun write(context: Context, output: File, textures: Map<String, Pair<Int, Int>>) {
         if (textures.isEmpty()) return
         val sprites = mutableMapOf<String, Bitmap>()
         try {
@@ -35,7 +37,11 @@ internal object MobileUiTextures {
                 require(width in 1..1024 && height in 1..1024)
                 val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 try {
-                    draw(UiCanvas(bitmap, ::sprite), path.removePrefix("Images/UI/").removeSuffix(".xnb"))
+                    if (path == WORKSHOP_PROGRESS) {
+                        drawWorkshopProgress(context, bitmap)
+                    } else {
+                        draw(UiCanvas(bitmap, ::sprite), path.removePrefix("Images/UI/").removeSuffix(".xnb"))
+                    }
                     writeXnb(File(output, "Content/$path"), bitmap)
                 } finally {
                     bitmap.recycle()
@@ -44,6 +50,15 @@ internal object MobileUiTextures {
         } finally {
             sprites.values.forEach(Bitmap::recycle)
         }
+    }
+
+    // FNA draws Workshop/InProgress as a six-frame XNB atlas. These frames were rendered
+    // from Compose Material 3 CircularProgressIndicator on a transparent background.
+    private fun drawWorkshopProgress(context: Context, bitmap: Bitmap) {
+        val frames = BitmapFactory.decodeResource(context.resources, R.drawable.material_workshop_progress)
+        try {
+            Canvas(bitmap).drawBitmap(frames, null, Rect(0, 0, bitmap.width, bitmap.height), Paint(Paint.FILTER_BITMAP_FLAG))
+        } finally { frames.recycle() }
     }
 
     private fun readMobileSprite(file: File): Bitmap {
@@ -176,9 +191,6 @@ internal object MobileUiTextures {
                 if (name.endsWith("Worlds")) sprite("MobileMenu/WorldPreviewMedium", 5f, 4f, width - 10, height - 8)
                 else packageIcon()
                 if (name.contains("Publish")) glyph("upload", width * .61f, height * .62f, width * .34f, height * .34f, mint)
-            }
-            "Workshop/InProgress" -> cells(1, 6) { index, x, y, w, h ->
-                spinner(index, x + w / 2, y + h / 2, min(w, h) * .36f)
             }
             "Workshop/IssueButton" -> glyph("warning", 0f, 0f, width, height, gold)
             "Workshop/IssueButton_Outline" -> frame(2f, 2f, width - 4, height - 4, gold)
@@ -314,14 +326,6 @@ internal object MobileUiTextures {
             round(0f, 0f, 24f, 24f, if (unlocked) slate else ink, 0f)
             dot(16f, 6f, 3f, if (unlocked) gold else slate)
             shape(light, 1f, 20f, 6f, 9f, 9f, 17f, 14f, 11f, 19f, 19f, 23f, 14f, 23f, 23f, 1f, 23f)
-        }
-
-        fun spinner(index: Int, x: Float, y: Float, radius: Float) {
-            for (point in 0..5) {
-                val angle = (index + point) * PI / 3
-                val color = Color.argb(50 + point * 39, 111, 215, 189)
-                dot(x + (cos(angle) * radius).toFloat(), y + (sin(angle) * radius).toFloat(), 2.5f, color)
-            }
         }
 
         fun bossBar() {

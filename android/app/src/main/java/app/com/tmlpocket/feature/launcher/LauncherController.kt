@@ -23,6 +23,7 @@ import app.com.tmlpocket.feature.installation.MobileControlArtPreview
 import app.com.tmlpocket.feature.installation.PackageKind
 import app.com.tmlpocket.feature.installation.TerrariaSource
 import app.com.tmlpocket.feature.mods.ModRepository
+import app.com.tmlpocket.feature.mods.ModDevelopmentPack
 import app.com.tmlpocket.feature.mods.ModRepository.Companion.strings
 import app.com.tmlpocket.feature.mods.WorkshopContentInstaller
 import app.com.tmlpocket.feature.patches.PatchRepository
@@ -49,6 +50,7 @@ internal class LauncherController(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val gameStorage = GameStorage(context)
+    private val modDevelopment = ModDevelopmentPack(context.filesDir)
     private val installer get() = GamePackageInstaller(gameStorage.packageRoot)
     private var activeModRepository: ModRepository? = null
     private val mods: ModRepository
@@ -179,7 +181,7 @@ internal class LauncherController(private val context: Context) {
             }
             return
         }
-        if (name in setOf("files.roots", "files.list", "files.image", "files.export", "mods.icons", "textures.list", "import", "controls.read", "controls.packs.read", "controls.packs.list", "controls.packs.preview")) {
+        if (name in setOf("files.roots", "files.list", "files.image", "files.export", "mods.icons", "textures.list", "import", "controls.read", "controls.packs.list", "controls.packs.preview")) {
             if (!closed)
                 filesWorker.execute {
                     if (name == "import") {
@@ -214,7 +216,6 @@ internal class LauncherController(private val context: Context) {
                                     }
                                     "mods.icons" -> mods.icons(params.getJSONArray("ids").strings())
                                     "controls.read" -> mobileControls.read()
-                                    "controls.packs.read" -> controlPacks.readForEdit(params.getString("id"), mobileControls)
                                     "controls.packs.preview" -> controlPacks.preview(params.getString("id"), mobileControls)
                                     "controls.packs.list" -> controlPacks.list(mobileControls)
                                     else ->
@@ -389,7 +390,6 @@ internal class LauncherController(private val context: Context) {
                     "patches.delete",
                     "workshop.download",
                     "controls.save",
-                    "controls.packs.edit",
                     "controls.packs.save",
                     "controls.packs.apply",
                     "storage.enable",
@@ -413,6 +413,11 @@ internal class LauncherController(private val context: Context) {
                 main.post { if (!closed) emit() }
             }
             when (name) {
+                "modDevelopment.download" -> {
+                    checkDownloadNetwork()
+                    modDevelopment.install(context.cacheDir, cancelled, ::progress)
+                    true
+                }
                 "instances.create" -> {
                     val preferences = settings.read()
                     val scoped = JSONObject()
@@ -456,10 +461,6 @@ internal class LauncherController(private val context: Context) {
                     true
                 }
                 "controls.save" -> mobileControls.save(params)
-                "controls.packs.edit" -> {
-                    controlPacks.saveEdits(params.getString("id"), params, mobileControls)
-                    true
-                }
                 "controls.packs.save" -> controlPacks.save(params, mobileControls)
                 "controls.packs.apply" -> controlPacks.apply(params.getString("id"), mobileControls)
                 "controls.packs.import" -> {
@@ -599,7 +600,12 @@ internal class LauncherController(private val context: Context) {
                     mods.delete(params.getString("id"))
                     true
                 }
-                "packs.save" -> mods.savePack(params.getString("name"))
+                "packs.save" -> {
+                    val name = params.getString("name")
+                    val ids = params.optJSONArray("mods")
+                    if (ids == null) mods.savePack(name)
+                    else mods.savePack(name, (0 until ids.length()).map { ids.getString(it) })
+                }
                 "packs.apply" -> {
                     mods.applyPack(params.getString("name"))
                     true
@@ -1054,6 +1060,7 @@ internal class LauncherController(private val context: Context) {
                 }
                 .getOrDefault(false)
         return packages
+            .put("modDevelopmentInstalled", modDevelopment.installed)
             .put("ready", packages.getBoolean("ready") && runtime)
             .put("instances", instances.list())
             .put("activeInstance", instances.activeId())

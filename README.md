@@ -10,7 +10,7 @@
 
 ![Android 9+ · ARM64](https://img.shields.io/badge/Android-9%2B%20ARM64-375b49?style=flat-square&logo=android&logoColor=white)
 ![.NET 10](https://img.shields.io/badge/.NET-10-604982?style=flat-square&logo=dotnet&logoColor=white)
-![React + TypeScript](https://img.shields.io/badge/UI-React%20%2B%20TypeScript-385776?style=flat-square&logo=react&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-385776?style=flat-square&logo=jetpackcompose&logoColor=white)
 
 [![GitHub Release](https://img.shields.io/github/v/release/FireworkSky/tML-Pocket-Launcher?style=flat-square&color=ac5437)](https://github.com/FireworkSky/tML-Pocket-Launcher/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/FireworkSky/tML-Pocket-Launcher?style=flat-square&color=9a673d)](https://github.com/FireworkSky/tML-Pocket-Launcher/stargazers)
@@ -67,7 +67,7 @@ GOG imports require a single-file installer. After restarting the launcher, open
 
 ## Build
 
-The maintained scripts use Windows and PowerShell. Install .NET SDK 10, JDK 21 or a compatible Android Studio JBR, Android Platform 37, NDK `30.0.14904198 rc1`, CMake `3.22.1`, Git, Node.js 22+ with npm, and Python 3.10+ to compile touch drawing instructions. Configure local SDK/JDK paths.
+The maintained scripts use Windows and PowerShell. Install .NET SDK 10, JDK 21 or a compatible Android Studio JBR, Android Platform 37, NDK `30.0.14904198 rc1`, CMake `3.22.1`, Git, and Python 3.10+ to compile touch drawing instructions. Configure local SDK/JDK paths.
 
 ```powershell
 git clone --recurse-submodules https://github.com/FireworkSky/tML-Pocket-Launcher.git tML-Pocket-Launcher
@@ -80,7 +80,7 @@ Use precompiled tML `2026.09.3.1` / Terraria `1.4.4.9` references for the bundle
 
 Android Studio and command-line Debug and Release builds include the Terraria PE converter. Conversion uses the bundled texture dimensions and the locally installed PE assets. The launcher checks the selected tModLoader release for the shaders and textures required by the converted assets.
 
-For the browser preview, run `npm ci` and `npm run dev` in `ui/launcher`, then visit `http://127.0.0.1:8769/preview.html`. Use `npm run check` and `npm run build` to validate types and generate production assets. See [development](docs/development.md) and [Android behavior and limitations](docs/android-launcher.md).
+Android Studio runs the Compose launcher and game tools on a device. For the historical browser preview, run `npm ci` and `npm run dev` in `ui/launcher`, then visit `http://127.0.0.1:8769/preview.html`. Use `npm run check` and `npm run build` to validate types and build the browser demo. See [development](docs/development.md) and [Android behavior and limitations](docs/android-launcher.md).
 
 ## Layout
 
@@ -88,7 +88,7 @@ For the browser preview, run `npm ci` and `npm run dev` in `ui/launcher`, then v
 | ----------------- | --------------------------------------------------------------------- |
 | `android/`        | Kotlin/Java application, native host and JNI                          |
 | `managed/`        | C# host, compatibility, stores and bundled patches/mod                 |
-| `ui/launcher/`    | Offline React/TypeScript UI                                           |
+| `ui/launcher/`    | Historical React/TypeScript browser preview                                           |
 | `scripts/build/`  | Launcher asset preparation                                            |
 | `scripts/checks/` | Structure, runtime, test and APK checks                               |
 | `external/`       | Native submodules and Android MonoMod assemblies                      |

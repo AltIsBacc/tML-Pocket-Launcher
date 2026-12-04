@@ -10,7 +10,7 @@
 
 ![Android 9+ · ARM64](https://img.shields.io/badge/Android-9%2B%20ARM64-375b49?style=flat-square&logo=android&logoColor=white)
 ![.NET 10](https://img.shields.io/badge/.NET-10-604982?style=flat-square&logo=dotnet&logoColor=white)
-![React + TypeScript](https://img.shields.io/badge/UI-React%20%2B%20TypeScript-385776?style=flat-square&logo=react&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-385776?style=flat-square&logo=jetpackcompose&logoColor=white)
 
 [![GitHub Release](https://img.shields.io/github/v/release/FireworkSky/tML-Pocket-Launcher?style=flat-square&color=ac5437)](https://github.com/FireworkSky/tML-Pocket-Launcher/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/FireworkSky/tML-Pocket-Launcher?style=flat-square&color=9a673d)](https://github.com/FireworkSky/tML-Pocket-Launcher/stargazers)
@@ -87,7 +87,7 @@ tML Pocket Launcher 为桌面版 tModLoader 提供 Android 启动环境。游戏
 | Android SDK | Platform 37                                                    |
 | Android NDK | `30.0.14904198 rc1`，见 Gradle 配置                            |
 | CMake       | `3.22.1`                                                       |
-| Node.js     | 22+，配合 npm                                                  |
+| Node.js     | 22+，仅用于旧版网页预览，配合 npm                                                  |
 | Python      | 3.10+，用于编译触控界面的几何绘图指令                       |
 | Git         | 支持子模块；首次克隆需要 `--recurse-submodules`                |
 | 编译参考    | 已安装的预编译 Terraria `1.4.4.9` / tML `2026.09.3.1` 发行目录 |
@@ -115,7 +115,7 @@ npm ci
 npm run dev
 ```
 
-打开 `http://127.0.0.1:8769/preview.html` 可查看横竖屏手机预览。生产 APK 离线内嵌 React + TypeScript 界面，游戏渲染在独立 SDL/CoreCLR 进程中运行。
+打开 `http://127.0.0.1:8769/preview.html` 可查看横竖屏手机预览。该预览对应旧版网页界面。生产 APK 的启动器及 Android 游戏工具使用 Jetpack Compose，游戏渲染在独立 SDL/CoreCLR 进程中运行。
 
 ### 验证
 
@@ -123,7 +123,7 @@ npm run dev
 # 布局、命名规范与托管构建
 .\scripts\checks\verify.ps1
 
-# UI 类型检查、构建与格式检查
+# 旧版浏览器预览的类型检查、构建与格式检查
 Push-Location ui/launcher
 npm run check
 npm run build
@@ -147,7 +147,7 @@ tML-Pocket-Launcher/
 ├── managed/                  C# 宿主、平台兼容与 Steam/GOG 服务
 │   ├── MobileLauncher.Bootstrap/、Host/Stores/ 启动器托管组件
 │   ├── MobileLauncher.Gameplay/ 游戏内输入、原版界面与模组适配
-├── ui/launcher/              React + TypeScript 启动器界面
+├── ui/launcher/              旧版 React + TypeScript 浏览器预览
 ├── scripts/
 │   ├── build/                启动器构建准备脚本
 │   ├── checks/               结构、运行时与 APK 校验

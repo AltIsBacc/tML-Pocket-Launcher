@@ -93,7 +93,7 @@ Keep only the current launcher implementation and its dependencies in the workin
 
 SDL forwards raw contacts directly to FNA. `MobileLauncher.Patches` adapts FNA polling and the Terraria menu pointer. `MobileLauncher.Gameplay` provides touch input, vanilla UI adaptations and mod-specific patches. Bootstrap loads both APK assemblies before the game entry point. The touch patch attaches and releases its systems on tML content load and unload.
 
-`LegacyTouchMod` moves previous MobileJoystick files to `userdata/Mods/.launcher-backup` and removes the old entry from the enabled list. The launcher editors and patch share `userdata/MobileControls.json`. On first use they can read the previous MobileJoystick settings from `userdata/ModConfigs`.
+`LegacyTouchMod` moves previous MobileJoystick files to `userdata/Mods/.launcher-backup` and removes the old entry from the enabled list. The launcher preview and in-game control editors share `userdata/MobileControls.json`. On first use they can read the previous MobileJoystick settings from `userdata/ModConfigs`.
 
 Only the fixed APK-owned `MobileLauncher.Patches.dll` can execute patches. Required adapters, including the hosting patch, are initialized once per game process. The optional 120 FPS patch defaults off. The touch HUD reads frame statistics from successful presents. Hosting checks the exact assembly MVID for tML 2026.09.3.1 and 2026.10.3.1. On other versions, the game falls back to client mode. Players create rooms from inside the game. The existing resource/social/logging/URL adapters cover the upstream base patch without installing a competing base DLL. The successful final buffer swap owns the startup overlay's first-frame signal.
 

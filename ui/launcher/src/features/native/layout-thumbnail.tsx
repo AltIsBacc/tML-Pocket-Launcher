@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { nativeRequest } from '../../native/bridge';
-import { ControlFace, controlBounds, previewLayout, type Profile } from './controls-editor';
+import { ControlFace, controlBounds, previewLayout, type Profile } from './control-preview';
 import { useControlArtwork } from './control-artwork';
 import { useLauncher } from '../../state/launcher';
 import { useTranslation } from '../../i18n';

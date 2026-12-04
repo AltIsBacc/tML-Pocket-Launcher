@@ -3,14 +3,18 @@ agp = "9.0.1"
 kotlin = "2.3.21"
 commonsCompress = "1.28.0"
 xz = "1.10"
-webkit = "1.14.0"
+activity = "1.10.1"
+material3 = "1.3.1"
 gamesFramePacing = "2.1.3"
 
 [libraries]
+zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
 commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
 xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 games-frame-pacing = { group = "androidx.games", name = "games-frame-pacing", version.ref = "gamesFramePacing" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

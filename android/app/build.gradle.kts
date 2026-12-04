@@ -2,6 +2,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
 }
 
 val arm32 = providers.gradleProperty("arm32").isPresent
@@ -54,15 +55,6 @@ val prepareLauncherAssets by tasks.registering(Exec::class) {
     if (arm32) args("-Arm32")
 }
 
-val prepareLauncherUi by tasks.registering(Exec::class) {
-    workingDir(rootDir)
-    commandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "../scripts/build/prepare-launcher-ui.ps1")
-    inputs.dir("../../ui/launcher/src")
-    inputs.dir("../../ui/launcher/public")
-    inputs.files("../../ui/launcher/package.json", "../../ui/launcher/package-lock.json", "../../ui/launcher/vite.config.ts", "../../ui/launcher/index.html", "../../ui/launcher/game.html")
-    outputs.dir("src/main/assets/ui")
-}
-
 val prepareMobileControlAssets by tasks.registering(MobileControlAssets::class) {
     assetsDirectory.set(layout.buildDirectory.dir("generated/mobileControlAssets"))
     from("../../managed/MobileLauncher.Gameplay/Assets/APK-SPRITES.json") {
@@ -93,7 +85,6 @@ androidComponents {
 
 tasks.named("preBuild") {
     dependsOn(prepareLauncherAssets)
-    dependsOn(prepareLauncherUi)
 }
 
 android {
@@ -192,9 +183,11 @@ android {
 
     buildFeatures {
         buildConfig = true
+        compose = true
         prefab = true
     }
 
+    androidResources.ignoreAssetsPatterns.add("ui") // Ignore generated assets from older WebView builds.
     androidResources.ignoreAssetsPatterns.add("tmodloader-default")
     if (arm32) {
         androidResources.ignoreAssetsPatterns.add("runtime")
@@ -213,7 +206,9 @@ dependencies {
         coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     }
     implementation("androidx.fragment:fragment:1.8.5")
-    implementation(libs.webkit)
+    implementation(libs.activity.compose)
+    implementation(libs.material3)
+    implementation(libs.zxing.core)
     implementation(libs.games.frame.pacing)
     implementation(libs.commons.compress)
     implementation(libs.xz)

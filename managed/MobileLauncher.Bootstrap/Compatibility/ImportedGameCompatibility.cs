@@ -22,6 +22,7 @@ public sealed class ImportedGameCompatibility : IDisposable
         _bridge = bridge;
         try
         {
+            InstallModDevelopment();
             if (!needsPlatformAdapters) return;
 
             var content = Environment.GetEnvironmentVariable("TML_ANDROID_CONTENT");
@@ -110,7 +111,15 @@ public sealed class ImportedGameCompatibility : IDisposable
                 return string.Empty;
             });
             Patch("Terraria.Utils", "OpenToURL", (args, _) => { bridge.OpenUrl((string)args[0]!); return null; });
-            Patch("Terraria.Utils", "OpenFolder", (_, _) => { bridge.ShowToast("请使用启动器管理游戏文件"); return null; });
+            Patch("Terraria.Utils", "OpenFolder", (args, _) =>
+            {
+                var path = args[0] as string;
+                if (path?.Split(Path.DirectorySeparatorChar).Contains("ModSources") == true)
+                    bridge.ShowToast($"请用手机编辑器打开实例中的 {path[path.IndexOf("ModSources", StringComparison.Ordinal)..]}", true);
+                else
+                    bridge.ShowToast("请使用启动器管理游戏文件");
+                return null;
+            });
 
             // The bundled touch patch is the single pointer adapter. This hook
             // only drains lifecycle/IME messages and must call the patched method.
@@ -261,6 +270,45 @@ public sealed class ImportedGameCompatibility : IDisposable
             _ime.GetType().GetMethod("Enable", Flags)!.Invoke(_ime, null);
         else
             _bridge.SetImeVisible(true);
+    }
+
+    private void InstallModDevelopment()
+    {
+        var directory = Environment.GetEnvironmentVariable("TML_MOD_DEVELOPMENT_REFS");
+        if (string.IsNullOrEmpty(directory)) return;
+        bool ready = false;
+        // Install lazily. ModCompile initializes its paths from the selected save directory,
+        // which tML only sets after entering Main.
+        Patch("Terraria.GameContent.UI.States.UIWorkshopHub", "Click_OpenModSourcesMenu", (_, next) =>
+        {
+            if (!Directory.Exists(directory))
+            {
+                _bridge.ShowToast("请先在启动器「设置 → 游戏与运行」下载 .NET 10 模组开发包", true);
+                return null;
+            }
+            if (!ready)
+            {
+                try
+                {
+                    var sdkCheck = Find(_game, "Terraria.ModLoader.UI.UIModSources", "IsCompatibleDotnetSdkAvailable");
+                    var compile = Find(_game, "Terraria.ModLoader.Core.ModCompile", "RoslynCompile");
+                    if (sdkCheck is null || compile is null)
+                        throw new NotSupportedException("Missing mod compiler or SDK check.");
+                    var compilerHook = MobileModCompiler.UseReferencePack(compile, directory);
+                    try { _hooks.Add(new RuntimeMethodHook(sdkCheck, (_, _) => true)); }
+                    catch { compilerHook.Dispose(); throw; }
+                    _hooks.Add(compilerHook);
+                    ready = true;
+                }
+                catch (Exception error)
+                {
+                    Console.Error.WriteLine($"[ImportedGame] Mod development unavailable: {error}");
+                    _bridge.ShowToast("此 tModLoader 版本无法使用手机模组编译器，请查看游戏日志", true);
+                    return null;
+                }
+            }
+            return next();
+        });
     }
 
     private void OnMouseInput(Action next)

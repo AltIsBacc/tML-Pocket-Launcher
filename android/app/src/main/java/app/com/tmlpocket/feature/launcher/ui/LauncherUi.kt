@@ -1,0 +1,186 @@
+package app.com.tmlpocket.feature.launcher.ui
+
+import android.content.Context
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.lifecycle.lifecycleScope
+import app.com.tmlpocket.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal fun params(vararg pairs: Pair<String, Any?>) = JSONObject().apply {
+    pairs.forEach { (key, value) -> put(key, value) }
+}
+
+internal fun JSONArray?.objects(): List<JSONObject> =
+    if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+internal data class SessionEntry(val text: String, val kind: String, val time: Long)
+
+internal interface ControlUi {
+    fun t(source: String): String
+    fun run(block: suspend () -> Unit)
+}
+
+internal class LauncherUi(
+    private val activity: ComponentActivity,
+    initial: JSONObject,
+    private val dispatch: suspend (String, JSONObject) -> Any,
+) : ControlUi {
+    var state by mutableStateOf(initial)
+    var wallpaperVersion by mutableIntStateOf(0)
+    var updateCheck by mutableIntStateOf(0)
+    val history = mutableStateListOf<SessionEntry>()
+    private var previousMessage = ""
+    fun record(text: String, kind: String) {
+        if (text.isBlank() || text == history.lastOrNull()?.text) return
+        if (history.size >= 50) history.removeAt(0)
+        history.add(SessionEntry(text, kind, System.currentTimeMillis()))
+    }
+    fun applySnapshot(snapshot: JSONObject) {
+        state = snapshot
+        if (launching && !handoff && !snapshot.isNull("launchStage") && snapshot.optBoolean("busy")) {
+            launchStage = if (snapshot.optString("launchStage") == "controls") 1 else if (snapshot.optString("launchStage") == "handoff") 2 else 0
+            launchDetail = snapshot.optString("launchMessage").ifBlank { snapshot.optString("message") }
+        }
+        val message = snapshot.optString("message")
+        if (message != previousMessage && !snapshot.isNull("message")) {
+            record(message, if (snapshot.optBoolean("busy")) "任务" else "提示")
+        }
+        previousMessage = message
+    }
+    var gameTab by mutableStateOf("terraria")
+    var requiredPatches by mutableStateOf(true)
+    var settingSection by mutableStateOf("性能与运行")
+    val launchHistory = mutableStateListOf<String>()
+    private var currentDetail by mutableStateOf("")
+    var launchDetail: String
+        get() = currentDetail
+        set(value) {
+            currentDetail = value
+            if (value.isNotBlank() && launchHistory.lastOrNull() != value) {
+                if (launchHistory.size >= 50) launchHistory.removeAt(0)
+                launchHistory.add(value)
+            }
+            if (handoff && value.isNotBlank()) launchStage = 3
+        }
+    var launchStage by mutableIntStateOf(0)
+    var handoff by mutableStateOf(false)
+    var launchError by mutableStateOf("")
+    var lastLaunch = JSONObject()
+    fun finishLaunch() {
+        launching = false
+        missingPe = false
+        handoff = false
+        launchError = ""
+    }
+
+    var launching by mutableStateOf(false)
+    var missingPe by mutableStateOf(false)
+    val pages = mutableStateListOf("home")
+    val page get() = pages.last()
+    val preferences get() = state.optJSONObject("preferences") ?: JSONObject()
+    val language get() = when (val choice = preferences.optString("language", "system")) {
+        "system" -> activity.resources.configuration.locales[0].language
+        else -> choice.substringBefore('-')
+    }
+    private val english by lazy {
+        activity.resources.openRawResource(R.raw.launcher_en).bufferedReader().use { JSONObject(it.readText()) }
+    }
+    override fun t(source: String): String = if (language == "zh") source else english.optString(source, source)
+    var toast by mutableStateOf("")
+        private set
+    private var toastTimer: Job? = null
+    fun notify(message: String, kind: String = "提示") {
+        record(message, kind)
+        toast = t(message)
+        toastTimer?.cancel()
+        toastTimer = activity.lifecycleScope.launch {
+            delay(3000)
+            toast = ""
+        }
+    }
+    fun navigate(page: String) {
+        if (page == this.page) return
+        if (resourceRail.any { it.first == this.page } && resourceRail.any { it.first == page }) {
+            pages[pages.lastIndex] = page
+            return
+        }
+        val index = pages.indexOf(page)
+        if (index >= 0) while (pages.lastIndex > index) pages.removeAt(pages.lastIndex)
+        else pages.add(page)
+    }
+    fun back() {
+        if (pages.size > 1) pages.removeAt(pages.lastIndex)
+    }
+    suspend fun request(method: String, params: JSONObject = JSONObject()): Any = dispatch(method, params)
+    var lowRamWarning by mutableStateOf<LowRamWarning?>(null)
+    private var lowRamDismissed = false
+    fun proceedAfterWarning(optimize: Boolean) {
+        val warning = lowRamWarning ?: return
+        lowRamWarning = null
+        lowRamDismissed = true
+        run {
+            if (optimize) {
+                try {
+                    enableLowMemory()
+                    notify("已开启低内存优化，正在启动…")
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { notify("低内存设置保存失败，将继续启动") }
+            }
+            action("launch", warning.args)
+        }
+    }
+    suspend fun enableLowMemory() {
+        request("settings.save", params("preferences" to params("textureMemorySaving" to true, "managedMemoryMode" to "aggressive")))
+    }
+    fun action(method: String, params: JSONObject = JSONObject()) = run {
+        if (method == "launch") {
+            if (launching || state.optBoolean("launchBlocked", state.optBoolean("busy"))) return@run
+            if (!lowRamDismissed && !params.has("editor")) {
+                lowRamWarning = evaluateLowRam(activity, state, params)
+                if (lowRamWarning != null) return@run
+            }
+            lastLaunch = JSONObject(params.toString())
+            launchHistory.clear()
+            launchError = ""
+            launchStage = 0
+            handoff = false
+            missingPe = false
+            launchDetail = "正在检查游戏资源…"
+            launching = true
+            try {
+                val result = request(method, params) as? JSONObject
+                if (!launching) return@run
+                missingPe = result?.optBoolean("missingTerrariaPe") == true
+                if (missingPe) {
+                    launchError = "本机未检测到 Google Play 版 Terraria PE。"
+                    launchDetail = launchError
+                    launching = false
+                } else {
+                    launchStage = 2
+                    launchDetail = "正在进入游戏…"
+                    handoff = true
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                launchError = failure.localizedMessage ?: failure.javaClass.simpleName
+                launchDetail = launchError
+                launching = false
+            }
+        } else request(method, params)
+    }
+    override fun run(block: suspend () -> Unit) {
+        activity.lifecycleScope.launch {
+            try { block() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { notify(failure.localizedMessage ?: failure.javaClass.simpleName) }
+        }
+    }
+    fun save(key: String, value: Any) = action("settings.save", params("preferences" to params(key to value)))
+    fun open(url: String) = action("openExternal", params("url" to url))
+}

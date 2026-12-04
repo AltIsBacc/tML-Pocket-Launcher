@@ -1,7 +1,5 @@
 package app.com.tmlpocket.feature.launcher.ui
 
-import android.webkit.WebResourceResponse
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
@@ -25,7 +23,7 @@ internal object SteamWorkshopPreview {
             (uri.port == -1 || uri.port == 443)
     }.getOrDefault(false)
 
-    internal fun load(address: String): WebResourceResponse? {
+    internal fun load(address: String): ByteArray? {
         var current = address
         repeat(4) {
             if (!isAllowed(current)) return null
@@ -45,14 +43,7 @@ internal object SteamWorkshopPreview {
                 if (type == null || type !in imageTypes || connection.contentLengthLong > MAX_BYTES) return null
                 val bytes = connection.inputStream.use(::readBounded)
                 if (bytes.isEmpty()) return null
-                return WebResourceResponse(
-                    type,
-                    null,
-                    status,
-                    "OK",
-                    mapOf("Cache-Control" to "public, max-age=86400", "X-Content-Type-Options" to "nosniff"),
-                    ByteArrayInputStream(bytes),
-                )
+                return bytes
             } catch (_: Exception) {
                 return null
             } finally {

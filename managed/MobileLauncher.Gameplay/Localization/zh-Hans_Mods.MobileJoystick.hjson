@@ -39,6 +39,11 @@ Configs: {
 			Tooltip: 隐藏摇杆、快捷栏和游戏操作按钮，可通过自定义控件重新显示。
 		}
 
+		AutoHideControlsForKeyboardMouse: {
+			Label: 键鼠模式自动隐藏触控
+			Tooltip: 使用物理键盘或鼠标时自动隐藏虚拟触控并切换桌面界面，点击屏幕即可恢复触控。
+		}
+
 		HotbarOrientation: {
 			Label: 快捷栏方向
 			Tooltip: 选择竖向两列或横向一列快捷栏。
@@ -52,6 +57,11 @@ Configs: {
 		ShowTopButtons: {
 			Label: 显示右上角工具栏
 			// Tooltip: ""
+		}
+
+		ShowModHotkeyWheel: {
+			Label: 模组快捷键轮盘
+			Tooltip: 加载带快捷键的模组后，显示四向快捷轮盘（怒气、肾上腺素、冲刺、谐和之杖等）。
 		}
 
 		UseMobileMinimap: {
@@ -771,6 +781,7 @@ UI: {
 	InfoPhoneButton: 手机
 	Hide: 隐藏
 	HideGameControls: 隐藏游戏控制
+	AutoHideControlsForKeyboardMouse: 键鼠自动隐藏触控
 	High: 高
 	HighlightNewItems: 突出新物品
 	Hold: 按住
@@ -819,6 +830,7 @@ UI: {
 	LayoutPauseMenu: 暂停菜单
 	LayoutSettingsMenu: 设置面板
 	LayoutNpcDialog: NPC 对话
+	MoreControlProperties: 更多属性
 	InterfaceLayoutEditor: 界面布局编辑器
 	InvasionProgress: 入侵进度条
 	Inventory: 背包
@@ -863,6 +875,7 @@ UI: {
 	ModConfiguration: 模组配置
 	ModConfigurationAllMods: 模组配置（全部模组）
 	ModKeybind: 模组按键
+	ModHotkeyWheel: 模组快捷键轮盘
 	ModKeybinds: 模组按键
 	ModUI: 模组 UI
 	HideLayoutToolbar: 收起工具栏

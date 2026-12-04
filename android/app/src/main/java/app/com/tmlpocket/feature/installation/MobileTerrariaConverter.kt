@@ -58,7 +58,7 @@ internal object MobileTerrariaConverter {
                 controlSprites, report.getInt("control_sprites"),
             )
             report.put("drawn_control_sprites", JSONArray(drawnSprites))
-            MobileUiTextures.write(staged, profileTextures.generated)
+            MobileUiTextures.write(context, staged, profileTextures.generated)
             report.put("tml_textures", JSONArray(profileTextures.tml))
             report.put("generated_ui_textures", JSONArray(profileTextures.generated.keys))
             report.put("required_files", report.getInt("required_files") + profileTextures.generated.size)

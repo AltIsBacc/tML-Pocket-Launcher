@@ -187,6 +187,7 @@ public partial class MobileMenuSystem : MobileSystem
 			}
 		}
 		if (!session || !Main.ingameOptionsWindow) return;
+		if (PollControlProperties()) return;
 		ReadPointer();
 	}
 
@@ -1379,7 +1380,7 @@ public partial class MobileMenuSystem : MobileSystem
 		int rowsHeight = control.Launcher != null ? (control.Launcher.Type == "button" ? 156 : 108)
 			: control.Kind == MobileCustomControlKind.RadialMenu ? 284 : control.Kind == MobileCustomControlKind.Joystick ? 156 : 204;
 		if (control.Appearance != null && control.Launcher == null) rowsHeight += 48;
-		int height = (int)(rowsHeight * s);
+		int height = (int)((rowsHeight + 48) * s);
 		float radius = CustomControlRadius(control) * (control.Kind == MobileCustomControlKind.RadialMenu ? 2.8f : 1f);
 		Vector2 center = MobileJoystickLayout.GetCustomControlCenter(control, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight, radius);
 		float cx = center.X;
@@ -1496,6 +1497,12 @@ public partial class MobileMenuSystem : MobileSystem
 			}
 			else DrawCustomDeleteRow(sb, panel, 234, 42);
 		}
+		var more = new Rectangle(panel.X + (int)(10 * layout.Scale), panel.Bottom - (int)(50 * layout.Scale),
+		    (int)(420 * layout.Scale), (int)(42 * layout.Scale));
+		DrawEditorSurface(sb, more);
+		Label(sb, T("MoreControlProperties"), more, .7f, true);
+		if (Hit(more)) OpenControlProperties(control, width, height);
+
 	}
 
 	private int DrawAppearanceRow(SpriteBatch sb, MobileCustomControl control, Rectangle panel, int y)
@@ -2054,6 +2061,7 @@ public partial class MobileMenuSystem : MobileSystem
 
 	private void ResetCustomEditor()
 	{
+		CloseControlProperties();
 		addControlKind = null;
 		MobileJoystickConfig config = MobileJoystickConfig.Instance;
 		touchEditorView = TouchEditorView.Overview;

@@ -3,7 +3,6 @@ import { Button, Icon, IconButton, Switch } from '../../components/ui';
 import { useTranslation } from '../../i18n';
 import { nativeRequest } from '../../native/bridge';
 import { useLauncher } from '../../state/launcher';
-import { ControlsEditor } from './controls-editor';
 import { usePreviewLayer } from './use-preview-layer';
 import { LayoutThumbnail } from './layout-thumbnail';
 import { PackFiles, type PackFile } from './control-pack-files';
@@ -102,7 +101,6 @@ function Library() {
   const [error, setError] = useState('');
   const [mode, setMode] = useState<'browse' | 'create' | 'import' | 'export' | 'info'>('browse');
   const { ref, rows } = usePackRows();
-  const [editing, setEditing] = useState<{ id?: string; active: boolean }>();
   const [confirm, setConfirm] = useState<{ action: 'apply' | 'delete'; id: string }>();
   const busy = loading || running || nativeState?.busy;
   const { packs, activeId } = list;
@@ -161,7 +159,7 @@ function Library() {
   }, []);
 
   useEffect(() => {
-    if (editing || (mode === 'browse' && !confirm)) return;
+    if (mode === 'browse' && !confirm) return;
     const back = (event: Event) => {
       event.stopImmediatePropagation();
       if (!running) {
@@ -171,7 +169,7 @@ function Library() {
     };
     window.addEventListener('launcher:back', back, true);
     return () => window.removeEventListener('launcher:back', back, true);
-  }, [mode, confirm, editing, running]);
+  }, [mode, confirm, running]);
 
   async function run(action: Action, details?: PackDetails | PackFile) {
     if (busy) return;
@@ -210,8 +208,6 @@ function Library() {
     }
   }
 
-  const editSelected = () =>
-    setEditing({ id: selected?.id, active: !selected || selected.id === activeId });
   const start = Math.floor(index / rows) * rows;
   function select(next: number) {
     if (!packs[next] || busy) return;
@@ -337,11 +333,6 @@ function Library() {
             <p role="status">
               {t(loading ? '正在读取布局包…' : '尚无布局包。保存当前布局，或导入他人分享的 ZIP。')}
             </p>
-            {!loading && (
-              <Button symbol="edit" onClick={editSelected}>
-                {t('编辑当前布局')}
-              </Button>
-            )}
           </div>
         ) : mode === 'info' ? (
           <div className="pack-info">
@@ -395,6 +386,7 @@ function Library() {
               <span>{description}</span>
               <Icon name="chevron" />
             </button>
+            <p>{t('在游戏的自定义布局中选中控件，点「更多属性」即可调整。')}</p>
             {confirm ? (
               <div className="pack-confirm">
                 <span>
@@ -407,16 +399,6 @@ function Library() {
               </div>
             ) : (
               <div className="pack-commandbar">
-                <Button
-                  className="pack-edit-action"
-                  variant="ghost"
-                  symbol="edit"
-                  aria-label={t('编辑所选布局')}
-                  disabled={busy}
-                  onClick={editSelected}
-                >
-                  {t('编辑')}
-                </Button>
                 <Button
                   variant="primary"
                   disabled={busy}
@@ -463,19 +445,6 @@ function Library() {
           </div>
         )}
       </article>
-      {editing && (
-        <ControlsEditor
-          showGameBackground={showGameBackground}
-          onBackgroundChange={changeGameBackground}
-          packId={editing.id}
-          bundledName={selected?.bundled ? selected.name : undefined}
-          active={editing.active}
-          onClose={() => {
-            setEditing(undefined);
-            setGeneration((value) => value + 1);
-          }}
-        />
-      )}
     </section>
   );
 }

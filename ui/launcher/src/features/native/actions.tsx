@@ -197,7 +197,7 @@ export function useNativeActions(launcher: LauncherContextValue) {
     else if (id === 'controls-layout')
       notice(
         t('触控布局'),
-        t('在启动器的「设置 → 触控与输入」编辑控制和界面布局。游戏内也可以继续调整。'),
+        t('在游戏的自定义布局中选中控件，点「更多属性」即可调整。'),
       );
     else if (id === 'licenses')
       openDialog({

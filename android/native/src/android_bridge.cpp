@@ -2,6 +2,7 @@
 #include "cpu_scheduling.hpp"
 
 #include <atomic>
+#include <cstring>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -29,6 +30,10 @@ std::mutex g_bridge_mutex;
 jobject g_activity = nullptr;
 jclass g_bridge_class = nullptr;
 std::deque<QueuedAndroidEvent> g_queued_events;
+// Only game-thread polling removes commands. Activity destruction discards pending gestures.
+constexpr std::size_t kMaxEditorCommands = 128;
+constexpr int kMaxEditorCommandBytes = 4095;
+std::deque<std::string> g_editor_commands;
 std::atomic_bool g_touch_mouse_enabled{false};
 std::atomic_bool g_back_requested{false};
 std::atomic_bool g_keyboard_requested{false};
@@ -223,6 +228,7 @@ Java_app_com_tmlpocket_core_platform_NativeCoreClr_nativeClearBridgeActivity(
             g_bridge_class = nullptr;
         }
         g_queued_events.clear();
+        g_editor_commands.clear();
         g_back_requested.store(false);
         g_keyboard_requested.store(false);
         g_editor_request.store(0);
@@ -545,6 +551,50 @@ extern "C" int tml_pocket_bridge_poll_event(TmlPocketAndroidEvent* event) {
 
 extern "C" int tml_pocket_bridge_take_back() {
     return g_back_requested.exchange(false) ? 1 : 0;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_app_com_tmlpocket_core_platform_NativeCoreClr_nativePostEditorCommand(
+    JNIEnv* env, jclass, jbyteArray command) {
+    if (command == nullptr) return JNI_FALSE;
+    const auto size = env->GetArrayLength(command);
+    if (size <= 0 || size > kMaxEditorCommandBytes) return JNI_FALSE;
+    std::string text(size, '\0');
+    env->GetByteArrayRegion(command, 0, size, reinterpret_cast<jbyte*>(text.data()));
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    std::lock_guard lock(g_bridge_mutex);
+    if (g_activity == nullptr || g_editor_commands.size() >= kMaxEditorCommands) return JNI_FALSE;
+    g_editor_commands.push_back(std::move(text));
+    return JNI_TRUE;
+}
+
+extern "C" int tml_pocket_bridge_poll_editor_command(char* buffer, int capacity) {
+    if (buffer == nullptr || capacity <= 0) return 0;
+    std::lock_guard lock(g_bridge_mutex);
+    if (g_editor_commands.empty()) return 0;
+    const auto& command = g_editor_commands.front();
+    if (command.size() >= static_cast<std::size_t>(capacity)) return 0;
+    const auto size = static_cast<int>(command.size());
+    std::memcpy(buffer, command.c_str(), size + 1);
+    g_editor_commands.pop_front();
+    return size;
+}
+
+extern "C" int tml_pocket_bridge_open_control_properties(const char* token) {
+    if (token == nullptr || std::strlen(token) != 32) return 0;
+    JNIEnv* env = mobile_launcher_get_env();
+    if (env == nullptr) return 0;
+    auto text = env->NewStringUTF(token);
+    int delivered = 0;
+    if (text != nullptr) {
+        jvalue args[1]{};
+        args[0].l = text;
+        delivered = call_int(env, "openControlProperties", "(Ljava/lang/String;)I", args);
+        env->DeleteLocalRef(text);
+    }
+    clear_exception(env);
+    mobile_launcher_detach_current_thread();
+    return delivered;
 }
 
 extern "C" JNIEXPORT void JNICALL

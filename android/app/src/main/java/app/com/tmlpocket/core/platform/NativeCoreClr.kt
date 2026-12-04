@@ -27,6 +27,12 @@ object NativeCoreClr {
     @JvmStatic
     external fun nativeRequestControlEditor(editor: Int, waitForScene: Boolean): Boolean
 
+    fun nativeEditorCommand(command: String): Boolean =
+        nativePostEditorCommand(command.toByteArray(Charsets.UTF_8))
+
+    @JvmStatic
+    private external fun nativePostEditorCommand(command: ByteArray): Boolean
+
     @JvmStatic
     external fun nativeStartGameLog(path: String): Boolean
 

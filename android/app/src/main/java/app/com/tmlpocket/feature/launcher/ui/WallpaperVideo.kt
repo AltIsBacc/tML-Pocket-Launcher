@@ -5,13 +5,10 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.webkit.WebResourceResponse
 import java.io.File
-import java.io.InputStream
-import java.io.RandomAccessFile
 import java.util.UUID
 
-/** Only the selected document is copied. The private copy is a seekable same-origin resource. */
+/** Only the selected document is copied. The private copy can be reopened for native playback. */
 internal class WallpaperVideo(private val context: Context) {
     private val directory = File(context.noBackupFilesDir, "wallpaper")
     private val selected = context.getSharedPreferences("wallpaper-video", Context.MODE_PRIVATE)
@@ -78,61 +75,6 @@ internal class WallpaperVideo(private val context: Context) {
         old?.let { File(directory, it).delete() }
         true
     }
-
-    fun serve(range: String?): WebResourceResponse = synchronized(lock) {
-        val name = selected.getString("file", null)
-        val file = name?.let { runCatching { RandomAccessFile(File(directory, it), "r") }.getOrNull() }
-            ?: return@synchronized empty(404, "Not Found")
-        try {
-            val length = file.length()
-            val slice = if (range == null) 0L until length else byteRange(range, length)
-            if (slice == null || slice.isEmpty()) {
-                file.close()
-                return@synchronized empty(416, "Range Not Satisfiable", mapOf("Content-Range" to "bytes */$length"))
-            }
-            val count = slice.last - slice.first + 1
-            val headers = mutableMapOf("Accept-Ranges" to "bytes", "Cache-Control" to "no-store", "Content-Length" to count.toString())
-            if (range != null) headers["Content-Range"] = "bytes ${slice.first}-${slice.last}/$length"
-            file.seek(slice.first)
-            val stream = object : InputStream() {
-                var remaining = count
-                override fun read(): Int = if (remaining <= 0) -1 else file.read().also { if (it >= 0) remaining-- }
-                override fun read(b: ByteArray, off: Int, len: Int): Int {
-                    if (len == 0) return 0
-                    if (remaining <= 0) return -1
-                    return file.read(b, off, minOf(len.toLong(), remaining).toInt()).also { if (it > 0) remaining -= it }
-                }
-                override fun available(): Int = remaining.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                override fun skip(n: Long): Long {
-                    val count = n.coerceIn(0, remaining)
-                    file.seek(file.filePointer + count)
-                    remaining -= count
-                    return count
-                }
-                override fun close() = file.close()
-            }
-            WebResourceResponse(selected.getString("mime", "video/mp4"), null,
-                if (range == null) 200 else 206, if (range == null) "OK" else "Partial Content", headers, stream)
-        } catch (_: Exception) {
-            file.close()
-            empty(500, "Read Error")
-        }
-    }
-
-    private fun byteRange(header: String, length: Long): LongRange? {
-        val match = Regex("bytes=(\\d*)-(\\d*)", RegexOption.IGNORE_CASE).matchEntire(header.trim()) ?: return null
-        val (start, end) = match.destructured
-        if (start.isEmpty()) {
-            val suffix = end.toLongOrNull() ?: return null
-            return (length - suffix).coerceAtLeast(0) until length
-        }
-        val first = start.toLongOrNull() ?: return null
-        val last = if (end.isEmpty()) length - 1 else end.toLongOrNull() ?: return null
-        return first..minOf(last, length - 1)
-    }
-
-    private fun empty(code: Int, reason: String, headers: Map<String, String> = emptyMap()) =
-        WebResourceResponse("text/plain", "UTF-8", code, reason, headers, ByteArray(0).inputStream())
 
     companion object { private val lock = Any() }
 }

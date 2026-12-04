@@ -50,8 +50,8 @@ const english: Record<string, string> = {
   '每行一个参数，下一次启动生效。数据目录由启动器管理。':
     'Enter one argument per line. Changes take effect the next time you launch the game. The launcher manages the data directories.',
   触控布局: 'Touch layout',
-  '在启动器的「设置 → 触控与输入」编辑控制和界面布局。游戏内也可以继续调整。':
-    'Edit controls and the interface layout under Settings → Touch & input. You can also make adjustments in-game.',
+  '在游戏的自定义布局中选中控件，点「更多属性」即可调整。':
+    'Select a control in the in-game custom layout editor and tap More properties.',
   开源与许可: 'Open source and licenses',
   'React、Motion、Radix、Animate UI、Inspira UI、AndroidX WebKit、SteamKit2 与游戏运行依赖。':
     'React, Motion, Radix, Animate UI, Inspira UI, AndroidX WebKit, SteamKit2, and game runtime dependencies.',

@@ -44,6 +44,14 @@ export function NativeRuntimeSettings() {
             )}
           </SettingRow>
         )}
+        <SettingRow title={t('.NET 10 模组开发包')} description={t('约 6.9 MiB，所有实例共用。在游戏内的「创意工坊 → 开发模组」创建或编译项目。用手机编辑器修改当前实例 ModSources 下的源码。')}>
+          {nativeState?.modDevelopmentInstalled ? <Badge tone="green">{t('已安装')}</Badge> :
+            <Button variant="ghost" disabled={!nativeState || nativeState.busy}
+              onClick={() => void nativeRequest('modDevelopment.download').catch((error: Error) => notify(t(error.message)))}>
+              {nativeState?.busy && nativeState.operation === 'modDevelopment.download'
+                ? `${t('正在下载')} ${Math.max(0, nativeState.progress)}%` : t('下载开发包')}
+            </Button>}
+        </SettingRow>
         <SettingRow title={t('CPU 调度')} description={t('按实例保存，下次启动游戏时生效。无法识别性能核时沿用系统调度。')}>
           <Select
             label={t('CPU 调度')}

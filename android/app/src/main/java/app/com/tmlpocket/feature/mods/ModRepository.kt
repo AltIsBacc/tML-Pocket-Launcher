@@ -199,7 +199,7 @@ class ModRepository(val userData: File) {
         write(enabledFile, JSONArray(selected.sorted()).toString(2))
     }
 
-    fun delete(id: String) {
+    @Synchronized fun delete(id: String) {
         require(id.matches(modInternalName)) { "无效模组名称" }
         if (id in metadata()) setEnabled(setOf(id), false)
         // Metadata name, rather than a user-supplied path, selects the file.
@@ -212,7 +212,9 @@ class ModRepository(val userData: File) {
                     result.getOrNull() == id ||
                         (result.isFailure && file.nameWithoutExtension == id)
                 )
+                {
                     check(file.delete()) { "无法删除模组" }
+                }
             }
     }
 

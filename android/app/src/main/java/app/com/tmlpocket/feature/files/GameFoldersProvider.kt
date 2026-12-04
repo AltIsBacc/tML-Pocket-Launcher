@@ -56,7 +56,8 @@ class GameFoldersProvider : DocumentsProvider() {
             row.add(Root.COLUMN_ROOT_ID, id)
             row.add(Root.COLUMN_DOCUMENT_ID, id)
             row.add(Root.COLUMN_TITLE, "tML Pocket Launcher · " + if (id == "games") file.name else id)
-            row.add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_IS_CHILD)
+            row.add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_IS_CHILD or
+                (if (id.startsWith("user-")) Root.FLAG_SUPPORTS_CREATE else 0))
             row.add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
             row.add(Root.COLUMN_MIME_TYPES, "*/*")
         }
@@ -72,10 +73,15 @@ class GameFoldersProvider : DocumentsProvider() {
         row.add(Document.COLUMN_DOCUMENT_ID, id)
         row.add(Document.COLUMN_DISPLAY_NAME, file.name)
         row.add(Document.COLUMN_MIME_TYPE, if (file.isDirectory) Document.MIME_TYPE_DIR
+            else if (isModSource(id) && file.extension.lowercase() in setOf("cs", "csproj", "hjson", "txt")) "text/plain"
             else MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream")
         row.add(Document.COLUMN_SIZE, if (file.isFile) file.length() else null)
         row.add(Document.COLUMN_LAST_MODIFIED, file.lastModified())
-        row.add(Document.COLUMN_FLAGS, 0)
+        row.add(Document.COLUMN_FLAGS, when {
+            !isModSource(id) -> 0
+            file.isDirectory -> Document.FLAG_DIR_SUPPORTS_CREATE
+            else -> Document.FLAG_SUPPORTS_WRITE
+        })
     }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?) =
@@ -100,8 +106,23 @@ class GameFoldersProvider : DocumentsProvider() {
         return DocumentsContract.Path(if (parentDocumentId == null) rootId else null, path)
     }
 
+    private fun isModSource(id: String) =
+        id.startsWith("user-") && id.split('/').getOrNull(1) == "ModSources"
+
+    override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
+        val parent = resolve(parentDocumentId)
+        if (!isModSource(parentDocumentId) || !parent.isDirectory || displayName.isBlank() ||
+            displayName in setOf(".", "..") || displayName.any { it == '/' || it == '\\' || it.code < 32 })
+            throw FileNotFoundException("Invalid source file")
+        val target = File(parent, displayName)
+        val created = if (mimeType == Document.MIME_TYPE_DIR) target.mkdir() else target.createNewFile()
+        if (!created) throw FileNotFoundException(displayName)
+        return "$parentDocumentId/$displayName"
+    }
+
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
-        if (mode != "r") throw FileNotFoundException("Read-only")
-        return ParcelFileDescriptor.open(resolve(documentId), ParcelFileDescriptor.MODE_READ_ONLY)
+        val file = resolve(documentId)
+        if (mode != "r" && (!isModSource(documentId) || !file.isFile)) throw FileNotFoundException("Read-only")
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
     }
 }

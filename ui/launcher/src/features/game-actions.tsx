@@ -225,7 +225,7 @@ export function useGameActions() {
         '启动参数',
         '高级参数编辑独立打开，保存前校验格式。不要在基础设置页堆放技术参数。',
       ],
-      'controls-layout': ['按键布局', '进入专门的布局编辑器，提供预设、拖动、缩放、还原和保存。'],
+      'controls-layout': ['按键布局', '在游戏的自定义布局中选中控件，点「更多属性」即可调整。'],
       'storage-paths': [
         '数据目录',
         '游戏发行包：games/tmodloader；原版资源：games/terraria；模组与存档：userdata。',

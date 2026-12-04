@@ -1,7 +1,6 @@
 package app.com.tmlpocket.feature.stores
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -9,9 +8,22 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import app.com.tmlpocket.feature.launcher.LauncherSettings
+import app.com.tmlpocket.feature.launcher.ui.LauncherTheme
 
 /** Official GOG pages have no launcher bridge and cannot access local launcher assets. */
-class GogLoginActivity : Activity() {
+class GogLoginActivity : ComponentActivity() {
     private lateinit var web: WebView
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -69,15 +81,19 @@ class GogLoginActivity : Activity() {
                     }
             }
         title = "GOG · auth.gog.com"
-        val content = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            addView(web, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(android.widget.Button(context).apply {
-                setText(android.R.string.cancel)
-                setOnClickListener { finish() }
-            })
+        val launcherSettings = LauncherSettings(this)
+        val preferences = launcherSettings.read()
+        val cancel = launcherSettings.localizedContext().getString(android.R.string.cancel)
+        setContent {
+            LauncherTheme(preferences) {
+                Surface {
+                    Column(Modifier.fillMaxSize()) {
+                        AndroidView(factory = { web }, modifier = Modifier.fillMaxWidth().weight(1f))
+                        TextButton(onClick = { finish() }, modifier = Modifier.align(Alignment.End)) { Text(cancel) }
+                    }
+                }
+            }
         }
-        setContentView(content)
         resizeCard()
         if (savedInstanceState == null) web.loadUrl(address)
         else web.restoreState(savedInstanceState)
@@ -98,7 +114,7 @@ class GogLoginActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        web.saveState(outState)
+        if (::web.isInitialized) web.saveState(outState)
         super.onSaveInstanceState(outState)
     }
 

@@ -1,4 +1,7 @@
 const settings: Record<string, string> = {
+  '.NET 10 模组开发包': '.NET 10 mod development pack',
+  '约 6.9 MiB，所有实例共用。在游戏内的「创意工坊 → 开发模组」创建或编译项目。用手机编辑器修改当前实例 ModSources 下的源码。': '6.9 MiB, shared across instances. Create and build projects in Workshop → Develop Mods in the game. Edit files in the current instance’s ModSources folder with a mobile editor.',
+  下载开发包: 'Download development pack',
   外观: 'Appearance',
   游戏加载动画: 'Game loading animation',
   '默认像素篝火，可选择自己的 GIF 或 WebP 动图。': 'Pixel campfire by default. Choose your own GIF or WebP animation.',
@@ -214,6 +217,8 @@ const settings: Record<string, string> = {
   使用前请阅读: 'Before you use the launcher',
   '法律声明、注意事项与问题反馈': 'Legal notice, usage notes and issue reporting',
   法律声明: 'Legal notice',
+  '该项目为社区工具，与 Re-Logic、tModLoader、Valve、GOG 无官方隶属关系。':
+    'This project is a community tool with no official affiliation with Re-Logic, tModLoader, Valve, or GOG.',
   'Terraria 及第三方素材和商标归各自权利人所有。请通过合法渠道取得游戏资源，并遵守相应的使用条款。':
     'Terraria and third-party assets and trademarks belong to their respective owners. Obtain game assets through authorized channels and follow their terms of use.',
   '启动器自有代码采用 GPL-3.0-only 许可，第三方组件适用各自的许可条款。':

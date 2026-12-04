@@ -157,6 +157,7 @@ internal static class MobileSettingsCatalog
 				Choice("HotbarOrientation", () => new[] { Text("Vertical"), Text("Horizontal") },
 					() => (int)c.HotbarOrientation, v => c.HotbarOrientation = (MobileHotbarOrientation)v);
 				Toggle("HideGameControls", () => c.HideGameControls, v => c.HideGameControls = v, true);
+				Toggle("AutoHideControlsForKeyboardMouse", () => c.AutoHideControlsForKeyboardMouse, v => c.AutoHideControlsForKeyboardMouse = v, true);
 				Slider("ControlSize", () => c.ControlScale, v => c.ControlScale = MathF.Round(v*20)/20, .6f, 1.8f, true);
 				Slider("ControlOpacity", () => c.Opacity, v => c.Opacity = v, .35f, 1, true);
 				Slider("StickDeadzone", () => c.JoystickDeadzone, v => c.JoystickDeadzone = v, .05f, .55f, true);
@@ -171,6 +172,7 @@ internal static class MobileSettingsCatalog
 				Action("ModConfigurationAllMods", modConfigs);
 				if (MobileCalamityUiSystem.Available) Toggle("LockCalamityMeters", () => MobileCalamityUiSystem.Locked, v => MobileCalamityUiSystem.Locked = v);
 				Toggle("TopShortcuts", () => c.ShowTopButtons, v => c.ShowTopButtons=v, true);
+				Toggle("ModHotkeyWheel", () => c.ShowModHotkeyWheel, v => c.ShowModHotkeyWheel=v, true);
 				Slider("ControlSize", () => c.ControlScale, v => c.ControlScale=MathF.Round(v*20)/20, .6f, 1.8f, true);
 				Slider("Opacity", () => c.Opacity, v => c.Opacity=v, .35f, 1, true);
 				break;

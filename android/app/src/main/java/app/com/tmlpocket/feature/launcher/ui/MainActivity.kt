@@ -1,7 +1,6 @@
 package app.com.tmlpocket.feature.launcher.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.ActivityOptions
@@ -15,7 +14,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,25 +21,12 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.ResultReceiver
-import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.DocumentsContract
-import android.text.TextUtils
 import android.util.Log
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import app.com.tmlpocket.core.platform.LocalWebChannel
-import androidx.webkit.WebViewAssetLoader
-import androidx.webkit.WebViewFeature
 import app.com.tmlpocket.BuildConfig
 import app.com.tmlpocket.R
 import app.com.tmlpocket.feature.game.GameActivity
@@ -51,40 +36,44 @@ import app.com.tmlpocket.feature.installation.GameStorage
 import app.com.tmlpocket.feature.installation.MobileTerrariaChannel
 import app.com.tmlpocket.feature.launcher.LauncherController
 import app.com.tmlpocket.feature.launcher.LauncherDiagnostics
-import app.com.tmlpocket.feature.launcher.MobileControlsSettings
 import app.com.tmlpocket.feature.mods.ModRepository.Companion.strings
 import app.com.tmlpocket.feature.stores.GogLoginActivity
 import app.com.tmlpocket.feature.releases.LauncherRelease
 import org.json.JSONObject
 
-/** Hosts the approved offline UI; privileged operations only accept our main origin. */
-class MainActivity : Activity() {
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.suspendCancellableCoroutine
+
+class MainActivity : ComponentActivity() {
     private lateinit var controller: LauncherController
-    private lateinit var web: WebView
-    private var updateRequired = false
-    private val bridge = LocalWebChannel(ORIGIN, "LauncherNative", "/index.html")
-    private var channel: ((String) -> Unit)? = null
+    private lateinit var ui: LauncherUi
+    private val requests = mutableMapOf<String, CancellableContinuation<Any>>()
     private var gogRequestId: String? = null
-    private var wallpaperLayer: WallpaperSurface? = null
-    private var wallpaperMaterial = JSONObject()
-    private var videoForeground = false
     private var wallpaperRequestId: String? = null
     private val wallpaper by lazy { WallpaperVideo(applicationContext) }
     private val wallpaperWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private var imageChooserCallback: ValueCallback<Array<Uri>>? = null
     private val gameStorage by lazy { GameStorage(applicationContext) }
     private var hadFileAccess = false
     private var launchPending = false
     private var returningFromGame = false
-    private var webPaused = false
     private val crashWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val updateWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var crashCheckPending = false
-    private var pendingCrash: GameCrashReports.Report? = null
-    private var crashUiReady = false
+    private var pendingCrash by mutableStateOf<GameCrashReports.Report?>(null)
+    private var noticeAccepted by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // An icon launch can add another MainActivity above a game or its editor.
+        if (!isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish()
+            return
+        }
         if (BuildConfig.DEBUG && packageName.endsWith(".firstframe")) {
             val previous = runCatching {
                 val record = JSONObject(java.io.File(filesDir, "launcher-exception.json").readText())
@@ -101,42 +90,32 @@ class MainActivity : Activity() {
         }
         Log.i("tMLPocketLauncher", "Launcher created; version=${BuildConfig.VERSION_NAME}; pid=${android.os.Process.myPid()}")
         controller =
-            (lastNonConfigurationInstance as? LauncherController)
+            (lastCustomNonConfigurationInstance as? LauncherController)
                 ?: LauncherController(applicationContext)
         hadFileAccess = gameStorage.granted
         applyOrientation()
-        buildUi()
+        noticeAccepted = controller.settings.hasAcceptedNotice()
+        ui = LauncherUi(this, controller.snapshot(), ::request)
+        savedInstanceState?.getStringArrayList("pages")?.filter { it in destinations }?.forEach(ui::navigate)
+        setContent { LauncherApp(ui, noticeAccepted, pendingCrash) }
         enterImmersiveMode()
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
-            ) {
-                handleBack()
-            }
-        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList("pages", ArrayList(ui.pages))
     }
 
     override fun onStart() {
         super.onStart()
-        controller.observer = { snapshot ->
-            send(JSONObject().put("event", "snapshot").put("data", snapshot))
-        }
+        controller.observer = ui::applySnapshot
+        ui.applySnapshot(controller.snapshot())
     }
 
     override fun onResume() {
         super.onResume()
-        Log.i("tMLPocketLauncher", "Launcher resumed")
-        resumeLauncherWebView()
         enterImmersiveMode()
-        if (!::web.isInitialized || updateRequired) return
-        videoForeground = true
-        wallpaperLayer?.start()
-        publishLauncherVisibility(true)
-        if (!controller.settings.hasAcceptedNotice()) {
-            publishSystemAppearance()
-            return
-        }
-        resumeLauncher()
+        if (noticeAccepted) resumeLauncher()
     }
 
     private fun resumeLauncher() {
@@ -144,15 +123,9 @@ class MainActivity : Activity() {
         controller.resumeStores()
         controller.refreshRendererCatalog()
         checkGameCrash()
-        if (returningFromGame) {
-            returningFromGame = false
-            web.evaluateJavascript(
-                "window.dispatchEvent(new Event('launcher:game-returned'))",
-                null,
-            )
-        }
+        if (returningFromGame) ui.finishLaunch()
+        returningFromGame = false
         refreshFileAccess()
-        publishSystemAppearance()
         if (controller.settings.takeInitialFileAccessPrompt()) {
             try {
                 requestFileAccess()
@@ -170,16 +143,8 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onPause() {
-        videoForeground = false
-        wallpaperLayer?.pause()
-        publishLauncherVisibility(false)
-        Log.i("tMLPocketLauncher", "Launcher paused")
-        super.onPause()
-    }
-
     private fun checkGameCrash(retries: Int = 3) {
-        if (isDestroyed || isFinishing || !crashUiReady || !hasWindowFocus() ||
+        if (isDestroyed || isFinishing || !noticeAccepted || !hasWindowFocus() ||
             crashCheckPending || pendingCrash != null) return
         crashCheckPending = true
         crashWorker.execute {
@@ -196,67 +161,18 @@ class MainActivity : Activity() {
                     return@runOnUiThread
                 }
                 pendingCrash = report
-                publishCrash(report)
             }
         }
     }
 
-    private fun publishCrash(report: GameCrashReports.Report) {
-        val data = JSONObject().put("session", report.session).put("text", report.text)
-        send(JSONObject().put("event", "crashReport").put("data", data))
-    }
-
-    /** 系统深色状态；WebView 的 prefers-color-scheme 不总是跟随，需要主动告知页面。 */
     private fun systemDark() =
-        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        if (updateRequired) loadWebViewUpdate() else publishSystemAppearance()
-    }
-
-    private fun publishLauncherVisibility(visible: Boolean) {
-        if (::web.isInitialized && !updateRequired) web.evaluateJavascript(
-            "window.launcherPaused=${!visible};window.dispatchEvent(new Event('launcher:visibility'))", null,
-        )
-    }
-
-    private fun publishSystemAppearance() {
-        if (!::web.isInitialized) return
-        val detail = JSONObject()
-            .put("dark", systemDark())
-            .put("locale", resources.configuration.locales[0].toLanguageTag())
-        web.evaluateJavascript(
-            "window.dispatchEvent(new CustomEvent('launcher:system-theme',{detail:$detail}))",
-            null,
-        )
-    }
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private fun launchProgressReceiver() = object : ResultReceiver(Handler(Looper.getMainLooper())) {
         override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
-            if (resultCode == GameActivity.RESULT_FIRST_FRAME) {
-                pauseLauncherWebView()
-                return
-            }
-            val detail = resultData?.getString("detail") ?: return
-            if (returningFromGame) send(JSONObject().put("event", "gameStartup").put("data", detail))
+            if (returningFromGame && resultCode == GameActivity.RESULT_FIRST_FRAME) ui.finishLaunch()
+            if (returningFromGame) resultData?.getString("detail")?.let { ui.launchDetail = it }
         }
-    }
-
-    private fun pauseLauncherWebView() {
-        if (!::web.isInitialized || webPaused) return
-        web.onPause()
-        web.pauseTimers()
-        if (!updateRequired) web.clearCache(false)
-        webPaused = true
-    }
-
-    private fun resumeLauncherWebView() {
-        if (!::web.isInitialized || !webPaused) return
-        web.onResume()
-        web.resumeTimers()
-        webPaused = false
     }
 
     private fun enterImmersiveMode() {
@@ -287,281 +203,36 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         controller.observer = null
-        pauseLauncherWebView()
         super.onStop()
     }
 
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_UI_HIDDEN && ::web.isInitialized && !updateRequired) {
-            web.clearCache(false)
-        }
-    }
-
     @Deprecated("Retains workers independently of Activity")
-    override fun onRetainNonConfigurationInstance(): Any = controller
+    override fun onRetainCustomNonConfigurationInstance(): Any = controller
 
     override fun onDestroy() {
-        imageChooserCallback?.onReceiveValue(null)
-        imageChooserCallback = null
-        stopWallpaper()
+        requests.values.toList().forEach { it.cancel() }
+        requests.clear()
         wallpaperWorker.shutdown()
         crashWorker.shutdown()
         updateWorker.shutdownNow()
-        bridge.close()
-        channel = null
-        if (::web.isInitialized) {
-            web.stopLoading()
-            (web.parent as? android.view.ViewGroup)?.removeView(web)
-            web.destroy()
-        }
-        if (!isChangingConfigurations) controller.close()
+        if (::controller.isInitialized && !isChangingConfigurations) controller.close()
         super.onDestroy()
     }
 
-    private fun loadWebViewUpdate() {
-        val strings = controller.settings.localizedContext()
-        val theme = when (controller.settings.read().optString("theme")) {
-            "dark", "tml" -> "dark"
-            "light" -> "light"
-            else -> if (systemDark()) "dark" else "light"
-        }
-        val html = resources.openRawResource(R.raw.webview_update).bufferedReader().use { it.readText() }
-            .replace("{{language}}", strings.resources.configuration.locales[0].toLanguageTag())
-            .replace("{{theme}}", theme)
-            .replace("{{title}}", TextUtils.htmlEncode(strings.getString(R.string.webview_update_title)))
-            .replace("{{detail}}", TextUtils.htmlEncode(strings.getString(R.string.webview_update_detail)))
-            .replace("{{close}}", TextUtils.htmlEncode(strings.getString(R.string.close)))
-        web.loadDataWithBaseURL(ORIGIN, html, "text/html", "UTF-8", null)
-    }
-
-    private fun openWebViewSettings() {
-        val provider = runCatching { WebView.getCurrentWebViewPackage()?.packageName }.getOrNull()
-        val actions = listOfNotNull(
-            provider?.let { Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$it")) },
-            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${provider ?: "com.google.android.webview"}")),
-            Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS),
-        )
-        for (intent in actions) {
+    private suspend fun request(method: String, params: JSONObject): Any =
+        suspendCancellableCoroutine { continuation ->
+            val id = java.util.UUID.randomUUID().toString()
+            requests[id] = continuation
+            continuation.invokeOnCancellation { runOnUiThread { requests.remove(id) } }
             try {
-                startActivity(intent)
-                break
-            } catch (error: ActivityNotFoundException) {
-                Log.w("tMLPocketLauncher", "System cannot open WebView settings via ${intent.action}", error)
-            } catch (error: SecurityException) {
-                Log.w("tMLPocketLauncher", "System restricted WebView settings via ${intent.action}", error)
-            }
-        }
-        finish()
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun buildUi() {
-        val providerView = runCatching { WebView(this) }.getOrElse {
-            Log.e("tMLPocketLauncher", "System WebView is unavailable", it)
-            openWebViewSettings()
-            return
-        }
-        val supportsBridge = runCatching {
-            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-        }.getOrDefault(false)
-        if (!supportsBridge && Build.VERSION.SDK_INT < 23) {
-            web = providerView
-            updateRequired = true
-            web.settings.apply {
-                javaScriptEnabled = false
-                allowFileAccess = false
-                allowContentAccess = false
-                blockNetworkLoads = true
-            }
-            web.webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    if (request.isForMainFrame && request.url.toString() == "tmlpocket://close") finish()
-                    return true
-                }
-            }
-            setContentView(web)
-            loadWebViewUpdate()
-            return
-        }
-        val assets = WebViewAssetLoader.AssetsPathHandler(this)
-        val loader =
-            WebViewAssetLoader.Builder()
-                .addPathHandler("/") { path -> assets.handle("ui/$path") }
-                .build()
-        web =
-            providerView.apply {
-                setBackgroundColor(Color.rgb(12, 15, 20))
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.setSupportMultipleWindows(false)
-                settings.mediaPlaybackRequiresUserGesture = false // Restore the muted wallpaper on cold start.
-                webViewClient =
-                    object : WebViewClient() {
-                        override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) = bridge.close()
-                        override fun onPageFinished(view: WebView, url: String) {
-                            bridge.pageReady(view, url)
-                            if (Uri.parse(url).host == HOST)
-                                Log.i("tMLPocketLauncher", "Launcher UI loaded")
-                        }
-
-                        override fun onReceivedError(
-                            view: WebView,
-                            request: WebResourceRequest,
-                            error: WebResourceError,
-                        ) {
-                            if (request.isForMainFrame)
-                                Log.e("tMLPocketLauncher", "Launcher UI failed to load; code=${error.errorCode}")
-                        }
-
-                        override fun onReceivedHttpError(
-                            view: WebView,
-                            request: WebResourceRequest,
-                            response: WebResourceResponse,
-                        ) {
-                            if (request.isForMainFrame)
-                                Log.e("tMLPocketLauncher", "Launcher UI HTTP error; status=${response.statusCode}")
-                        }
-
-                        override fun shouldInterceptRequest(
-                            view: WebView,
-                            request: WebResourceRequest,
-                        ): WebResourceResponse? {
-                            if (request.url.toString().startsWith("data:image/")) return null
-                            if (!request.isForMainFrame && request.url.toString().startsWith("blob:$ORIGIN/")) return null
-                            val uri = request.url
-                            if (!request.isForMainFrame && request.method == "GET" &&
-                                uri.scheme == "https" && uri.encodedAuthority == "fireworksky.github.io" &&
-                                uri.encodedPath in setOf(
-                                    "/tML-Pocket-Launcher/news-zh-CN.json",
-                                    "/tML-Pocket-Launcher/news-en.json",
-                                )
-                            ) return null
-                            if (!request.isForMainFrame && request.method == "GET" &&
-                                SteamWorkshopPreview.isAllowed(request.url.toString()))
-                                return SteamWorkshopPreview.load(request.url.toString())
-                                    ?: WebResourceResponse(
-                                        "text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArray(0).inputStream(),
-                                    )
-                            if (request.url.scheme != "https" || request.url.host != HOST)
-                                return WebResourceResponse(
-                                    "text/plain",
-                                    "UTF-8",
-                                    403,
-                                    "Forbidden",
-                                    emptyMap(),
-                                    "External content blocked".byteInputStream(),
-                                )
-                            if (!request.isForMainFrame && request.method == "GET" &&
-                                uri.encodedAuthority == HOST && uri.encodedPath == "/wallpaper/video") {
-                                val range = request.requestHeaders.entries.firstOrNull { it.key.equals("Range", true) }?.value
-                                return wallpaper.serve(range)
-                            }
-                            return loader.shouldInterceptRequest(request.url)
-                                ?: WebResourceResponse(
-                                    "text/plain",
-                                    "UTF-8",
-                                    404,
-                                    "Not Found",
-                                    emptyMap(),
-                                    ByteArray(0).inputStream(),
-                                )
-                        }
-
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView,
-                            request: WebResourceRequest,
-                        ): Boolean {
-                            if (request.url.scheme == "https" && request.url.host == HOST)
-                                return false
-                            if (request.isForMainFrame && request.hasGesture())
-                                openExternal(request.url.toString())
-                            return true
-                        }
-                    }
-                webChromeClient = object : WebChromeClient() {
-                    override fun onShowFileChooser(
-                        view: WebView,
-                        callback: ValueCallback<Array<Uri>>,
-                        params: FileChooserParams,
-                    ): Boolean {
-                        val types = params.acceptTypes.flatMap { it.split(',') }.map { it.trim() }.toSet()
-                        if (params.mode != FileChooserParams.MODE_OPEN ||
-                            (types != setOf("image/*") && types != setOf("image/png") && types != setOf("image/gif", "image/webp")) ||
-                            Uri.parse(view.url).let { it.scheme != "https" || it.host != HOST }
-                        ) return false
-                        if (imageChooserCallback != null) {
-                            callback.onReceiveValue(null)
-                            return true
-                        }
-                        imageChooserCallback = callback
-                        try {
-                            if (types == setOf("image/*")) {
-                                openBackgroundAlbum()
-                            } else {
-                                val open = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                                    .addCategory(Intent.CATEGORY_OPENABLE).setType(types.singleOrNull() ?: "image/*")
-                                if (types.size > 1) open.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
-                                startActivityForResult(open, IMAGE_CHOOSER)
-                            }
-                        } catch (_: ActivityNotFoundException) {
-                            imageChooserCallback = null
-                            callback.onReceiveValue(null)
-                        }
-                        return true
-                    }
-                }
-            }
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        bridge.bind(web) { text, reply ->
-            channel = reply
-            if (text.length > MobileControlsSettings.MAX_BYTES + 4096) {
-                // The bridge writes the request id first. Reject oversized edits
-                // without parsing an unbounded profile or leaving a pending promise.
-                BRIDGE_ID.find(text.take(160))?.groupValues?.get(1)?.let {
-                    respond(it, Result.failure(IllegalArgumentException("请求内容过大（触控配置上限 2 MiB）")))
-                }
-                return@bind
-            }
-            var id: String? = null
-            try {
-                val request = JSONObject(text)
-                id = request.getString("id")
-                require(id.length <= 80)
-                val method = request.getString("method")
-                require(method == "controls.save" || method == "controls.packs.edit" || text.length <= 256 * 1024) { "请求内容过大" }
-                dispatch(
-                    id,
-                    method,
-                    request.optJSONObject("params") ?: JSONObject(),
-                )
+                dispatch(id, method, params)
             } catch (failure: Exception) {
-                id?.let { respond(it, Result.failure(failure)) }
+                respond(id, Result.failure(failure))
             }
         }
-        setContentView(android.widget.FrameLayout(this).apply {
-            // The launcher uses the whole window, including the camera cutout.
-            // Forward IME and system-bar insets so keyboard resizing still works.
-            setOnApplyWindowInsetsListener { _, insets ->
-                @Suppress("DEPRECATION")
-                if (Build.VERSION.SDK_INT >= 28) insets.consumeDisplayCutout() else insets
-            }
-            addView(web)
-        })
-        val theme = if (systemDark()) "dark" else "light"
-        // Measure the immersive window before Chromium chooses the initial viewport.
-        web.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                if (web.width > 0 && web.height > 0) {
-                    web.viewTreeObserver.removeOnPreDrawListener(this)
-                    web.loadUrl("$ORIGIN/index.html?system-theme=$theme&notice-required=${!controller.settings.hasAcceptedNotice()}")
-                }
-                return true
-            }
-        })
+
+    private fun respond(id: String, result: Result<Any>) {
+        requests.remove(id)?.resumeWith(result)
     }
 
     private fun dispatch(id: String, method: String, params: JSONObject) {
@@ -569,6 +240,7 @@ class MainActivity : Activity() {
             val wasAccepted = controller.settings.hasAcceptedNotice()
             check(controller.settings.acceptNotice()) { "无法保存同意状态，请重试" }
             respond(id, Result.success(true))
+            noticeAccepted = true
             if (!wasAccepted) resumeLauncher()
             return
         }
@@ -576,19 +248,6 @@ class MainActivity : Activity() {
             error("请先阅读并同意启动器声明")
         }
         when (method) {
-            "wallpaper.material" -> {
-                wallpaperMaterial = params
-                wallpaperLayer?.applyMaterial(params)
-                respond(id, Result.success(true))
-            }
-            "wallpaper.play" -> {
-                playWallpaper()
-                respond(id, Result.success(true))
-            }
-            "wallpaper.stop" -> {
-                stopWallpaper()
-                respond(id, Result.success(true))
-            }
             "wallpaper.pickVideo" -> {
                 check(wallpaperRequestId == null) { "视频选择器已经打开" }
                 val gallery = Intent(Intent.ACTION_PICK).setDataAndType(
@@ -627,11 +286,6 @@ class MainActivity : Activity() {
                   catch (_: SecurityException) { false }
                 if (!direct) startActivity(Intent(Settings.ACTION_SETTINGS))
                 respond(id, Result.success(direct))
-            }
-            "crashReport.ready" -> {
-                crashUiReady = true
-                pendingCrash?.let(::publishCrash) ?: checkGameCrash()
-                respond(id, Result.success(true))
             }
             "gameDiagnostics.share", "crashReport.share", "crashReport.shareLatest", "crashReport.shareLauncher" -> {
                 val session = if (method == "crashReport.share") requireNotNull(pendingCrash).session.also {
@@ -679,8 +333,8 @@ class MainActivity : Activity() {
                                     gogRequestId = id
                                     startActivityForResult(
                                         Intent(this, GogLoginActivity::class.java)
-                                             .putExtra("viewportWidth", web.width)
-                                             .putExtra("viewportHeight", web.height)
+                                             .putExtra("viewportWidth", window.decorView.width)
+                                             .putExtra("viewportHeight", window.decorView.height)
                                              .putExtra("widthFraction", params.optDouble("widthFraction", 0.78).coerceIn(0.2, 0.96))
                                              .putExtra("heightFraction", params.optDouble("heightFraction", 0.88).coerceIn(0.25, 0.94))
                                             .putExtra(
@@ -806,12 +460,6 @@ class MainActivity : Activity() {
                     JSONObject().put("completed", true)
                 })
             }
-            "controls.editor" -> {
-                editingControls = params.getBoolean("active")
-                applyOrientation()
-                enterImmersiveMode()
-                respond(id, Result.success(true))
-            }
             "finish" -> {
                 respond(id, Result.success(true))
                 finish()
@@ -843,12 +491,11 @@ class MainActivity : Activity() {
 
     private fun applyOrientation() {
         requestedOrientation =
-            if (!editingControls && controller.settings.read().optString("orientation", "landscape") == "portrait")
+            if (controller.settings.read().optString("orientation", "landscape") == "portrait")
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
-    private var editingControls = false
 
     private fun openStorageFolder(folder: String) {
         val target = when (folder) {
@@ -918,7 +565,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(
         requestCode: Int,
-        permissions: Array<out String>,
+        permissions: Array<String>,
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -945,29 +592,7 @@ class MainActivity : Activity() {
         val granted = gameStorage.granted
         val changed = granted != hadFileAccess
         hadFileAccess = granted
-        if (changed) controller.request("refresh", JSONObject()) { publishFileAccess() }
-        publishFileAccess()
-    }
-
-    private fun publishFileAccess() {
-        if (::web.isInitialized && !updateRequired)
-            web.evaluateJavascript("window.dispatchEvent(new Event('launcher:files-resume'))", null)
-    }
-
-    private fun openBackgroundAlbum() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            try {
-                startActivityForResult(Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*"), IMAGE_CHOOSER)
-                return
-            } catch (_: ActivityNotFoundException) {
-                // Some vendor builds only provide a gallery activity.
-            }
-        }
-        try {
-            startActivityForResult(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI), IMAGE_CHOOSER)
-        } catch (_: ActivityNotFoundException) {
-            startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), IMAGE_CHOOSER)
-        }
+        if (changed) controller.request("refresh", JSONObject()) {}
     }
 
     @Deprecated("GOG authorization Activity callback")
@@ -985,13 +610,6 @@ class MainActivity : Activity() {
             }
             return
         }
-        if (requestCode == IMAGE_CHOOSER) {
-            val callback = imageChooserCallback
-            imageChooserCallback = null
-            val uri = data?.data?.takeIf { resultCode == RESULT_OK && it.scheme == "content" }
-            callback?.onReceiveValue(uri?.let { arrayOf(it) })
-            return
-        }
         if (requestCode == GOG_LOGIN) {
             val id = gogRequestId
             gogRequestId = null
@@ -1007,65 +625,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun stopWallpaper() {
-        val layer = wallpaperLayer ?: return
-        wallpaperLayer = null
-        layer.stopPlayback()
-        (layer.parent as? android.view.ViewGroup)?.removeView(layer)
-        web.setBackgroundColor(Color.rgb(12, 15, 20))
-    }
-
-    private fun playWallpaper() {
-        val source = wallpaper.currentFile() ?: error("已保存的视频文件不存在，请重新选择。")
-        val frame = web.parent as android.widget.FrameLayout
-        stopWallpaper()
-        val layer = WallpaperSurface(this, source,
-            firstFrame = { web.evaluateJavascript("window.dispatchEvent(new Event('launcher:video-frame'))", null) },
-            failure = { what, extra ->
-                web.evaluateJavascript("window.dispatchEvent(new CustomEvent('launcher:video-error',{detail:'$what/$extra'}))", null)
-                stopWallpaper()
-            }
-        )
-        wallpaperLayer = layer
-        layer.applyMaterial(wallpaperMaterial)
-        frame.addView(layer, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
-        web.setBackgroundColor(Color.TRANSPARENT)
-        if (videoForeground) layer.start()
-    }
-
-    private fun respond(id: String, result: Result<Any>) {
-        result.exceptionOrNull()?.let {
-            Log.e("tMLPocketLauncher", "Launcher request failed; type=${it.javaClass.name}")
-        }
-        val response = JSONObject().put("id", id).put("ok", result.isSuccess)
-        result.fold({ response.put("data", it) }, { response.put("error", it.message ?: "操作失败") })
-        send(response)
-    }
-
-    private fun send(message: JSONObject) {
-        if (!isDestroyed && !isFinishing && ::web.isInitialized)
-            runCatching { channel?.invoke(message.toString()) }
-    }
-
-    @Deprecated("Web launcher owns page navigation")
-    @SuppressLint("GestureBackNavigation") // Legacy dispatch for API 28–32 only.
-    override fun onBackPressed() {
-        handleBack()
-    }
-
-    private fun handleBack() {
-        if (::web.isInitialized && !updateRequired && controller.settings.hasAcceptedNotice())
-            web.evaluateJavascript("window.dispatchEvent(new Event('launcher:back'))", null)
-        else finish()
-    }
-
     companion object {
-        private const val HOST = "appassets.androidplatform.net"
-        private const val ORIGIN = "https://appassets.androidplatform.net"
         private const val GOG_LOGIN = 103
         private const val FILE_ACCESS = 104
-        private val BRIDGE_ID = Regex("^\\{\"id\":\"([\\w.-]{1,80})\"")
-        private const val IMAGE_CHOOSER = 107
         private const val VIDEO_CHOOSER = 108
     }
 }

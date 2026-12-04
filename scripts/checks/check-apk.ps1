@@ -49,12 +49,7 @@ foreach ($required in @(
     'assets/launcher/Stores/MobileLauncher.Stores.dll',
     'assets/launcher/Stores/MobileLauncher.Stores.runtimeconfig.json',
     'assets/launcher/Stores/SteamKit2.dll',
-    'assets/ui/index.html',
-    'assets/ui/game.html',
-    'assets/ui/icons.svg',
-    'assets/ui/animate-ui-license.txt',
-    'assets/ui/inspira-ui-license.txt',
-    'assets/ui/steamkit-license.txt'
+    'assets/licenses/steamkit-license.txt'
 )) {
     if (-not ($entries -contains $required)) { throw "APK is missing $required" }
     Write-Output "Found $required"
@@ -78,8 +73,8 @@ if ($legacyProfileEntries.Count -gt 0) {
     throw "APK contains obsolete mobile Terraria files: $($legacyProfileEntries -join ', ')"
 }
 Write-Output 'Verified APK excludes the tModLoader release ZIP and game resources'
-if ($entries -contains 'assets/ui/preview.html' -or @($entries | Where-Object { $_ -like 'assets/ui/*.map' -or $_ -like 'assets/ui/assets/*.map' }).Count -gt 0) {
-    throw 'Production UI must not contain development previews or source maps'
+if (@($entries | Where-Object { $_ -like 'assets/ui/*' }).Count -gt 0) {
+    throw 'APK contains obsolete WebView UI assets'
 }
 
 & python (Join-Path $PSScriptRoot 'check-runtime-assets.py') $ApkPath

@@ -1,8 +1,6 @@
 # Android launcher
 
-The approved React/Animate UI interface is the Android launcher, hosted offline by
-MainActivity. Gradle builds the UI and packages `assets/ui`; no local server is
-needed on a phone. The old Android button-list screen has been replaced.
+MainActivity renders the launcher with Jetpack Compose. Android overlays share the launcher theme and run in the SDL game process. The `ui/launcher` tree contains the historical browser preview.
 
 ## Functional paths
 
@@ -41,7 +39,7 @@ needed on a phone. The old Android button-list screen has been replaced.
 - Persist appearance, launcher landscape/portrait preference, rendering scale,
   launch arguments and metered-network download restrictions. Launcher
   direction changes the Activity in place; the game remains landscape. Custom
-  backgrounds are resized and stored in WebView local storage with a size bound.
+  backgrounds are selected with the system document picker and decoded at a bounded size.
 - Inspect actual app storage and free space, clear only owned temporary downloads,
   and read/share bounded tails of game and startup logs.
 - Start the existing SDL/CoreCLR GameActivity after installation, dependency and
@@ -152,7 +150,7 @@ replace a real-device download check.
 
 The installer selects one active tML release from the independently installed
 versions described above. There is no resumable
-download/pause engine. Launcher settings provide fullscreen control and interface editors;
+download/pause engine. The launcher previews and manages control layout packs. In a world, select a control in the custom layout editor and open More properties;
 the Android joystick overlay has been removed. Rendering uses OpenGL ES with
 50%/75%/100% backbuffer scaling through the migrated patch.
 
@@ -425,19 +423,13 @@ release version (including its `v` prefix if present).
 Data-directory overrides are prohibited. Built-in Android compatibility hooks
 remain part of the launcher and cannot be disabled as optional patches.
 
-## Bridge and lifecycle
+## Compose UI and lifecycle
 
-AndroidX WebViewAssetLoader serves a fixed local HTTPS origin. WebMessageListener
-accepts only its main frame and validates operation names and parameters. File and
-content access are disabled in the WebView; picker grants are handled by Activity.
-External pages open outside the privileged WebView. Requests have per-page unique
-IDs and bounded payloads. Controller workers keep application context, never a
-WebView. Repository and network work is serialized off the UI thread, with throttled
-progress messages. Controller ownership survives configuration recreation.
-
-The bridge transport/models live in `ui/launcher/src/native`; actual-device page
-panels live in `src/features/native` and reuse the approved CSS/controls. Example
-data and demonstration controls do not appear when Android supplies the bridge.
+The launcher screens live in `android/app/src/main/java/app/com/tmlpocket/feature/launcher/ui`.
+Compose observes immutable controller snapshots and calls the existing Kotlin repositories through MainActivity.
+The controller retains workers across configuration changes. Android document pickers, external links,
+OAuth and game launches use system activities. The game process installs lifecycle and saved-state owners
+for Compose overlays alongside the SDL surface.
 
 ## MobileJoystick migration (0.1.10)
 

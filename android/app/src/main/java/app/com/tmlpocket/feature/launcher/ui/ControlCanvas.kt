@@ -1,0 +1,410 @@
+package app.com.tmlpocket.feature.launcher.ui
+
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.*
+import app.com.tmlpocket.R
+import kotlin.math.round
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+internal val hudRegions =
+    listOf(
+        "Hotbar" to ControlBounds(.13f, .22f, .19f, .30f),
+        "Life" to ControlBounds(.79f, .12f, .16f, .06f),
+        "Mana" to ControlBounds(.91f, .27f, .08f, .16f),
+        "Buffs" to ControlBounds(.25f, .12f, .16f, .06f),
+        "Minimap" to ControlBounds(.85f, .42f, .19f, .19f),
+        "Chat" to ControlBounds(.31f, .65f, .22f, .08f),
+        "Emotes" to ControlBounds(.52f, .32f, .09f, .08f),
+        "InfoDisplays" to ControlBounds(.81f, .64f, .16f, .11f),
+        "PerformanceHud" to ControlBounds(.53f, .08f, .16f, .08f),
+    )
+internal val hudLabels = listOf("快捷栏", "生命", "魔力", "增益", "小地图", "聊天", "表情", "信息显示", "性能显示")
+
+@Composable
+internal fun ControlCanvas(
+    ui: ControlUi,
+    profile: JSONObject,
+    textures: JSONObject?,
+    background: Boolean,
+    modifier: Modifier = Modifier,
+    selected: String = "",
+    grid: Boolean = false,
+    snap: Boolean = false,
+    hud: Boolean = false,
+    onSelect: ((String) -> Unit)? = null,
+    onMove: ((String, Float, Float, Float) -> Unit)? = null,
+    thumbnail: Boolean = false,
+) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        BoxWithConstraints(
+            (if (thumbnail) Modifier.aspectRatio(16f / 9) else Modifier.fillMaxSize()).clipToBounds().background(Color(0xff07090c))
+        ) {
+            val width = maxWidth
+            val height = maxHeight
+            val pxWidth = constraints.maxWidth.toFloat()
+            val pxHeight = constraints.maxHeight.toFloat()
+            if (background)
+                Image(
+                    painterResource(R.drawable.controls_world_preview),
+                    null,
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            if (thumbnail && background) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x40162134),Color(0x60142131)))))
+            if (grid)
+                Canvas(Modifier.fillMaxSize()) {
+                    for (line in 1 until 10) {
+                        val x = size.width * line / 10
+                        val y = size.height * line / 10
+                        drawLine(
+                            Color.White.copy(alpha = .07f),
+                            Offset(x, 0f),
+                            Offset(x, size.height),
+                        )
+                        drawLine(
+                            Color.White.copy(alpha = .07f),
+                            Offset(0f, y),
+                            Offset(size.width, y),
+                        )
+                    }
+                }
+            val aspect = pxWidth / pxHeight.coerceAtLeast(1f)
+            val controls = remember(profile, aspect) { visibleControls(profile, aspect) }
+            val nodes =
+                if (hud)
+                    hudRegions.mapIndexed { index, (id, bounds) ->
+                        val region =
+                            profile
+                                .optJSONObject("InterfaceLayout")
+                                ?.optJSONObject("Regions")
+                                ?.optJSONObject(id)
+                        val scale = region?.num("Scale", 1f) ?: 1f
+                        CanvasControl(
+                            id,
+                            ui.t(hudLabels[index]),
+                            ControlBounds(
+                                region?.num("CenterX", bounds.x) ?: bounds.x,
+                                region?.num("CenterY", bounds.y) ?: bounds.y,
+                                bounds.width * scale,
+                                bounds.height * scale,
+                            ),
+                            scale,
+                            null,
+                        )
+                    }
+                else
+                    controls.map {
+                        CanvasControl(
+                            it.optString("Id"),
+                            it.controlName(ui),
+                            controlBounds(it, profile, aspect),
+                            it.num("Size", 1f),
+                            it,
+                        )
+                    }
+            val visibleNodes =
+                if (onSelect == null && !hud)
+                    nodes.filter { node ->
+                        !profile.optBoolean("HideGameControls") &&
+                            node.entry?.launcherData?.optBoolean("isVisible", true) != false
+                    }
+                else nodes
+            visibleNodes.forEach { node ->
+                key(node.id) {
+                    var pan by remember { mutableStateOf(Offset.Zero) }
+                    var zoom by remember { mutableFloatStateOf(1f) }
+                    val bounds = if (thumbnail) {
+                        val w = (node.bounds.width * 1.25f).coerceIn(0f, 1f)
+                        val h = (node.bounds.height * 1.25f).coerceIn(0f, 1f)
+                        ControlBounds(node.bounds.x.coerceIn(w/2, 1-w/2), node.bounds.y.coerceIn(h/2, 1-h/2), w, h)
+                    } else node.bounds
+                    val selectedCallback by rememberUpdatedState(onSelect)
+                    val moveCallback by rememberUpdatedState(onMove)
+                    val gesture =
+                        if (onSelect == null) Modifier
+                        else
+                            Modifier.semantics {
+                                    contentDescription = node.label
+                                    onClick {
+                                        selectedCallback?.invoke(node.id)
+                                        true
+                                    }
+                                }
+                                .pointerInput(node.id, profile, pxWidth, pxHeight, snap) {
+                                    awaitEachGesture {
+                                        awaitFirstDown().consume()
+                                        var moved = false
+                                        try {
+                                            do {
+                                                val event = awaitPointerEvent()
+                                                if (event.changes.any { it.isConsumed }) break
+                                                pan += event.calculatePan()
+                                                zoom =
+                                                    (zoom * event.calculateZoom()).coerceIn(.2f, 4f)
+                                                moved =
+                                                    moved ||
+                                                        pan.getDistance() >
+                                                            viewConfiguration.touchSlop ||
+                                                        kotlin.math.abs(zoom - 1f) > .05f
+                                                event.changes.forEach { it.consume() }
+                                            } while (event.changes.any { it.pressed })
+                                            selectedCallback?.invoke(node.id)
+                                            if (moved) {
+                                                fun position(v: Float) =
+                                                    (if (snap) round(v * 20) / 20 else v).coerceIn(
+                                                        0f,
+                                                        1f,
+                                                    )
+                                                val x = node.entry?.num("X", bounds.x) ?: bounds.x
+                                                val y = node.entry?.num("Y", bounds.y) ?: bounds.y
+                                                moveCallback?.invoke(
+                                                    node.id,
+                                                    position(x + pan.x / pxWidth),
+                                                    position(y + pan.y / pxHeight),
+                                                    (node.scale * zoom).coerceIn(
+                                                        if (hud) .5f else .35f,
+                                                        2f,
+                                                    ),
+                                                )
+                                            }
+                                        } finally {
+                                            pan = Offset.Zero
+                                            zoom = 1f
+                                        }
+                                    }
+                                }
+                    val w = width * (bounds.width * zoom)
+                    val h = height * (bounds.height * zoom)
+                    val highlight =
+                        if (selected == node.id) Modifier.border(2.dp, Color.Yellow) else Modifier
+                    Box(
+                        Modifier.absoluteOffset {
+                                IntOffset(
+                                    ((bounds.x - bounds.width * zoom / 2) * pxWidth + pan.x)
+                                        .roundToInt(),
+                                    ((bounds.y - bounds.height * zoom / 2) * pxHeight + pan.y)
+                                        .roundToInt(),
+                                )
+                            }
+                            .size(w, h)
+                            .then(gesture)
+                            .then(highlight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (node.entry == null) {
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .background(Color(0xa7334355))
+                                    .border(1.dp, Color.LightGray),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    node.label,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        } else
+                            ControlFace(
+                                node.entry,
+                                node.label,
+                                textures,
+                                if (background) profile.num("Opacity", .78f) else 1f,
+                            )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class CanvasControl(
+    val id: String,
+    val label: String,
+    val bounds: ControlBounds,
+    val scale: Float,
+    val entry: JSONObject?,
+)
+
+private val glyphs =
+    listOf(
+        "PhoneJumpGlyph",
+        "PhoneEmptyGrappleGlyph",
+        "Items/Item_28",
+        "Items/Item_110",
+        "Items/Item_2349",
+        "PhoneMountGlyph",
+        "PhoneSmartInteractGlyph",
+        "PhoneSmartCursorOnGlyph",
+        "PhoneAimModeGlyph",
+        "PhoneTargetGlyph",
+        "PhoneInteractGlyph",
+        "PhoneUseGlyph",
+        "BackpackIcon",
+        "HudMap",
+        "HudMinimapSelected",
+        "Settings",
+        "HudChat",
+        "ZoomIn",
+        "ZoomOut",
+        "QuickPotions",
+        "ZoomPair",
+        "DirectionalArrowsOriginal",
+        "PhoneUnboundGlyph",
+        "PhoneSwapGlyph",
+    )
+
+@Composable
+private fun ControlFace(c: JSONObject, label: String, textures: JSONObject?, opacity: Float) {
+    val data = c.paint
+    val stick = c.kind == 0
+    val style = data?.optString("shape", "CIRCLE") ?: "CIRCLE"
+    val shape =
+        when (style) {
+            "RECTANGLE" ->
+                RoundedCornerShape((data?.num("cornerRadius", 8f) ?: 8f).coerceIn(0f, 80f).dp)
+            "POLYGON" -> GenericControlPolygon(data?.optJSONArray("polygonPoints").objects())
+            else -> CircleShape
+        }
+    val custom =
+        c.optString("CustomTexture").takeIf {
+            data?.optBoolean("paintOverTexture") != true && it.isNotBlank()
+        }
+    val action = c.index("Action", gameActions)
+    val texture = c.optString("TextureName").ifBlank { data?.optString("nativeTexture").orEmpty() }
+    val source = custom ?: textures?.optString(texture)?.takeIf(String::isNotBlank)
+    val role = c.index("JoystickRole", stickRoles)
+    val base =
+        when {
+            source != null || data != null -> ""
+            stick -> "JoystickPad"
+            action in listOf(0, 7, 8, 9, 19, 36, 37, 38, 39, 40) -> "PhoneTealCircle"
+            action in listOf(1, 5, 25) -> "PhoneGreenCircle"
+            action in listOf(13, 14, 16) -> "HudToolbar"
+            else -> "PhonePurpleCircle"
+        }
+    val glyph =
+        when {
+            stick -> if (role == 0) "JoystickKnob" else "AttackAimOnly"
+            action == 36 -> "DirectTouchGlyph"
+            action == 37 -> "PerformanceGlyph"
+            action == 38 -> "KeyboardGlyph"
+            else -> glyphs.getOrNull(action).orEmpty()
+        }
+    val fill =
+        Color(data?.optLong("bgColor", 0xff263d4c) ?: 0xff263d4c)
+            .copy(alpha = (data?.num("opacity", .8f) ?: .8f).coerceIn(0f, 1f))
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .alpha(opacity.coerceIn(0f, 1f))
+            .rotate(data?.num("rotation", 0f) ?: 0f)
+            .clip(shape)
+            .background(fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (source != null) ControlImage(source, Modifier.fillMaxSize())
+        else {
+            ControlImage(textures?.optString(base), Modifier.fillMaxSize())
+            if (data == null && !textures?.optString(glyph).isNullOrBlank())
+                ControlImage(
+                    textures?.optString(glyph),
+                    Modifier.fillMaxSize(if (stick) .5f else .72f),
+                )
+            else if (stick)
+                Box(
+                    Modifier.fillMaxSize(
+                            (data?.num("stickKnobSize", .40f) ?: .40f).coerceIn(.05f, 1f)
+                        )
+                        .background(
+                            Color.LightGray.copy(
+                                alpha = (data?.num("stickOpacity", .75f) ?: .75f).coerceIn(0f, 1f)
+                            ),
+                            CircleShape,
+                        )
+                )
+            else
+                Text(
+                    if (action == 39) "‹" else if (action == 40) "›" else label,
+                    fontSize = (maxHeight.value / 3).coerceIn(5f, 16f).sp,
+                    maxLines = 1,
+                    color =
+                        Color(data?.optLong("textColor", 0xffffffff) ?: 0xffffffff)
+                            .copy(alpha = (data?.num("textOpacity", .9f) ?: .9f).coerceIn(0f, 1f)),
+                )
+        }
+        if (data != null)
+            Box(
+                Modifier.fillMaxSize()
+                    .border(
+                        data.num("strokeWidth", 1.5f).coerceIn(0f, 12f).dp,
+                        Color(data.optLong("strokeColor", 0xffaaaaaa))
+                            .copy(alpha = data.num("borderOpacity", .5f).coerceIn(0f, 1f)),
+                        shape,
+                    )
+            )
+    }
+}
+
+private class GenericControlPolygon(private val points: List<JSONObject>) : Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        if (points.size < 3)
+            return Outline.Rectangle(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
+        return Outline.Generic(
+            Path().apply {
+                points.forEachIndexed { index, p ->
+                    val x = p.num("x", .5f) * size.width
+                    val y = p.num("y", .5f) * size.height
+                    if (index == 0) moveTo(x, y) else lineTo(x, y)
+                }
+                close()
+            }
+        )
+    }
+}
+
+@Composable
+private fun ControlImage(data: String?, modifier: Modifier) {
+    if (data.isNullOrBlank()) return
+    val image by
+        produceState<ImageBitmap?>(null, data) {
+            value =
+                withContext(Dispatchers.Default) {
+                    runCatching {
+                            val bytes = Base64.decode(data.substringAfter(','), Base64.DEFAULT)
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                        .getOrNull()
+                }
+        }
+    image?.let { Image(it, null, modifier, contentScale = ContentScale.Fit) }
+}

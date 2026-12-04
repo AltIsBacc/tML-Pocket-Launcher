@@ -62,27 +62,10 @@ internal class ControlLayoutPacks(private val directory: File, private val asset
         return list(settings).put("selectedId", id)
     }
 
-    @Synchronized fun readForEdit(id: String, settings: MobileControlsSettings): JSONObject {
+    @Synchronized fun preview(id: String, settings: MobileControlsSettings): JSONObject {
         val file = archive(id)
         val live = settings.read()
-        return if (activeId(live) == id) live else ControlLayoutArchive.read(instanceArchive(settings, file)).profile
-    }
-
-    @Synchronized fun saveEdits(id: String, params: JSONObject, settings: MobileControlsSettings) {
-        val file = archive(id)
-        if (activeId(settings.snapshot()) == id) {
-            settings.save(params)
-            return
-        }
-        val pack = ControlLayoutArchive.read(instanceArchive(settings, file))
-        val changes = params.getJSONObject("settings")
-        require(MobileControlsSettings.layoutOf(changes).length() == changes.length()) { "布局包设置字段无效" }
-        for (key in changes.keys()) pack.profile.put(key, changes.get(key))
-        write(draft(settings, id), pack)
-    }
-
-    @Synchronized fun preview(id: String, settings: MobileControlsSettings): JSONObject {
-        val profile = readForEdit(id, settings)
+        val profile = if (activeId(live) == id) live else ControlLayoutArchive.read(instanceArchive(settings, file)).profile
         // Send only the visible preset. Other presets may each contain embedded artwork.
         val slot = profile.optInt("ActiveCustomPresetIndex", 0)
         val preset = profile.optJSONArray("CustomPresets")?.optJSONObject(slot)

@@ -106,6 +106,7 @@ export interface NativeSnapshot {
   storageGranted?: boolean;
   runtime: boolean;
   dotnetRuntimes?: ('10' | '11')[];
+  modDevelopmentInstalled?: boolean;
   terraria: string | null;
   packageRevision?: number;
   terrariaSource?: TerrariaSource | null;

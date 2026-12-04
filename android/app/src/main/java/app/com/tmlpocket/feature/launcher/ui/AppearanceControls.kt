@@ -1,0 +1,302 @@
+package app.com.tmlpocket.feature.launcher.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.com.tmlpocket.R
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.roundToInt
+
+@Composable
+internal fun WorkspaceAction(ui: LauncherUi, label: String, icon: Int, action: () -> Unit) {
+    TextButton(onClick = action, modifier = if (LocalLauncherSkin.current == "liquid") Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = .54f), CircleShape) else Modifier) {
+        Icon(painterResource(icon), null, Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(ui.t(label), fontSize = 12.sp)
+    }
+}
+
+@Composable
+internal fun AppearanceCaption(ui: LauncherUi, caption: String) {
+    Text(ui.t(caption), Modifier.padding(start = 22.dp, end = 22.dp, bottom = 20.dp),
+        fontSize = 10.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private fun tintColor(hex: String, fallback: Int) = hex.removePrefix("#").takeIf { it.length == 6 }
+    ?.toIntOrNull(16) ?: fallback
+
+private fun tintGradient(hue: Color) = Brush.linearGradient(listOf(lerp(hue, Color.White, .55f), hue))
+
+@Composable
+internal fun WallpaperCards(ui: LauncherUi, background: String, busy: Boolean, choose: (String) -> Unit) {
+    val compact = LocalConfiguration.current.screenWidthDp <= 480
+    val colors = MaterialTheme.colorScheme
+    val hue = Color(0xff000000.toInt() or tintColor(ui.preferences.optString("backgroundTint"), 0xa8bea6))
+    val liquid = LocalLauncherSkin.current == "liquid"
+    val thumbnail = if (background == "custom") wallpaperBitmap(ui.wallpaperVersion, 320) else null
+    val gap = if (compact) 9.dp else 12.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (compact) 18.dp else 22.dp).padding(bottom = 20.dp)) {
+        val width = minOf((maxWidth - gap * 3) / 4, 132.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            listOf("none" to "纯色", "diy" to "自定色", "custom" to "图片背景", "video" to "视频背景").forEach { (id, label) ->
+                val selected = id == background
+                val shape = RoundedCornerShape(if (LocalLauncherSkin.current == "liquid") 18.dp else 10.dp)
+                Box(Modifier.width(width).height(if (compact) 79.dp else 88.dp)
+                    .then(if (selected) Modifier.drawSelectionOutline(colors.primary) else Modifier)
+                    .clip(shape).background(if (liquid && selected) colors.primaryContainer else colors.background)
+                    .then(if (id == "diy" && !liquid) Modifier.background(tintGradient(hue)) else Modifier)
+                    .border(1.dp, colors.outlineVariant, shape)
+                    .selectable(selected, enabled = id != "video" || !busy, role = Role.RadioButton) { choose(id) }) {
+                    if (id == "custom" && thumbnail != null) {
+                        Image(thumbnail.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                        Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .65f)))))
+                    } else if (id == "video" || id == "custom") {
+                        Icon(painterResource(R.drawable.launcher_plus), null, Modifier.align(Alignment.Center).size(20.dp))
+                    }
+                    Text(ui.t(if (id == "video" && busy) "正在处理视频…" else label),
+                        Modifier.align(Alignment.BottomStart).padding(if (compact) 8.dp else 11.dp),
+                        fontSize = if (compact) 10.sp else 11.sp, lineHeight = 14.sp,
+                        color = when {
+                            id == "custom" && thumbnail != null -> Color.White
+                            id != "diy" -> colors.onSurface
+                            hue.red * .299f + hue.green * .587f + hue.blue * .114f > 150f / 255 -> Color(0xff24362e)
+                            else -> Color.White
+                        })
+                    if (selected && id in listOf("none", "diy")) {
+                        Icon(painterResource(R.drawable.launcher_check), null, Modifier.align(Alignment.TopEnd)
+                            .padding(8.dp).size(14.dp).background(colors.primary, CircleShape).padding(2.dp), tint = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.drawSelectionOutline(color: Color) = drawBehind {
+    val outset = 3.dp.toPx()
+    drawRoundRect(color, Offset(-outset, -outset), Size(size.width + 2 * outset, size.height + 2 * outset),
+        CornerRadius(13.dp.toPx()), style = Stroke(2.dp.toPx()))
+}
+
+@Composable
+internal fun TintDialog(ui: LauncherUi, glass: Boolean, close: () -> Unit) {
+    val initial = tintColor(ui.preferences.optString(if (glass) "liquidTint" else "backgroundTint"), if (glass) 0x0a84ff else 0xa8bea6)
+    var rgb by rememberSaveable { mutableIntStateOf(initial) }
+    val hex = "#%06X".format(rgb)
+    LauncherAlertDialog(close, title = { Text(ui.t(if (glass) "玻璃色调" else "自定义色调")) }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(ui.t(if (glass) "调整红、绿、蓝通道，确认后应用到液态玻璃主题。" else "调整红、绿、蓝通道，确认后应用到启动器背景。"))
+            Spacer(Modifier.fillMaxWidth().height(70.dp).background(tintGradient(Color(0xff000000.toInt() or rgb)), RoundedCornerShape(12.dp)))
+            Text(hex, fontSize = 13.sp)
+            listOf("R", "G", "B").forEachIndexed { index, label ->
+                val shift = 16 - index * 8
+                val channel = (rgb shr shift) and 255
+                RangeRow(label, channel, 255, "") { value -> rgb = (rgb and (255 shl shift).inv()) or (value shl shift) }
+            }
+        }
+    }, dismissButton = { LauncherButton(onClick = close) { Text(ui.t("取消")) } }, confirmButton = {
+        LauncherButton(onClick = {
+            val patch = if (glass) params("liquidTint" to hex.lowercase()) else params("background" to "diy", "backgroundTint" to hex.lowercase())
+            ui.run { ui.request("settings.save", params("preferences" to patch)); close() }
+        }) { Text(ui.t("确定")) }
+    })
+}
+
+@Composable
+private fun RangeRow(label: String, value: Int, max: Int, unit: String, change: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, fontSize = 12.sp)
+        Slider(value.toFloat(), { change(it.roundToInt()) }, Modifier.weight(1f).semantics { contentDescription = label }, valueRange = 0f..max.toFloat())
+        Text("$value$unit", fontSize = 11.sp)
+    }
+}
+
+private val glassEnter = listOf(floatArrayOf(0f, .28f, .16f, 0f), floatArrayOf(.48f, 1.045f, 1.065f, 1f),
+    floatArrayOf(.73f, .988f, .975f, 1f), floatArrayOf(1f, 1f, 1f, 1f))
+private val glassExit = listOf(floatArrayOf(0f, 1f, 1f, 1f), floatArrayOf(.22f, 1.025f, 1.045f, 1f),
+    floatArrayOf(.65f, .68f, .58f, .9f), floatArrayOf(1f, .18f, .10f, 0f))
+private val glassEaseIn = CubicBezierEasing(.25f, .65f, .35f, 1f)
+private val glassEaseOut = CubicBezierEasing(.42f, 0f, .58f, 1f)
+
+@Composable
+internal fun LiquidControls(ui: LauncherUi) {
+    var open by remember { mutableStateOf(false) }
+    var palette by rememberSaveable { mutableStateOf(false) }
+    var retained by remember { mutableStateOf(false) }
+    var pickTintAfterExit by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf(IntRect.Zero) }
+    val density = LocalDensity.current
+    val windowHeight = LocalView.current.rootView.height
+    val gap = with(density) { 8.dp.roundToPx() }
+    val inset = with(density) { 10.dp.roundToPx() }
+    Box(Modifier.onGloballyPositioned {
+        val offset = it.positionInWindow()
+        anchor = IntRect(IntOffset(offset.x.roundToInt(), offset.y.roundToInt()), it.size)
+    }) {
+        IconButton(onClick = { retained = true; open = true }, modifier = Modifier.size(44.dp)) {
+            Icon(painterResource(R.drawable.launcher_sliders), ui.t("调整液态玻璃"), Modifier.size(18.dp))
+        }
+        if (retained) {
+            val below = windowHeight - anchor.bottom - gap - inset
+            val above = anchor.top - gap - inset
+            val maxHeight = with(density) { maxOf(below, above).coerceAtLeast(1).toDp() }
+            var pivot by remember { mutableStateOf(TransformOrigin.Center) }
+            val position = remember(gap, inset) {
+                object : PopupPositionProvider {
+                    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                        val roomBelow = windowSize.height - anchorBounds.bottom - gap - inset
+                        val placeAbove = roomBelow < popupContentSize.height && anchorBounds.top - gap - inset > roomBelow
+                        val x = (anchorBounds.right - popupContentSize.width).coerceIn(inset, (windowSize.width - popupContentSize.width - inset).coerceAtLeast(inset))
+                        val y = if (placeAbove) (anchorBounds.top - gap - popupContentSize.height).coerceAtLeast(inset) else anchorBounds.bottom + gap
+                        pivot = TransformOrigin((anchorBounds.center.x - x).toFloat() / popupContentSize.width.coerceAtLeast(1),
+                            (anchorBounds.center.y - y).toFloat() / popupContentSize.height.coerceAtLeast(1))
+                        return IntOffset(x, y)
+                    }
+                }
+            }
+            Popup(position, { open = false }, properties = PopupProperties(focusable = true)) {
+                val progress = remember { Animatable(0f) }
+                val animated = ui.preferences.optBoolean("motion", true)
+                LaunchedEffect(open) {
+                    if (animated) progress.animateTo(if (open) 1f else 0f, androidx.compose.animation.core.tween(
+                        if (open) 410 else 360, easing = androidx.compose.animation.core.LinearEasing))
+                    else progress.snapTo(if (open) 1f else 0f)
+                    if (!open) {
+                        retained = false
+                        if (pickTintAfterExit) { pickTintAfterExit = false; palette = true }
+                    }
+                }
+                val shape = RoundedCornerShape(24.dp)
+                Column(Modifier.width(286.dp).heightIn(max = maxHeight).graphicsLayer {
+                    val t = if (open) progress.value else 1f - progress.value
+                    val frames = if (open) glassEnter else glassExit
+                    val index = (0 until frames.lastIndex).firstOrNull { t <= frames[it + 1][0] } ?: frames.lastIndex - 1
+                    val a = frames[index]
+                    val b = frames[index + 1]
+                    val blend = (if (open) glassEaseIn else glassEaseOut).transform(((t - a[0]) / (b[0] - a[0])).coerceIn(0f, 1f))
+                    scaleX = a[1] + (b[1] - a[1]) * blend
+                    scaleY = a[2] + (b[2] - a[2]) * blend
+                    alpha = a[3] + (b[3] - a[3]) * blend
+                    transformOrigin = pivot
+                }.clip(shape).launcherGlass(GlassRole.Popup, 24.dp).verticalScroll(rememberScrollState())) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(ui.t("调整液态玻璃"), style = MaterialTheme.typography.titleSmall)
+                        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .4f), CircleShape).padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("regular" to "标准玻璃", "clear" to "晶透玻璃").forEach { (id, label) ->
+                                val active = ui.preferences.optString("liquidVariant", "regular") == id
+                                Box(Modifier.weight(1f).height(36.dp).clip(CircleShape)
+                                    .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                    .selectable(active, role = Role.RadioButton) { ui.save("liquidVariant", id) }, contentAlignment = Alignment.Center) {
+                                    Text(ui.t(label), fontSize = 12.sp, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(ui.t("光学折射"), Modifier.weight(1f), fontSize = 13.sp)
+                            Box(Modifier.semantics { contentDescription = ui.t("启用光学折射") }) {
+                                LauncherSwitch(ui.preferences.optBoolean("liquidLensing", true), { ui.save("liquidLensing", it) })
+                            }
+                        }
+                        LauncherButton(onClick = { pickTintAfterExit = true; open = false }, modifier = Modifier.align(Alignment.End)) {
+                            Text(ui.t("玻璃色调"))
+                            Spacer(Modifier.size(22.dp).background(Color(0xff000000.toInt() or tintColor(ui.preferences.optString("liquidTint"), 0x0a84ff)), CircleShape))
+                        }
+                        TextButton(onClick = { ui.save("liquidTint", "") }, enabled = ui.preferences.optString("liquidTint").isNotBlank(), modifier = Modifier.align(Alignment.End)) { Text(ui.t("恢复主题配色")) }
+                        listOf(Triple("liquidBlur", "背景模糊", 18), Triple("liquidTransparency", "透明度", 48)).forEach { (key, label, fallback) ->
+                            val saved = ui.preferences.optInt(key, fallback)
+                            var value by remember(saved) { mutableIntStateOf(saved) }
+                            val title = ui.t(label)
+                            Text(title, fontSize = 12.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Slider(value.toFloat(), { value = it.roundToInt() }, Modifier.weight(1f).semantics { contentDescription = title },
+                                    valueRange = 0f..(if (key == "liquidBlur") 32f else 100f), onValueChangeFinished = { ui.save(key, value) })
+                                Text(if (key == "liquidBlur") "$value px" else "$value%", fontSize = 11.sp)
+                            }
+                        }
+                        TextButton(onClick = { open = false }, modifier = Modifier.align(Alignment.End)) { Text(ui.t("关闭")) }
+                    }
+                }
+            }
+        }
+    }
+    if (palette) TintDialog(ui, glass = true) { palette = false }
+}
+
+@Composable
+internal fun ActivityList(ui: LauncherUi) {
+    var filter by rememberSaveable { mutableStateOf("全部") }
+    var confirm by remember { mutableStateOf(false) }
+    val entries = ui.history.asReversed().filter { filter == "全部" || it.kind == filter }
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        listOf("全部", "配置", "任务", "提示").forEach { item ->
+            LauncherButton(onClick = { filter = item }, selected = item == filter) { Text(ui.t(item), fontSize = 12.sp) }
+        }
+    }
+    if (entries.isEmpty()) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 210.dp).padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+            Icon(painterResource(R.drawable.launcher_reset), null, Modifier.size(24.dp))
+            Text(ui.t(if (filter == "全部") "暂无记录" else "暂无${filter}记录"))
+            Text(ui.t("操作后会显示在这里，不会在刷新后保留。"), fontSize = 12.sp)
+        }
+    }
+    val formatter = remember(ui.language) { DateFormat.getTimeInstance(DateFormat.SHORT, java.util.Locale.forLanguageTag(ui.language)) }
+    entries.forEach { entry ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val icon = when (entry.kind) { "配置" -> R.drawable.launcher_sliders; "任务" -> R.drawable.launcher_download; else -> R.drawable.launcher_info }
+            Icon(painterResource(icon), null, Modifier.size(18.dp))
+            Column { Text(ui.t(entry.text), fontSize = 13.sp); Text(ui.t(entry.kind) + " · " + formatter.format(Date(entry.time)), fontSize = 11.sp) }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { confirm = true }) { Text(ui.t("清空记录")) }
+        SettingsBadge(ui.t("仅本次会话"))
+    }
+    if (confirm) LauncherAlertDialog({ confirm = false }, title = { Text(ui.t("清空本次操作记录？")) },
+        text = { Text(ui.t("只清除当前会话的记录，游戏数据与设置不受影响。")) },
+        dismissButton = { LauncherButton(onClick = { confirm = false }) { Text(ui.t("取消")) } },
+        confirmButton = { LauncherButton(onClick = { ui.history.clear(); filter = "全部"; confirm = false }, highlighted = true) { Text(ui.t("确认清空")) } })
+}

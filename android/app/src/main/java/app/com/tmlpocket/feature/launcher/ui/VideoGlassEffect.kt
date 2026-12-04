@@ -3,12 +3,17 @@ package app.com.tmlpocket.feature.launcher.ui
 import android.annotation.TargetApi
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
-import org.json.JSONObject
+import androidx.compose.ui.geometry.Rect
 
 @TargetApi(33)
 internal class VideoGlassEffect {
-    private companion object { const val MAX_REGIONS = 32 }
-    private val shader = RuntimeShader("""
+    private companion object {
+        const val MAX_REGIONS = 32
+    }
+
+    private val shader =
+        RuntimeShader(
+            """
         uniform shader frame;
         uniform float4 rects[$MAX_REGIONS];
         uniform float4 clips[$MAX_REGIONS];
@@ -23,6 +28,10 @@ internal class VideoGlassEffect {
         uniform int popupCount;
         uniform float bend;
         uniform float dispersion;
+        uniform float density;
+        uniform float highlight;
+        uniform float staticScene;
+        uniform float2 pointer;
 
         half4 sampleFrame(float2 p) { return frame.eval(clamp(p, float2(.5), size - .5)); }
         half4 main(float2 p) {
@@ -61,6 +70,16 @@ internal class VideoGlassEffect {
                 float band = max(1., min(2. + bend, min(box.z-box.x,box.w-box.y)*.32));
                 float edge = 1. - smoothstep(0., band, depth);
                 float2 center = p - normal * min(bend, band) * edge;
+                if (staticScene > .5) {
+                    float2 halfBox=(box.zw-box.xy)*.5;
+                    float2 face=(p-(box.xy+halfBox))/max(halfBox,float2(1.));
+                    float bevel=min(min(halfBox.x,halfBox.y)*.48,19.*density);
+                    edge=clamp(1.-depth/max(1.,bevel),0.,1.);
+                    float amount=bend/max(.001,12.*density);
+                    float2 xy=normal*pow(edge,1.65)*.94+clamp(face,-1.,1.)*.045*(1.-edge);
+                    float3 ray=refract(float3(0.,0.,-1.),float3(xy,sqrt(max(.001,1.-dot(xy,xy)))),1./1.45);
+                    center=p+ray.xy/max(-ray.z,.05)*(18.+amount*57.)*density*amount-face*halfBox*.016*amount;
+                }
                 half4 base = sampleFrame(center);
                 half4 color = base;
                 float regionBlur = blur * blurFactors[i] + (i < popupCount ? popupExtraBlur : 0.);
@@ -75,6 +94,14 @@ internal class VideoGlassEffect {
                     color.r += (sampleFrame(center+split).r-base.r)*.5;
                     color.b += (sampleFrame(center-split).b-base.b)*.5;
                 }
+                if (staticScene > .5) {
+                    float2 light=normalize(pointer-(box.xy+box.zw)*.5+float2(-80.,-150.)*density);
+                    float directional=pow(max(0.,dot(normal,light)),7.);
+                    float opposite=pow(max(0.,dot(normal,-light)),7.)*.52;
+                    float outline=1.-smoothstep(.12*density,1.1*density,abs(depth-.65*density));
+                    color.rgb += half3(highlight*((directional+opposite)*pow(edge,4.)*.065+outline*(.018+directional*.35+opposite*.15)));
+                    color.rgb += half3(highlight*exp(-length((p-pointer)/float2(180.,150.)/density)*2.)*.0096);
+                }
                 // Fade only edges cut by a scrolling ancestor; preserve real rounded borders.
                 float reveal = 1.;
                 if (clip.y > box.y + .5) reveal *= smoothstep(0., scrollFeather, p.y - clip.y);
@@ -83,31 +110,44 @@ internal class VideoGlassEffect {
             }
             return original;
         }
-    """.trimIndent())
+    """
+                .trimIndent()
+        )
 
-    fun configure(settings: JSONObject, width: Int, height: Int, density: Float): RenderEffect {
-        val regions = settings.getJSONArray("regions")
-        val rects = FloatArray(MAX_REGIONS * 4)
-        val clips = FloatArray(rects.size)
-        val radiiX = FloatArray(rects.size)
-        val radiiY = FloatArray(rects.size)
-        var count = 0
-        val blurFactors = FloatArray(MAX_REGIONS) { 1f }
+    private val rects = FloatArray(MAX_REGIONS * 4)
+    private val clips = FloatArray(MAX_REGIONS * 4)
+    private val radiiX = FloatArray(MAX_REGIONS * 4)
+    private val radiiY = FloatArray(MAX_REGIONS * 4)
+    private val blurFactors = FloatArray(MAX_REGIONS)
+
+    fun configure(
+        settings: GlassFrame,
+        width: Int,
+        height: Int,
+        density: Float,
+        staticScene: Boolean = false,
+    ): RenderEffect {
+        val stage = settings.viewport
+        val sx = width / stage.width.coerceAtLeast(1f)
+        val sy = height / stage.height.coerceAtLeast(1f)
+        fun write(array: FloatArray, offset: Int, r: Rect) {
+            array[offset] = (r.left - stage.left) * sx
+            array[offset + 1] = (r.top - stage.top) * sy
+            array[offset + 2] = (r.right - stage.left) * sx
+            array[offset + 3] = (r.bottom - stage.top) * sy
+        }
+        val count = minOf(settings.regions.size, MAX_REGIONS)
         var popupCount = 0
-        for (i in 0 until minOf(regions.length(), MAX_REGIONS)) {
-            val region = regions.optJSONArray(i) ?: continue
-            if (region.length() !in 16..18) continue
-            blurFactors[count] = region.optDouble(17, 1.0).coerceIn(0.0, 2.0).toFloat()
-            if (region.optInt(16, 0) == 1) popupCount++
-            for (j in 0..3) {
-                val axis = if (j % 2 == 0) width else height
-                val index = count * 4 + j
-                rects[index] = region.getDouble(j).toFloat() * axis
-                clips[index] = region.getDouble(4+j).toFloat() * axis
-                radiiX[index] = region.getDouble(8+j).toFloat() * width
-                radiiY[index] = region.getDouble(12+j).toFloat() * height
-            }
-            count++
+        for (i in 0 until count) {
+            val region = settings.regions[i]
+            val offset = i * 4
+            write(rects, offset, region.box)
+            write(clips, offset, region.clip)
+            val radius = minOf(region.radius, region.box.width / 2, region.box.height / 2)
+            radiiX.fill(radius * sx, offset, offset + 4)
+            radiiY.fill(radius * sy, offset, offset + 4)
+            blurFactors[i] = region.role.blurFactor
+            if (region.role == GlassRole.Popup) popupCount++
         }
         shader.setFloatUniform("blurFactors", blurFactors)
         shader.setFloatUniform("rects", rects)
@@ -115,13 +155,22 @@ internal class VideoGlassEffect {
         shader.setFloatUniform("radiiX", radiiX)
         shader.setFloatUniform("radiiY", radiiY)
         shader.setFloatUniform("size", width.toFloat(), height.toFloat())
+        val pointer = settings.pointer
+        shader.setFloatUniform(
+            "pointer",
+            pointer?.let { (it.x - stage.left) * sx } ?: width * .25f,
+            pointer?.let { (it.y - stage.top) * sy } ?: height * .15f,
+        )
         shader.setIntUniform("count", count)
         shader.setIntUniform("popupCount", popupCount)
         shader.setFloatUniform("scrollFeather", maxOf(1f, 12f * density))
+        shader.setFloatUniform("density", density)
+        shader.setFloatUniform("staticScene", if (staticScene) 1f else 0f)
+        shader.setFloatUniform("highlight", settings.highlight.coerceIn(0, 100) / 65f)
         shader.setFloatUniform("popupExtraBlur", 12f * density)
-        shader.setFloatUniform("blur", settings.optInt("blur").coerceIn(0,32) * density * .35f)
-        shader.setFloatUniform("bend", settings.optInt("refraction").coerceIn(0,100) * density * .12f)
-        shader.setFloatUniform("dispersion", settings.optInt("dispersion").coerceIn(0,100) * density * .025f)
-        return RenderEffect.createRuntimeShaderEffect(shader,"frame")
+        shader.setFloatUniform("blur", settings.blur.coerceIn(0, 32) * density * .35f)
+        shader.setFloatUniform("bend", settings.refraction.coerceIn(0, 100) * density * .12f)
+        shader.setFloatUniform("dispersion", settings.dispersion.coerceIn(0, 100) * density * .025f)
+        return RenderEffect.createRuntimeShaderEffect(shader, "frame")
     }
 }

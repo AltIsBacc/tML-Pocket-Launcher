@@ -6,7 +6,7 @@
 - JDK 21
 - Android SDK Platform 37 and NDK 30.0.14904198 rc1
 - CMake 3.22.1, Git and PowerShell
-- Node.js 22+ and npm (the offline UI is built during Gradle preBuild)
+- Node.js 22+ and npm for the historical browser demo
 
 Configure `JAVA_HOME` and `ANDROID_HOME` locally, or use an ignored `android/local.properties` with `sdk.dir`. Do not embed developer machine paths in committed files. Native dependency sources live under `external/`; managed game sources are not build inputs.
 
@@ -58,10 +58,7 @@ The APK includes Android CoreCLR, launcher/store hosts and Android native librar
 
 The app can download or import additional tML releases. Terraria imports accept Steam ZIPs and GOG Linux `.sh` installers. Downloads use SteamKit/GOG account authorization. Steam downloads verify ownership before downloading and can launch offline. Imported Steam ZIPs require an online ownership check at launch. GOG resources require no login at launch.
 
-Gradle also runs `scripts/build/prepare-launcher-ui.ps1` and packages the approved
-UI under `assets/ui`. Source maps and the phone preview wrapper are excluded.
-Run `npm run check`, `npm run build` and `npm run format:check` in `ui/launcher`
-to validate types, generate production assets and check source formatting.
+Gradle compiles the Compose launcher and in-game Android overlays with the Android app. Run `:app:compileDebugKotlin` to check UI compilation or `:app:assembleDebug` to build an APK.
 See [implemented Android paths and limits](android-launcher.md).
 
 ## Runtime validation

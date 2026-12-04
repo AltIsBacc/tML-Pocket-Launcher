@@ -12,6 +12,7 @@ export function LauncherNoticeContent() {
     <div className="launcher-notice-content">
       <section>
         <h3>{t('法律声明')}</h3>
+        <p>{t('该项目为社区工具，与 Re-Logic、tModLoader、Valve、GOG 无官方隶属关系。')}</p>
         <p>
           {t(
             'Terraria 及第三方素材和商标归各自权利人所有。请通过合法渠道取得游戏资源，并遵守相应的使用条款。',

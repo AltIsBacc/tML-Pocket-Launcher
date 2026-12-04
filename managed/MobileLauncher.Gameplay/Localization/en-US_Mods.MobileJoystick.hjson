@@ -39,6 +39,11 @@ Configs: {
 			Tooltip: Hide joysticks, hotbar and gameplay buttons. A custom control can show them again.
 		}
 
+		AutoHideControlsForKeyboardMouse: {
+			Label: Auto-hide touch controls for keyboard & mouse
+			Tooltip: Automatically hide virtual touch controls and use desktop UI when a physical keyboard or mouse is active. Tap the screen to restore touch controls.
+		}
+
 		HotbarOrientation: {
 			Label: Hotbar orientation
 			Tooltip: Choose a vertical two-column or horizontal one-row hotbar.
@@ -52,6 +57,11 @@ Configs: {
 		ShowTopButtons: {
 			Label: Show Top Buttons
 			Tooltip: ""
+		}
+
+		ShowModHotkeyWheel: {
+			Label: Mod Hotkey Wheel
+			Tooltip: Show a 4-way quick radial wheel for top mod hotkeys (Rage, Adrenaline, Dash, Relocator) when mods with keybinds are loaded.
 		}
 
 		UseMobileMinimap: {
@@ -771,6 +781,7 @@ UI: {
 	InfoPhoneButton: Cell Phone
 	Hide: Hide
 	HideGameControls: Hide game controls
+	AutoHideControlsForKeyboardMouse: Auto-hide touch controls (KBM)
 	High: High
 	HighlightNewItems: Highlight new items
 	Hold: Hold
@@ -819,6 +830,7 @@ UI: {
 	LayoutPauseMenu: Pause menu
 	LayoutSettingsMenu: Settings panel
 	LayoutNpcDialog: NPC dialogue
+	MoreControlProperties: More properties
 	InterfaceLayoutEditor: Interface layout editor
 	InvasionProgress: Invasion progress
 	Inventory: Inventory
@@ -863,6 +875,7 @@ UI: {
 	ModConfiguration: Mod configuration
 	ModConfigurationAllMods: Mod configuration (all mods)
 	ModKeybind: Mod keybind
+	ModHotkeyWheel: Mod hotkey wheel
 	ModKeybinds: Mod keybinds
 	ModUI: Mod UI
 	HideLayoutToolbar: Hide toolbar
