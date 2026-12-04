@@ -287,7 +287,7 @@ internal fun LauncherBackground(ui: LauncherUi) {
                         }
                     }
             }
-            else -> if (glass) LiquidBackdrop(dark) else if (p.optString("themeStyle") == "tml") TmlBackdrop(dark)
+            else -> if (glass) LiquidBackdrop(dark) else if (p.optString("themeStyle","tml") == "tml") TmlBackdrop(dark)
         }
         if (background in listOf("diy", "custom"))
             Spacer(

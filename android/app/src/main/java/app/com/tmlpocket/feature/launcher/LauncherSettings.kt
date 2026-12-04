@@ -30,24 +30,8 @@ class LauncherSettings(private val context: Context) {
             .getOrDefault(JSONObject())
             .also { result ->
                 if (result.optString("themeStyle") == "steam") result.put("themeStyle", "tml")
-                if (!storage.getBoolean(LIQUID_GLASS_MIGRATION_KEY, false)) {
-                    if (!result.has("themeStyle") || result.optString("themeStyle") == "tml") {
-                        result.put("themeStyle", "liquid")
-                    }
-                    if (!result.has("liquidVariant")) result.put("liquidVariant", "regular")
-                    if (!result.has("liquidLensing")) result.put("liquidLensing", true)
-                    val migrated = runCatching { JSONObject(storage.getString("preferences", "{}") ?: "{}") }
-                        .getOrDefault(JSONObject())
-                    migrated.put("themeStyle", result.optString("themeStyle", "liquid"))
-                    migrated.put("liquidVariant", result.optString("liquidVariant", "regular"))
-                    migrated.put("liquidLensing", result.optBoolean("liquidLensing", true))
-                    storage.edit()
-                        .putString("preferences", migrated.toString())
-                        .putBoolean(LIQUID_GLASS_MIGRATION_KEY, true)
-                        .apply()
-                }
                 if (!result.has("themeStyle") || result.optString("themeStyle").isBlank()) {
-                    result.put("themeStyle", "liquid")
+                    result.put("themeStyle", "tml")
                 }
                 if (!result.has("liquidVariant") || result.optString("liquidVariant").isBlank()) {
                     result.put("liquidVariant", "regular")
@@ -179,8 +163,6 @@ class LauncherSettings(private val context: Context) {
     }
 
     companion object {
-        private const val LIQUID_GLASS_MIGRATION_KEY = "liquidglass-redesign-v1-migrated"
-
         val PERFORMANCE_PROFILES = listOf("power-saving", "balanced", "high", "max")
 
         private fun legacyPerformanceProfile(preferences: JSONObject) =

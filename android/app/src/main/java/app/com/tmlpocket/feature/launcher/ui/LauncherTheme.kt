@@ -16,7 +16,7 @@ import org.json.JSONObject
 @Composable
 internal fun LauncherTheme(preferences: JSONObject, content: @Composable () -> Unit) {
     val dark = when (preferences.optString("theme")) { "dark","tml" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-    val skin = preferences.optString("themeStyle","liquid")
+    val skin = preferences.optString("themeStyle","tml")
     // Background, panel, selected control, primary ink, secondary ink, edge and accent from the launcher skins.
     val palette = when (skin) {
         "tml" -> if (dark) listOf(0x131b37,0x212b4f,0x34477e,0xf1f5ff,0xbec9ee,0x465889,0xa9c6ff)

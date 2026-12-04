@@ -128,7 +128,7 @@ private fun AppearanceSettings(ui: LauncherUi) {
         SettingsHeading(ui.t("界面外观"))
         Choice(ui, "界面语言", p.optString("language","system"), mapOf("system" to "跟随系统", "zh-CN" to "简体中文", "en" to "English", "ru" to "Русский")) { ui.save("language",it) }
         ThemeModeRow(ui)
-        Choice(ui, "主题样式", p.optString("themeStyle","liquid"), mapOf("liquid" to "液态玻璃","tml" to "泰拉风","default" to "玻璃风"), before = { if (p.optString("themeStyle") == "liquid") LiquidControls(ui) }) { ui.save("themeStyle",it) }
+        Choice(ui, "主题样式", p.optString("themeStyle","tml"), mapOf("liquid" to "液态玻璃","tml" to "泰拉风","default" to "玻璃风"), before = { if (p.optString("themeStyle") == "liquid") LiquidControls(ui) }) { ui.save("themeStyle",it) }
         Choice(ui, "启动器方向", p.optString("orientation","landscape"), mapOf("portrait" to "竖屏","landscape" to "横屏")) { ui.save("orientation",it) }
         SettingToggle(ui,"motion","界面动效",true)
     }

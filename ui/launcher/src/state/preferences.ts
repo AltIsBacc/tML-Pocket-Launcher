@@ -19,7 +19,7 @@ export const toolIds: Tool[] = [
 export const defaultPreferences: Preferences = {
   language: 'system',
   theme: 'system',
-  themeStyle: 'liquid',
+  themeStyle: 'tml',
   liquidVariant: 'regular',
   liquidLensing: true,
   liquidBlur: 18,
@@ -51,9 +51,6 @@ export function readPreferences(): Preferences {
     }
     if (saved.themeStyle === 'default' || saved.themeStyle === 'tml' || saved.themeStyle === 'liquid')
       result.themeStyle = saved.themeStyle;
-    if (!saved.liquidRedesignV1 && result.themeStyle === 'tml') {
-      result.themeStyle = 'liquid';
-    }
     if (saved.liquidVariant === 'regular' || saved.liquidVariant === 'clear')
       result.liquidVariant = saved.liquidVariant;
     if (typeof saved.liquidLensing === 'boolean')
@@ -112,7 +109,6 @@ export function savePreferences(preferences: Preferences) {
       JSON.stringify({
         ...safe,
         version: 1,
-        liquidRedesignV1: true,
         background: safe.background === 'custom' && !image ? 'none' : safe.background,
         customImage: image,
       }),
