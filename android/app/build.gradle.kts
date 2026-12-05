@@ -223,7 +223,7 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("en", "zh-rCN", "zh", "ru")
+        localeFilters += listOf("en", "zh-rCN", "zh", "ru", "es", "pt")
         ignoreAssetsPatterns.add("ui") // Ignore generated assets from older WebView builds.
         ignoreAssetsPatterns.add("tmodloader-default")
         if (arm32) {

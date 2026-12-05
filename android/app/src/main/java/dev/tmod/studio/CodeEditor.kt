@@ -75,6 +75,7 @@ internal fun CodeEditor(
     m: StudioModel, tab: Tab, search: Boolean, modifier: Modifier = Modifier,
     camera: Rect? = null, landscapeTyping: Boolean, showShortcuts: Boolean
 ) {
+    val labelText = LocalStudioText.current
     val value = tab.value
     val cs = tab.name.endsWith(".cs", true)
     val colors = MaterialTheme.colorScheme
@@ -189,7 +190,7 @@ internal fun CodeEditor(
                                     }
                                 }
                             }
-                            .semantics { contentDescription = "源码编辑区" }.onFocusChanged { focused = it.isFocused }
+                            .semantics { contentDescription = labelText("源码编辑区") }.onFocusChanged { focused = it.isFocused }
                             .onPreviewKeyEvent {
                                 if (it.type != KeyEventType.KeyDown) false
                                 else when {
@@ -240,13 +241,13 @@ internal fun CodeEditor(
                 CursorPad(tab, !m.busy, layout)
                 val keyboard = LocalSoftwareKeyboardController.current
                 Box {
-                    Text("行操作", Modifier.clickable(enabled = !m.busy) { actions = true }.padding(horizontal = 10.dp, vertical = 8.dp),
+                    Text(labelText("行操作"), Modifier.clickable(enabled = !m.busy) { actions = true }.padding(horizontal = 10.dp, vertical = 8.dp),
                         color = accent, fontSize = 12.sp)
                     DropdownMenu(actions, { actions = false }) {
                         LineEdit.entries.forEach { command ->
-                            DropdownMenuItem(text = { Text(command.title) }, onClick = { actions = false; tab.editLines(command) })
+                            DropdownMenuItem(text = { Text(labelText(command.title)) }, onClick = { actions = false; tab.editLines(command) })
                         }
-                        DropdownMenuItem(text = { Text("收起键盘") }, onClick = { actions = false; keyboard?.hide() })
+                        DropdownMenuItem(text = { Text(labelText("收起键盘")) }, onClick = { actions = false; keyboard?.hide() })
                     }
                 }
             }
@@ -256,6 +257,7 @@ internal fun CodeEditor(
 
 @Composable
 private fun FindBar(tab: Tab, writable: Boolean, feedback: (String) -> Unit) {
+    val labelText = LocalStudioText.current
     var query by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
     var replacing by remember { mutableStateOf(false) }
@@ -268,29 +270,30 @@ private fun FindBar(tab: Tab, writable: Boolean, feedback: (String) -> Unit) {
     }
     Column(Modifier.fillMaxWidth().background(panel).padding(horizontal = 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SearchInput(query, { query = it }, "查找文本", Modifier.weight(1f))
-            TextButton(onClick = { find() }) { Text("下一个") }
-            TextButton(onClick = { replacing = !replacing }) { Text("替换") }
+            SearchInput(query, { query = it }, labelText("查找文本"), Modifier.weight(1f))
+            TextButton(onClick = { find() }) { Text(labelText("下一个")) }
+            TextButton(onClick = { replacing = !replacing }) { Text(labelText("替换")) }
         }
         if (replacing) Row(verticalAlignment = Alignment.CenterVertically) {
-            SearchInput(replacement, { replacement = it }, "替换为", Modifier.weight(1f))
+            SearchInput(replacement, { replacement = it }, labelText("替换为"), Modifier.weight(1f))
             TextButton(enabled = writable, onClick = {
                 if (query.isNotEmpty() && tab.value.getSelectedText().text == query) tab.insert(replacement)
                 find()
-            }) { Text("替换当前") }
+            }) { Text(labelText("替换当前")) }
             TextButton(enabled = writable && query.isNotEmpty(), onClick = {
                 val source = tab.value.text
                 val changed = source.replace(query, replacement)
                 if (changed == source) feedback("没有需要替换的内容")
                 else tab.edit(TextFieldValue(changed, TextRange(tab.value.selection.min.coerceAtMost(changed.length))))
-            }) { Text("全部替换") }
+            }) { Text(labelText("全部替换")) }
         }
     }
 }
 
 @Composable
 private fun SearchInput(text: String, update: (String) -> Unit, hint: String, modifier: Modifier) {
+    val labelText = LocalStudioText.current
     BasicTextField(text, update, modifier.background(canvas, MaterialTheme.shapes.small).padding(8.dp), singleLine = true,
         textStyle = TextStyle(color = ink, fontSize = 14.sp), cursorBrush = SolidColor(accent),
-        decorationBox = { inner -> Box { if (text.isEmpty()) Text(hint, color = muted, fontSize = 13.sp); inner() } })
+        decorationBox = { inner -> Box { if (text.isEmpty()) Text(labelText(hint), color = muted, fontSize = 13.sp); inner() } })
 }

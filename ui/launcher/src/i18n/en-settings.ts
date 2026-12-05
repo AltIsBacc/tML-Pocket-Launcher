@@ -380,7 +380,7 @@ const settings: Record<string, string> = {
   使用实体键盘鼠标时自动隐藏触控并切换桌面快捷栏:
     'Auto-hide touch controls and use desktop hotbar with KBM',
   '4 向模组快捷轮盘（怒气、肾上腺素、冲刺等）': '4-way touch wheel for Rage, Adrenaline, Dash, etc.',
-  '切换启动器显示语言（中文、English、Русский）': 'Switch launcher display language',
+  '切换启动器显示语言': 'Switch launcher display language',
   主题模式与样式: 'Theme Mode & Style',
   '浅色/深色、泰拉风、玻璃风与液态玻璃效果': 'Light/Dark mode, Terraria, Glass, and Liquid Glass styles',
   横屏或竖屏显示启动器: 'Display launcher in landscape or portrait orientation',

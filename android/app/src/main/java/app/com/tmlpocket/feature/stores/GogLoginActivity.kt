@@ -17,10 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import app.com.tmlpocket.R
+import app.com.tmlpocket.feature.launcher.LauncherStrings
 import app.com.tmlpocket.feature.launcher.LauncherSettings
 import app.com.tmlpocket.feature.launcher.ui.LauncherTheme
-import org.json.JSONObject
 import androidx.compose.ui.Alignment
 
 class GogLoginActivity : ComponentActivity() {
@@ -35,8 +34,8 @@ class GogLoginActivity : ComponentActivity() {
         val settings = LauncherSettings(this)
         val preferences = settings.read()
         val localized = settings.localizedContext(preferences)
-        val labels = JSONObject(resources.openRawResource(R.raw.launcher_en).bufferedReader().use { it.readText() })
-        fun label(text: String) = if (localized.resources.configuration.locales[0].language == "zh") text else labels.optString(text, text)
+        val labels = LauncherStrings(resources)
+        fun label(text: String) = labels.translate(localized.resources.configuration.locales[0].language, text)
 
         val openFailed = if (savedInstanceState == null) !openGogPage(address) else false
         setContent {

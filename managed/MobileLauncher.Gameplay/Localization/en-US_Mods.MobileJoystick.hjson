@@ -1,12 +1,12 @@
 Configs: {
 	MobileJoystickConfig: {
-		DisplayName: Mobile Joystick Config
+		DisplayName: Mobile control settings
 
 		Headers: {
-			General: General Header
-			Layout: Layout Header
-			Touch: Touch Header
-			Text: Text Header
+			General: General
+			Layout: Layout
+			Touch: Touch input
+			Text: Text
 		}
 
 		EnableMobileControls: {
@@ -50,7 +50,7 @@ Configs: {
 		}
 
 		JoystickUpJumps: {
-			Label: Joystick Up Jumps
+			Label: Push the joystick up to jump
 			Tooltip: ""
 		}
 

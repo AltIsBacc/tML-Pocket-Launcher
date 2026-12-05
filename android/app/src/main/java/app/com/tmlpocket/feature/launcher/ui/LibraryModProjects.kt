@@ -92,7 +92,7 @@ internal fun LibraryModProjects(ui: LauncherUi) {
             }
         }
         if (busy) item { CatalogLoading(ui.t("正在读取项目…")) }
-        if (error.isNotEmpty()) item { Text(error, color = MaterialTheme.colorScheme.error) }
+        if (error.isNotEmpty()) item { Text(ui.t(error), color = MaterialTheme.colorScheme.error) }
         if (!busy && error.isEmpty() && projects.isEmpty()) item { Text(ui.t("还没有源码项目，可新建或导入含 build.txt 的目录。")) }
         items(projects, key = { it.path }) { dir ->
             Surface(onClick = {
@@ -107,7 +107,7 @@ internal fun LibraryModProjects(ui: LauncherUi) {
                             value = withContext(Dispatchers.IO) { sourceIcon(dir) }
                         }
                         val bitmap = icon
-                        if (bitmap != null) Image(bitmap.asImageBitmap(), "${dir.name} 图标",
+                        if (bitmap != null) Image(bitmap.asImageBitmap(), ui.t("{name} 图标").replace("{name}", dir.name),
                             Modifier.fillMaxSize().clip(MaterialTheme.shapes.small))
                         else Icon(Icons.Outlined.Code, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                     }

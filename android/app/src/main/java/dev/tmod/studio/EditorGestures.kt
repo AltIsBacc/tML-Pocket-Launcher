@@ -60,11 +60,12 @@ internal val alternateSymbols = mapOf("{" to "}", "(" to ")", "[" to "]", ";" to
 
 @Composable
 internal fun SymbolKey(label: String, enabled: Boolean, press: () -> Unit, alternate: (String) -> Unit) {
+    val labelText = LocalStudioText.current
     val other = alternateSymbols[label]
     val onAlternate by rememberUpdatedState(alternate)
     var armed by remember { mutableStateOf(false) }
     val flick = if (other == null || !enabled) Modifier else Modifier
-        .semantics { customActions = listOf(CustomAccessibilityAction("输入 $other") { onAlternate(other); true }) }
+        .semantics { customActions = listOf(CustomAccessibilityAction(labelText("输入 {symbol}").replace("{symbol}", other)) { onAlternate(other); true }) }
         .pointerInput(other) {
             try {
                 awaitEachGesture {
@@ -93,7 +94,7 @@ internal fun SymbolKey(label: String, enabled: Boolean, press: () -> Unit, alter
     Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
         .background(if (armed || label == "补全") MaterialTheme.colorScheme.secondaryContainer else panel, MaterialTheme.shapes.extraSmall)
         .then(flick).clickable(enabled = enabled, onClick = press), contentAlignment = Alignment.Center) {
-        Text(if (armed) other.orEmpty() else label, fontSize = 14.sp, color = if (armed || label == "补全") accent else ink)
+        Text(if (armed) other.orEmpty() else labelText(label), fontSize = 14.sp, color = if (armed || label == "补全") accent else ink)
         if (other != null && !armed) Text(other, Modifier.align(Alignment.TopEnd).padding(end = 3.dp), fontSize = 9.sp, color = muted)
     }
 }
@@ -101,6 +102,7 @@ internal fun SymbolKey(label: String, enabled: Boolean, press: () -> Unit, alter
 
 @Composable
 internal fun CursorPad(tab: Tab, enabled: Boolean, layout: TextLayoutResult?) {
+    val labelText = LocalStudioText.current
     var help by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     val currentLayout by rememberUpdatedState(layout)
@@ -127,10 +129,10 @@ internal fun CursorPad(tab: Tab, enabled: Boolean, layout: TextLayoutResult?) {
         } finally { dragging = false }
     }
     Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).then(drag)
-        .clickable(enabled = enabled, onClickLabel = "查看编辑手势") { help = true }, contentAlignment = Alignment.Center) {
-        Text("光标", fontSize = 12.sp, color = if (dragging) typeColor else accent)
+        .clickable(enabled = enabled, onClickLabel = labelText("查看编辑手势")) { help = true }, contentAlignment = Alignment.Center) {
+        Text(labelText("光标"), fontSize = 12.sp, color = if (dragging) typeColor else accent)
     }
-    if (help) AlertDialog(onDismissRequest = { help = false }, title = { Text("编辑手势") }, text = {
-        Text("在「光标」键上向任意方向拖动，可逐字或跨行定位。\n\n符号键向上滑动并松手，输入右上角的备用符号。\n\n在代码区双指张开或捏合，可调整字号。")
-    }, confirmButton = { TextButton(onClick = { help = false }) { Text("知道了") } })
+    if (help) AlertDialog(onDismissRequest = { help = false }, title = { Text(labelText("编辑手势")) }, text = {
+        Text(labelText("在「光标」键上向任意方向拖动，可逐字或跨行定位。\n\n符号键向上滑动并松手，输入右上角的备用符号。\n\n在代码区双指张开或捏合，可调整字号。"))
+    }, confirmButton = { TextButton(onClick = { help = false }) { Text(labelText("知道了")) } })
 }

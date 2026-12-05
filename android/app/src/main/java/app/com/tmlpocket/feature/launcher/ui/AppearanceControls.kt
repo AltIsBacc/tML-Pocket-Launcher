@@ -282,7 +282,7 @@ internal fun ActivityList(ui: LauncherUi) {
         Column(Modifier.fillMaxWidth().heightIn(min = 210.dp).padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
             Icon(painterResource(R.drawable.launcher_reset), null, Modifier.size(24.dp))
-            Text(ui.t(if (filter == "全部") "暂无记录" else "暂无${filter}记录"))
+            Text(if (filter == "全部") ui.t("暂无记录") else ui.t("暂无{filter}记录").replace("{filter}", ui.t(filter)))
             Text(ui.t("操作后会显示在这里，不会在刷新后保留。"), fontSize = 12.sp)
         }
     }

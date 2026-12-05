@@ -60,6 +60,7 @@ internal suspend fun Workspace.searchProject(query: String, content: Boolean, bu
 
 @Composable
 internal fun ProjectNavigator(m: StudioModel, startContent: Boolean, onDismiss: () -> Unit) {
+    val labelText = LocalStudioText.current
     var content by rememberSaveable { mutableStateOf(startContent) }
     var query by rememberSaveable { mutableStateOf("") }
     var page by remember { mutableStateOf<SearchPage?>(null) }
@@ -72,25 +73,25 @@ internal fun ProjectNavigator(m: StudioModel, startContent: Boolean, onDismiss: 
         delay(180)
         try { page = m.search(query, content) }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = e.localizedMessage ?: "无法读取项目" }
+        catch (e: Exception) { error = e.localizedMessage ?: labelText("无法读取项目") }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("项目导航") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(labelText("项目导航")) }, text = {
         Column {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!content, { content = false }, { Text("找文件") })
-                FilterChip(content, { content = true }, { Text("搜代码") })
+                FilterChip(!content, { content = false }, { Text(labelText("找文件")) })
+                FilterChip(content, { content = true }, { Text(labelText("搜代码")) })
             }
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-                label = { Text(if (content) "项目中的文本" else "文件名或路径") })
+                label = { Text(if (content) labelText("项目中的文本") else labelText("文件名或路径")) })
             val result = page
             when {
-                error.isNotEmpty() -> Text(error)
+                error.isNotEmpty() -> Text(labelText(error))
                 content && query.isBlank() -> Unit
                 result == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 else -> {
                     if (result.limited || result.skipped > 0 || result.hits.isEmpty())
-                        Text(listOfNotNull(if (result.limited) "显示前 100 条" else if (result.hits.isEmpty()) "没有匹配项" else null,
-                            if (result.skipped > 0) "跳过 ${result.skipped} 个无法读取的文件" else null).joinToString(" · "))
+                        Text(listOfNotNull(if (result.limited) labelText("显示前 100 条") else if (result.hits.isEmpty()) labelText("没有匹配项") else null,
+                            if (result.skipped > 0) labelText("跳过 {count} 个无法读取的文件").replace("{count}", result.skipped.toString()) else null).joinToString(" · "))
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(result.hits) { hit ->
                             Column(Modifier.fillMaxWidth().clickable {
@@ -115,5 +116,5 @@ internal fun ProjectNavigator(m: StudioModel, startContent: Boolean, onDismiss: 
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } })
+    }, confirmButton = { TextButton(onClick = onDismiss) { Text(labelText("关闭")) } })
 }
