@@ -51,6 +51,7 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.MobileLauncher">
+        <service android:name=".core.runtime.DedicatedServerService" android:process=":server" android:exported="false" />
         <meta-data
             android:name="android.game_mode_config"
             android:resource="@xml/game_mode_config" />
@@ -68,6 +69,12 @@
         <activity android:name="app.com.tmlpocket.feature.stores.GogLoginActivity"
             android:exported="false" android:theme="@style/Theme.MobileLauncher"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
+        <activity android:name="dev.tmod.studio.StudioActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />
+        <service android:name="dev.tmod.studio.StudioAnalysisService" android:exported="false" android:process=":studioanalysis" />
+        <service android:name="dev.tmod.studio.ModBuildService" android:exported="false"
+            android:process=":modbuild" />
         <activity
             android:name="app.com.tmlpocket.feature.game.ControlPropertiesActivity"
             android:exported="false"

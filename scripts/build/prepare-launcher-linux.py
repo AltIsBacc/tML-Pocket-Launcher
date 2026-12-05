@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 REQUIRED_SUBMODULES = [
     ("external/SDL", "a11d64ff44fdeb22af604d7bc1c77e941bfd0d67"),
-    ("external/FNA3D", "d8f5025adc24e0afdd2c747e2c93b7b03f34616d"),
+    ("external/FNA3D", "39a1246b72ce566459e6c695750f68a59abdaf16"),
     ("external/FAudio", "c370ada0eedcab8d9c270b5c5fc2274f4e7f3ec6"),
 ]
 

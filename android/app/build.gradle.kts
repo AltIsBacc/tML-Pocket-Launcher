@@ -6,7 +6,6 @@ plugins {
 }
 
 val arm32 = providers.gradleProperty("arm32").isPresent
-val runtimeRid = if (arm32) "android-arm" else "android-arm64"
 abstract class DotnetRuntimeAssets : Exec() {
     @get:OutputDirectory
     abstract val assetsDirectory: DirectoryProperty
@@ -16,11 +15,10 @@ val isWindowsHost = System.getProperty("os.name").startsWith("Windows", ignoreCa
 
 val prepareDotnet11Runtime by tasks.registering(DotnetRuntimeAssets::class) {
     val script = rootDir.resolve("../scripts/build/prepare-dotnet11-runtime.py")
-    assetsDirectory.set(layout.buildDirectory.dir("generated/dotnet11Assets/$runtimeRid"))
-    val assetName = if (arm32) "runtime-arm32" else "runtime-arm64-net11"
+    assetsDirectory.set(layout.buildDirectory.dir("generated/dotnet11Assets/android-arm"))
     inputs.file(script)
-    commandLine(if (isWindowsHost) "python" else "python3", script, assetsDirectory.get().dir(assetName).asFile, "--rid", runtimeRid)
-    providers.gradleProperty(if (arm32) "arm32RuntimePackage" else "arm64RuntimePackage").orNull?.let {
+    commandLine(if (isWindowsHost) "python" else "python3", script, assetsDirectory.get().dir("runtime-arm32").asFile, "--rid", "android-arm")
+    providers.gradleProperty("arm32RuntimePackage").orNull?.let {
         inputs.file(it)
         args("--package", file(it))
     }
@@ -86,7 +84,7 @@ val prepareMobileControlAssets by tasks.registering(MobileControlAssets::class) 
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(prepareMobileControlAssets) { it.assetsDirectory }
-        variant.sources.assets?.addGeneratedSourceDirectory(prepareDotnet11Runtime) { it.assetsDirectory }
+        if (arm32) variant.sources.assets?.addGeneratedSourceDirectory(prepareDotnet11Runtime) { it.assetsDirectory }
         // The ARMv7 native build can run independently of the ARM64-only runtime assets.
         variant.outputs.filter { output -> !arm32 && output.filters.any { it.identifier == "armeabi-v7a" } }
             .forEach { it.enabled.set(false) }
@@ -230,6 +228,7 @@ android {
         ignoreAssetsPatterns.add("tmodloader-default")
         if (arm32) {
             ignoreAssetsPatterns.add("runtime")
+            ignoreAssetsPatterns.add("runtime-arm64-net11")
         }
     }
 
@@ -264,6 +263,8 @@ dependencies {
     implementation("androidx.fragment:fragment:1.8.5")
     implementation(libs.activity.compose)
     implementation(libs.material3)
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
+    implementation("androidx.documentfile:documentfile:1.0.0")
     implementation(libs.zxing.core)
     implementation(libs.games.frame.pacing)
     implementation(libs.commons.compress)

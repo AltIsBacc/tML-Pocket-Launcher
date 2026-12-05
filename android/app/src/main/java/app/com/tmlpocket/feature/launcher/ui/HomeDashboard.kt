@@ -323,7 +323,7 @@ private fun GameSetupPanel(ui: LauncherUi, modifier: Modifier, fillHeight: Boole
                     val results = listOf(
                         "Terraria" to state.libraryString("terraria").ifBlank { missing },
                         "tModLoader" to state.libraryString("tml").ifBlank { missing },
-                        "Android 运行时" to ui.t(if (state.optBoolean("runtime")) "已随 APK 提供" else "运行时资产缺失"),
+                        "Android 运行时" to ui.t(if (state.optBoolean("runtime")) "已就绪" else if (state.optBoolean("net11DownloadSupported") && ui.preferences.optString("dotnetRuntime") == "11") "请在设置 → 游戏与运行中下载 .NET 11 运行时" else "运行时资产缺失"),
                         "启动" to ui.t(if (state.optBoolean("ready")) "资源已就绪，启动时再次检查依赖" else "请先完成资源准备")
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

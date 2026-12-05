@@ -1264,11 +1264,14 @@ public partial class MobileMenuSystem : MobileSystem
 
 	private void DrawCustomAddModes(SpriteBatch sb, int width, int height)
 	{
-		Rectangle panel = EditorScreenAt(0, 184, 536, 60);
+		Rectangle panel = EditorScreenAt(-86, 184, 708, 60);
 		DrawEditorPanel(sb, panel);
-		Rectangle joystick = EditorScreenAt(10, 193, 172, 44);
-		Rectangle button = EditorScreenAt(182, 193, 172, 44);
-		Rectangle radial = EditorScreenAt(354, 193, 172, 44);
+		Rectangle joystick = EditorScreenAt(-76, 193, 172, 44);
+		Rectangle button = EditorScreenAt(96, 193, 172, 44);
+		Rectangle radial = EditorScreenAt(268, 193, 172, 44);
+		Rectangle pad = EditorScreenAt(440, 193, 172, 44);
+		DrawControlModeTab(sb, pad, "EditorPlainButton", T("Touchpad"), addControlKind == MobileCustomControlKind.Touchpad);
+		if (Hit(pad)) SelectCustomAddTool(MobileCustomControlKind.Touchpad);
 		DrawControlModeTab(sb, joystick, "EditorJoystick", T("Joystick"), addControlKind == MobileCustomControlKind.Joystick);
 		DrawControlModeTab(sb, button, "EditorPlainButton", T("Button"), addControlKind == MobileCustomControlKind.Button);
 		DrawControlModeTab(sb, radial, "EditorRadial", T("RadialMenu"), addControlKind == MobileCustomControlKind.RadialMenu);
@@ -1279,6 +1282,7 @@ public partial class MobileMenuSystem : MobileSystem
 			MobileCustomControlKind.Joystick => T("TapAnywhereToAddANewJoystick"),
 			MobileCustomControlKind.Button => T("TapAnywhereToAddANewButton"),
 			MobileCustomControlKind.RadialMenu => T("TapAnywhereToAddANewRadialMenu"),
+			MobileCustomControlKind.Touchpad => T("TapAnywhereToAddANewTouchpad"),
 			_ => T("TapAnyControlToEditItOrHoldAndDragToMoveIt")
 		};
 		Label(sb, instruction,
@@ -1700,7 +1704,7 @@ public partial class MobileMenuSystem : MobileSystem
 			}
 		}
 
-		Rectangle addPanel = EditorScreenAt(0, 184, 536, 60);
+		Rectangle addPanel = EditorScreenAt(-86, 184, 708, 60);
 		if (pressed && !consumed && !editorInputBlocked && !touchEditorPanel.Contains(pressPosition.ToPoint())
 			&& !addPanel.Contains(pressPosition.ToPoint()) && (selected == null || !CustomPropertyBounds(selected).Contains(pressPosition.ToPoint()))) {
 			MobileCustomControl hit = FindCustomControlAt(pressPosition, width, height);
@@ -1771,6 +1775,14 @@ public partial class MobileMenuSystem : MobileSystem
 			Size = 1f,
 			Multitouch = true
 		};
+		if (kind == MobileCustomControlKind.Touchpad) {
+			control.Action = MobileControlAction.LauncherControl;
+			control.Launcher = new() { Data = MobileLauncherControl.Defaults("touchpad") };
+			control.Launcher.Data["name"] = T("Touchpad");
+			Vector2 half = control.Launcher.Dimensions(height, control.Size) * .5f;
+			control.X = (position.X - half.X) / width;
+			control.Y = (position.Y - half.Y) / height;
+		}
 		if (addControlKind == MobileCustomControlKind.Joystick) {
 			HashSet<MobileJoystickRole> roles = editorDraft.Controls
 				.Where(existing => existing.Kind == MobileCustomControlKind.Joystick)

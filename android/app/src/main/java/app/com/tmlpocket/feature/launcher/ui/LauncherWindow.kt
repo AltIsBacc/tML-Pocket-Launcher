@@ -34,8 +34,8 @@ import app.com.tmlpocket.R
 internal val LocalLiquidTopInset = compositionLocalOf { 0.dp }
 
 private val mainRail = listOf("home" to "首页","games" to "游戏","mods" to "模组","controls" to "控制","settings" to "设置")
-internal val resourceRail = listOf("versions" to "游戏","workshop" to "模组","workshop-resources" to "资源","packs" to "模组包")
-private val modTabs = listOf("mods" to "管理","workshop" to "模组","workshop-resources" to "资源","packs" to "模组包")
+internal val resourceRail = listOf("versions" to "游戏","workshop" to "模组","workshop-resources" to "资源","packs" to "模组包","mod-projects" to "开发模组")
+private val modTabs = listOf("mods" to "管理","workshop" to "模组","workshop-resources" to "资源","packs" to "模组包","mod-projects" to "开发模组")
 internal fun routeIcon(route: String) = when (route) {
     "home" -> R.drawable.launcher_home
     "games","versions","instances" -> R.drawable.launcher_game
@@ -109,7 +109,7 @@ internal fun LauncherWindow(ui: LauncherUi) {
                 val labels = when (visiblePage) {
                     "home" -> listOf("dashboard" to "工作台", "overview" to "配置概览","news" to "更新公告")
                     "games" -> listOf("terraria" to "Terraria","tml" to "tModLoader")
-                    "mods","textures" -> modTabs
+                    "mods","textures","mod-projects" -> modTabs
                     else -> emptyList()
                 }.map { (id,label) -> id to ui.t(label) }
                 val selected = when (visiblePage) { "games" -> ui.gameTab; "home" -> homeTab; "settings" -> ui.settingSection; "textures" -> "mods"; else -> visiblePage }
@@ -218,7 +218,7 @@ internal fun LauncherWindow(ui: LauncherUi) {
                         key(route) {
                             when (route) {
                                 "home" -> HomeDashboard(ui,homeTab,portrait)
-                                "games","instances","versions","installed-versions","mods","textures","packs","backups","files","patches" -> LibraryPage(route,ui)
+                                "games","instances","versions","installed-versions","mods","textures","packs","mod-projects","backups","files","patches" -> LibraryPage(route,ui)
                                 "steam","gog","workshop","workshop-resources","downloads" -> StorePage(route,ui)
                                 "settings" -> SettingsWorkspace(ui) { SettingsPage("settings",ui) }
                                 "controls" -> ControlsPage(ui)

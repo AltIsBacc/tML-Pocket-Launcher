@@ -76,7 +76,7 @@ private val settingDescriptions = mapOf(
     "界面动效" to "减少动态效果，保留操作反馈。",
     "启动前校验" to "检查实际资源、模组依赖和补丁目标版本。",
     ".NET 运行时" to "按实例保存，重启游戏后生效。",
-    ".NET 10 模组开发包" to "约 6.9 MiB，所有实例共用。在游戏内的「创意工坊 → 开发模组」创建或编译项目。用手机编辑器修改当前实例 ModSources 下的源码。",
+    "模组开发环境" to "约 6.9 MiB，所有实例共用。在游戏内的「创意工坊 → 开发模组」创建或编译项目。用手机编辑器修改当前实例 ModSources 下的源码。",
     "CPU 调度" to "按实例保存，下次启动游戏时生效。无法识别性能核时沿用系统调度。",
     "启动参数" to "每行一个参数，在下一次启动生效。",
     "渲染模式" to "选择 SDL2/FNA3D 图形后端。",
@@ -200,10 +200,21 @@ private fun RuntimeSettings(ui: LauncherUi) {
         Choice(ui,".NET 内存回收",p.optString("managedMemoryMode","default"),mapOf("default" to "跟随性能模式","balanced" to "均衡","aggressive" to "更省内存")) { ui.save("managedMemoryMode",it) }
         SettingsRow(ui,"启动前校验") { SettingsBadge(ui.t("始终启用")) }
         if (supported.length() == 1) SettingsRow(ui,".NET 运行时") { Text(".NET " + supported.getString(0)) }
-        else if (supported.length() > 1) Choice(ui,".NET 运行时",p.optString("dotnetRuntime","10"),(0 until supported.length()).associate { supported.getString(it) to (".NET " + supported.getString(it)) }) { ui.save("dotnetRuntime",it) }
-        SettingsRow(ui,".NET 10 模组开发包") {
+        else if (supported.length() > 1) {
+            val selected = p.optString("dotnetRuntime", "10")
+            val choices = (0 until supported.length()).map(supported::getString).associateWith { ".NET $it" }
+            Choice(ui, ".NET 运行时", selected, choices, before = {
+                if (selected == "11" && ui.state.optBoolean("net11DownloadSupported") && !ui.state.optBoolean("net11Installed")) {
+                    val busy = ui.state.optBoolean("busy")
+                    LauncherButton(onClick = { ui.action("runtime.download11") }, enabled = !busy) {
+                        Text(ui.t(if (busy && ui.state.optString("operation") == "runtime.download11") "下载中" else "下载运行时"))
+                    }
+                }
+            }) { ui.save("dotnetRuntime", it) }
+        }
+        SettingsRow(ui,"模组开发环境") {
             if (ui.state.optBoolean("modDevelopmentInstalled")) Text(ui.t("已安装"),style = MaterialTheme.typography.labelMedium)
-            else LauncherButton(onClick = { ui.action("modDevelopment.download") },enabled = !ui.state.optBoolean("busy")) { Text(ui.t("下载开发包")) }
+            else LauncherButton(onClick = { ui.action("modDevelopment.download") },enabled = !ui.state.optBoolean("busy")) { Text(ui.t("下载开发环境")) }
         }
         if (status != "unsupported") SettingsRow(ui,"停止限制子进程",when(status) {
             "unrestricted" -> "已停止限制。"; "restricted" -> "系统仍在限制子进程。"; else -> "请在系统设置中确认开关状态。"

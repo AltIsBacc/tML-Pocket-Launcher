@@ -431,7 +431,7 @@ internal static partial class MobileJoystickInput
 		Contacts.RemoveAll(contact => MobileChatSystem.OwnsContact(contact.Id));
 		externalUiContacts.RemoveWhere(id => id == MouseContactId ? !mouseWasDown : !currentTouchFingerIds.Contains(id));
 		Contacts.RemoveAll(contact => {
-			if (contact.Id == joystickFingerId || contact.Id == attackFingerId || MobileInventorySystem.OwnsContact(contact.Id))
+			if (contact.Id == joystickFingerId || contact.Id == attackFingerId || launcherGestures.ContainsKey(contact.Id) || MobileInventorySystem.OwnsContact(contact.Id))
 				return false;
 			if (externalUiContacts.Contains(contact.Id)) return true;
 			if (MobileNativeInventorySlots.Contains(contact.Position)) {
@@ -879,7 +879,7 @@ internal static partial class MobileJoystickInput
 
 	private static bool TouchesAnyControl(MobileTouchContact contact)
 	{
-		if (IsGrappleContact(contact.Id) || IsInteractContact(contact.Id)) return true;
+		if (launcherGestures.ContainsKey(contact.Id) || IsGrappleContact(contact.Id) || IsInteractContact(contact.Id)) return true;
 		if (TouchesStick(contact)) return true;
 		foreach (MobileControlButton button in Layout.Buttons)
 			if (IsButtonAvailable(button) && button.Contains(contact.Position)) return true;

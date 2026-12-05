@@ -20,7 +20,7 @@ internal static partial class MobileWorldInteraction
 	private static int aimOnlyFinger = NoContact;
 	private static bool aimOnlyTouchHeld;
 	private static bool DirectRight => rightOnlyContact && OwnsWorldPress || MobileInventorySystem.WorldRightUseHeld;
-	private static bool GuardLeft => DirectRight || suppressTouchMouseTail || suppressStickLeft || machinePressHandled || MobileExternalUiSystem.BlocksWorldClickThrough;
+	private static bool GuardLeft => DirectRight || suppressTouchMouseTail || suppressStickLeft || machinePressHandled;
 
 	private static void SuppressLeftTrigger()
 	{
@@ -30,9 +30,9 @@ internal static partial class MobileWorldInteraction
 
 	internal static void BeforeItemCheck(Player player)
 	{
-		if (player.whoAmI != Main.myPlayer || !GuardLeft
-			|| MobileJoystickInput.IsActionDown(MobileControlAction.MouseLeftAndRight)) return;
-		SuppressLeftTrigger();
+		if (player.whoAmI != Main.myPlayer || MobileJoystickInput.IsActionDown(MobileControlAction.MouseLeftAndRight)) return;
+		if (GuardLeft) SuppressLeftTrigger();
+		else if (!MobileExternalUiSystem.BlocksWorldClickThrough) return;
 		// Vanilla resolves right-click before ItemCheck and may already have armed an alternate use.
 		if (player.altFunctionUse == 0) player.controlUseItem = false;
 	}
@@ -260,10 +260,9 @@ internal static partial class MobileWorldInteraction
 			Main.blockMouse = false;
 			return;
 		}
-		if (GuardLeft) {
-			SuppressLeftTrigger();
-			player.controlUseItem = false;
-		}
+		if (GuardLeft) SuppressLeftTrigger();
+		// Mod UI reads Main.mouseLeft after player input. Block item use without consuming its click.
+		if (GuardLeft || MobileExternalUiSystem.BlocksWorldClickThrough) player.controlUseItem = false;
 		if (!rightDown) return;
 		// Native mouse snapshots can be restored between input polling and SetControls.
 		if (MobileInventorySystem.WorldRightUseHeld) SetPointer(MobileInventorySystem.WorldUsePosition);

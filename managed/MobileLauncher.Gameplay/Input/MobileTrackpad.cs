@@ -37,6 +37,12 @@ internal static class MobileTrackpad
     private static Vector2 Bounds => new(Math.Max(1, TouchPanel.DisplayWidth), Math.Max(1, TouchPanel.DisplayHeight));
     internal static Vector2 ScreenPosition => MobileJoystickInput.ScaleTouchPosition(cursor * (Bounds - Vector2.One));
 
+    internal static void SetScreenPosition(Vector2 position)
+    {
+        var screen = MobileJoystickInput.ScaleTouchPosition(Bounds - Vector2.One);
+        cursor = Vector2.Clamp(position / Vector2.Max(screen, Vector2.One), Vector2.Zero, Vector2.One);
+    }
+
     internal static bool ReadPointer(ref Vector2 position)
     {
         position = ScreenPosition;

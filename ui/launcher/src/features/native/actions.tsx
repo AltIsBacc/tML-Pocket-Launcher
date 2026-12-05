@@ -260,7 +260,7 @@ function NativeEnvironment() {
       <dt>tModLoader</dt>
       <dd>{state?.tml || t('未安装或校验未通过')}</dd>
       <dt>{t('Android 运行时')}</dt>
-      <dd>{state?.runtime ? t('已随 APK 提供') : t('运行时资产缺失')}</dd>
+      <dd>{state?.runtime ? t('已就绪') : t(state?.net11DownloadSupported && state.preferences?.dotnetRuntime === '11' ? '请在设置 → 游戏与运行中下载 .NET 11 运行时' : '运行时资产缺失')}</dd>
       <dt>{t('启动')}</dt>
       <dd>{state?.ready ? t('资源已就绪，启动时再次检查依赖') : t('请先完成资源准备')}</dd>
     </dl>

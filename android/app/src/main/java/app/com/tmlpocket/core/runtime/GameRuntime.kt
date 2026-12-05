@@ -51,6 +51,8 @@ object GameRuntime {
             setEnvironment("COREHOST_TRACE", "1")
         }
         setEnvironment("TML_ANDROID", "1")
+        setEnvironment("TML_SERVER_HOST", prepared.assemblyPath)
+        setEnvironment("TML_SERVER_CRYPTO", File(prepared.runtimeRoot, runtime.cryptoLibrary).absolutePath)
         val patchRepository = PatchRepository(File(context.filesDir, "patches"))
         setEnvironment("TML_MOBILE_PATCHES", patchRepository.enabledBuiltinIds().joinToString(","))
         setEnvironment("TML_ANDROID_GAME_ROOT", prepared.workingDirectory)

@@ -415,6 +415,18 @@ Java_app_com_tmlpocket_core_platform_NativeCoreClr_nativePostAndroidEvent(
     g_queued_events.push_back(QueuedAndroidEvent{event, std::move(text_value)});
 }
 
+extern "C" int tml_pocket_bridge_start_dedicated_server(const char* arguments) {
+    auto* env = mobile_launcher_get_env();
+    if (!env || !arguments) return -1;
+    auto text = env->NewStringUTF(arguments);
+    if (!text) return -1;
+    jvalue arg{};
+    arg.l = text;
+    int pid = call_int(env, nullptr, "startDedicatedServer", "(Ljava/lang/String;)I", &arg);
+    env->DeleteLocalRef(text);
+    return pid;
+}
+
 extern "C" int tml_pocket_bridge_open_url(const char* url) {
     return call_string_int(&BridgeMethods::open_url, "openUrl", "(Ljava/lang/String;)I", url, 0);
 }

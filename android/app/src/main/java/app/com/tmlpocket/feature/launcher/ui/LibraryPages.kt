@@ -40,6 +40,7 @@ internal fun LibraryPage(page: String, ui: LauncherUi) {
             "instances" -> LibraryInstances(ui)
             "mods" -> LibraryMods(ui)
             "packs" -> LibraryPacks(ui)
+            "mod-projects" -> LibraryModProjects(ui)
             "textures" -> LibraryTextures(ui)
             "patches" -> LibraryPatches(ui)
             "backups" -> LibraryBackups(ui)

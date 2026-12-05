@@ -56,6 +56,11 @@ object AndroidBridge {
     private var nextMemorySampleAt = 0L
     private val memoryWorker = Executors.newSingleThreadExecutor()
 
+    @JvmStatic fun startDedicatedServer(arguments: String): Int {
+        val activity = activityReference?.get() ?: return -1
+        return app.com.tmlpocket.core.runtime.DedicatedServerService.launch(activity, arguments)
+    }
+
     @JvmStatic fun reportFrameRate(fps: Int): Int {
         frameRate = fps
         sampledAt = SystemClock.elapsedRealtime()
