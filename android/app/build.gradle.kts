@@ -12,12 +12,14 @@ abstract class DotnetRuntimeAssets : Exec() {
     abstract val assetsDirectory: DirectoryProperty
 }
 
+val isWindowsHost = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+
 val prepareDotnet11Runtime by tasks.registering(DotnetRuntimeAssets::class) {
     val script = rootDir.resolve("../scripts/build/prepare-dotnet11-runtime.py")
     assetsDirectory.set(layout.buildDirectory.dir("generated/dotnet11Assets/$runtimeRid"))
     val assetName = if (arm32) "runtime-arm32" else "runtime-arm64-net11"
     inputs.file(script)
-    commandLine("python", script, assetsDirectory.get().dir(assetName).asFile, "--rid", runtimeRid)
+    commandLine(if (isWindowsHost) "python" else "python3", script, assetsDirectory.get().dir(assetName).asFile, "--rid", runtimeRid)
     providers.gradleProperty(if (arm32) "arm32RuntimePackage" else "arm64RuntimePackage").orNull?.let {
         inputs.file(it)
         args("--package", file(it))
@@ -28,8 +30,6 @@ abstract class MobileControlAssets : Sync() {
     @get:OutputDirectory
     abstract val assetsDirectory: DirectoryProperty
 }
-
-val isWindowsHost = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
 
 val verifyExternalSources by tasks.registering(Exec::class) {
     workingDir(rootDir)
@@ -209,8 +209,8 @@ android {
         }
         release {
             signingConfig = localReleaseSigning
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -224,16 +224,35 @@ android {
         prefab = true
     }
 
-    androidResources.ignoreAssetsPatterns.add("ui") // Ignore generated assets from older WebView builds.
-    androidResources.ignoreAssetsPatterns.add("tmodloader-default")
-    if (arm32) {
-        androidResources.ignoreAssetsPatterns.add("runtime")
+    androidResources {
+        localeFilters += listOf("en", "zh-rCN", "zh", "ru")
+        ignoreAssetsPatterns.add("ui") // Ignore generated assets from older WebView builds.
+        ignoreAssetsPatterns.add("tmodloader-default")
+        if (arm32) {
+            ignoreAssetsPatterns.add("runtime")
+        }
     }
 
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         jniLibs {
             useLegacyPackaging = true
             pickFirsts += "lib/arm64-v8a/libc++_shared.so"
+        }
+        resources {
+            excludes += listOf(
+                "META-INF/INDEX.LIST",
+                "META-INF/DEPENDENCIES",
+                "META-INF/*.version",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/*.txt",
+                "META-INF/com/android/build/gradle/**",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+            )
         }
     }
 }
