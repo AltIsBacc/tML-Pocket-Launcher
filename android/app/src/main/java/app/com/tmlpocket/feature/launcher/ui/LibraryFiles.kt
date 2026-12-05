@@ -6,7 +6,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,11 +53,36 @@ internal fun LibraryImports(ui: LauncherUi) {
 internal fun LibraryImportMenu(ui: LauncherUi) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
-    FilledTonalButton(onClick = { choosing = true }, enabled = !ui.state.optBoolean("busy"),
-        contentPadding = PaddingValues(horizontal = 16.dp)) {
-        Icon(painterResource(R.drawable.launcher_download), null, Modifier.size(15.dp))
-        Spacer(Modifier.width(7.dp))
-        Text(ui.t("导入"), fontSize = 12.sp)
+    val liquid = LocalLauncherSkin.current == "liquid"
+    val enabled = !ui.state.optBoolean("busy")
+    if (liquid) {
+        val colors = MaterialTheme.colorScheme
+        val dark = colors.background.luminance() < .45f
+        val input = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val shape = androidx.compose.foundation.shape.CircleShape
+        Box(
+            Modifier
+                .height(40.dp)
+                .graphicsLayer { alpha = if (enabled) 1f else .5f }
+                .launcherGlass(GlassRole.TopBar, 28.dp, capsule = true)
+                .background(colors.primary.copy(alpha = if (dark) .24f else .14f), shape)
+                .then(if (enabled) Modifier.launcherGlassPress(28.dp, capsule = true) else Modifier)
+                .clickable(input, null, enabled, role = Role.Button) { choosing = true }
+                .padding(horizontal = 15.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Icon(painterResource(R.drawable.launcher_download), null, Modifier.size(15.dp), tint = colors.primary)
+                Text(ui.t("导入"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
+            }
+        }
+    } else {
+        FilledTonalButton(onClick = { choosing = true }, enabled = enabled,
+            contentPadding = PaddingValues(horizontal = 16.dp)) {
+            Icon(painterResource(R.drawable.launcher_download), null, Modifier.size(15.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(ui.t("导入"), fontSize = 12.sp)
+        }
     }
     if (choosing) LauncherPopup({ choosing = false }) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -76,7 +104,8 @@ internal fun LibraryImportMenu(ui: LauncherUi) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { (id,title,detail) ->
                                 LauncherButton(onClick = { choosing = false; kind = id }, modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 10.dp,vertical = 7.dp)) {
+                                    cornerRadius = 20.dp,
+                                    contentPadding = PaddingValues(horizontal = 14.dp,vertical = 10.dp)) {
                                     Icon(painterResource(R.drawable.launcher_folder), null, Modifier.size(20.dp))
                                     Column(Modifier.weight(1f).heightIn(min = 56.dp).padding(start = 5.dp),verticalArrangement = Arrangement.Center) {
                                         Text(ui.t(title),fontSize = 13.sp,lineHeight = 20.sp,fontWeight = FontWeight.SemiBold)

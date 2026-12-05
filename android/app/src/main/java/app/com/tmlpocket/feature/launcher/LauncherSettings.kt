@@ -34,7 +34,7 @@ class LauncherSettings(private val context: Context) {
                     result.put("themeStyle", "tml")
                 }
                 if (!result.has("liquidVariant") || result.optString("liquidVariant").isBlank()) {
-                    result.put("liquidVariant", "regular")
+                    result.put("liquidVariant", "clear")
                 }
                 if (!result.has("liquidLensing")) {
                     result.put("liquidLensing", true)
