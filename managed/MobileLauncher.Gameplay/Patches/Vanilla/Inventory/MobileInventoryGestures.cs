@@ -207,7 +207,7 @@ public partial class MobileInventorySystem
 		lastTappedItem = null;
 		selectedShopSlot = selectedShopNpc = -1;
 		selectedShopStock = null;
-		EndShopRepeat();
+		repeatingOutput = null;
 		inventoryToolsOpen = false;
 		infoPanelOpen = false;
 		trashOpen = false;
@@ -222,7 +222,6 @@ public partial class MobileInventorySystem
 		pendingSelectedUse = false;
 		explicitUseActive = false;
 		explicitUseGrace = 0;
-		heldCraftRecipe = -1;
 		craftingCategoryOpen = false;
 	}
 
