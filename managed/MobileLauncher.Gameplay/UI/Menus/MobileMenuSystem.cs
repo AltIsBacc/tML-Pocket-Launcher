@@ -1552,7 +1552,10 @@ public partial class MobileMenuSystem : MobileSystem
 			Label(sb, JoystickRoleLabel(control.JoystickRole),
 				PropertyAt(panel, 260, firstRow, 158, 42), .7f, true, Color.White);
 			if (Hit(role)) {
+				bool usesDefaultKnob = NativeControlTheme.UsesDefaultKnob(control.JoystickRole, control.TextureName);
 				control.JoystickRole = (MobileJoystickRole)(((int)control.JoystickRole + 1) % Enum.GetValues<MobileJoystickRole>().Length);
+				if (usesDefaultKnob)
+					control.TextureName = control.JoystickRole == MobileJoystickRole.Move ? "JoystickKnob" : "AttackAimUse";
 				RecordCustomEdit();
 			}
 			DrawCustomDeleteRow(sb, panel, DrawAppearanceRow(sb, control, panel, secondRow), 42);
