@@ -321,6 +321,19 @@ public sealed class MobileChatSystem : MobileSystem
 				string element = elements.GetTextElement();
 				if (element == "\r") continue;
 				float w = FontAssets.MouseText.Value.MeasureString(element).X * snippet.Scale;
+				// Keep an ASCII digit run together when it fits on an empty line.
+				int index = elements.ElementIndex;
+				if (x > 0 && element.Length == 1 && char.IsAsciiDigit(element[0])
+					&& (index == 0 || !char.IsAsciiDigit(snippet.Text[index - 1]))) {
+					float runWidth = w;
+					for (int i = index + 1; i < snippet.Text.Length && char.IsAsciiDigit(snippet.Text[i]) && runWidth <= width; i++)
+						runWidth += FontAssets.MouseText.Value.MeasureString(snippet.Text[i].ToString()).X * snippet.Scale;
+					if (runWidth <= width && x + runWidth > width) {
+						if (segment.Length > 0) line.Add(snippet.CopyMorph(segment));
+						segment = "";
+						Next();
+					}
+				}
 				if (element == "\n" || x > 0 && x + w > width) {
 					if (segment.Length > 0) line.Add(snippet.CopyMorph(segment)); segment = ""; Next();
 					if (element == "\n") continue;
