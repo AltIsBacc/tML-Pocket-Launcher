@@ -734,7 +734,7 @@ internal static partial class MobileJoystickInput
 			touchAimPosition = BaseTouchAimPosition;
 			previousAimOrigin = MobileWorldInteraction.ToScreen(Main.LocalPlayer.MountedCenter);
 		}
-		foreach (MobileTouchContact contact in Contacts) {
+		foreach (var contact in Contacts) {
 			if (contact.IsReleased) {
 				continue;
 			}
@@ -771,11 +771,12 @@ internal static partial class MobileJoystickInput
 					HasAnyControlTouch = true;
 					continue;
 				}
-				touchAimPosition += dragDelta * config.CursorSensitivity;
-				touchAimPosition.X = MathHelper.Clamp(touchAimPosition.X, 0f, PlayerInput.RealScreenWidth - 1f);
-				touchAimPosition.Y = MathHelper.Clamp(touchAimPosition.Y, 0f, PlayerInput.RealScreenHeight - 1f);
+				// Clamp the current stick aim, not an accumulated drag that loses distance at the edge.
+				Vector2 origin = MobileWorldInteraction.ToScreen(Main.LocalPlayer.MountedCenter);
+				touchAimPosition = ClampCursor(origin + (contact.Position - AimStick.Center) * config.CursorSensitivity);
+				previousAimOrigin = origin;
 				previousAttackTouchPosition = contact.Position;
-				Vector2 aimDelta = BaseTouchAimPosition - MobileWorldInteraction.ToScreen(Main.LocalPlayer.MountedCenter);
+				Vector2 aimDelta = touchAimPosition - origin;
 				if (aimDelta.LengthSquared() >= 1f) lastStickGrappleDirection = Vector2.Normalize(aimDelta);
 				Grapple.SetTapAim(TapGrappleAim);
 				AttackHeld = true;
