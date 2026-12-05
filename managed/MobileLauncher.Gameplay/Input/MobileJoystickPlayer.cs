@@ -40,12 +40,14 @@ public class MobileJoystickPlayer
 				|| MobileJoystickInput.WasActionPressed(MobileControlAction.QuickMount)) player.QuickMount();
 		}
 		Vector2 move = MobileJoystickInput.JoystickVector;
+		// Resolve horizontal conflicts only while touch is supplying a direction.
 		if (move.X < -0.25f) {
 			player.controlLeft = true;
+			player.controlRight = false;
 		}
-
-		if (move.X > 0.25f) {
+		else if (move.X > 0.25f) {
 			player.controlRight = true;
+			player.controlLeft = false;
 		}
 
 		if (move.Y > 0.45f) {
