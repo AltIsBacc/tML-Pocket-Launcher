@@ -270,18 +270,21 @@ public partial class MobileInventorySystem
 			// tML callbacks use logical UI coordinates. This also scales mods that draw
 			// at Vector2.One or add fixed offsets for outlines, glyphs and particles.
 			int originX = (int)MathF.Round(panel.X / scale), originY = (int)MathF.Round(panel.Y / scale);
+			// Keep the measured text column in the mobile panel's clipping rectangle.
+			// The hook still receives the logical panel origin and controls default drawing.
+			int hookX = originX, hookY = originY;
 			bool draw;
 			using (new MobileItemDrawing(Main.spriteBatch))
-				draw = ItemLoader.PreDrawTooltip(item, recipeDetailLines.AsReadOnly(), ref originX, ref originY);
+				draw = ItemLoader.PreDrawTooltip(item, recipeDetailLines.AsReadOnly(), ref hookX, ref hookY);
 			float y = originY * scale + header + padding - recipeDetailsScroll;
 			recipeDetailDrawables.Clear();
 			for (int i = 0; i < recipeDetailLines.Count; i++) {
-				TooltipLine line = recipeDetailLines[i];
-				var drawable = new DrawableTooltipLine(line, i, originX + (int)MathF.Round(padding / scale),
-					(int)MathF.Round(y / scale), RecipeDetailColor(line, item)) { Spread = Math.Max(1, layout.Scale) / scale };
+				TooltipLine tooltipLine = recipeDetailLines[i];
+				var drawable = new DrawableTooltipLine(tooltipLine, i, originX + (int)MathF.Round(padding / scale),
+					(int)MathF.Round(y / scale), RecipeDetailColor(tooltipLine, item)) { Spread = Math.Max(1, layout.Scale) / scale };
 				recipeDetailDrawables.Add(drawable);
 				int offset = 0;
-				bool useStaticName = drawStaticItemName && line.Mod == "Terraria" && line.Name == "ItemName";
+				bool useStaticName = drawStaticItemName && tooltipLine.Mod == "Terraria" && tooltipLine.Name == "ItemName";
 				bool drawLine;
 				using (new MobileItemDrawing(Main.spriteBatch))
 					drawLine = useStaticName || ItemLoader.PreDrawTooltipLine(item, drawable, ref offset);
