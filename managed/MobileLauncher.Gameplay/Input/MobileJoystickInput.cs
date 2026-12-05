@@ -853,7 +853,7 @@ internal static partial class MobileJoystickInput
 
 	private static void UpdateButtonActions()
 	{
-		foreach (MobileTouchContact contact in Contacts) {
+		foreach (var contact in Contacts) {
 			if (contact.IsReleased || IsRadialContact(contact.Id) || IsGrappleContact(contact.Id) || IsInteractContact(contact.Id) || MobileInventorySystem.BlocksControl(contact.Position) || MobileInventorySystem.OwnsContact(contact.Id)) {
 				continue;
 			}
@@ -868,7 +868,8 @@ internal static partial class MobileJoystickInput
 					&& (contact.Id < 0 || contact.State != TouchLocationState.Pressed)) continue;
 				// Closing the bag exposes this HUD button beneath the same contact.
 				// A held or moved contact must not immediately open it again.
-				if (button.Action is MobileControlAction.Inventory or MobileControlAction.Chat or MobileControlAction.Map or MobileControlAction.MapStyle or MobileControlAction.PerformanceDisplay
+				if (button.Action is MobileControlAction.Inventory or MobileControlAction.Chat or MobileControlAction.Map or MobileControlAction.MapStyle
+					or MobileControlAction.PerformanceDisplay or MobileControlAction.ToggleGameControls
 					&& contact.State != TouchLocationState.Pressed) continue;
 				if (!IsButtonAvailable(button) || !button.Contains(contact.Position)) {
 					continue;
