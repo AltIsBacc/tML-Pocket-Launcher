@@ -160,8 +160,12 @@ object GameRuntime {
         } else {
             (totalMem * 50L / 100L).coerceAtLeast(512L * mib)
         }
-        val hardLimitHex = hardLimitBytes.toString(16)
-        setEnvironment("DOTNET_GCHeapHardLimit", hardLimitHex)
+        // CoreCLR does not support an explicit GC heap hard limit in a 32-bit process.
+        val hardLimit = if (android.os.Process.is64Bit()) {
+            val hex = hardLimitBytes.toString(16)
+            setEnvironment("DOTNET_GCHeapHardLimit", hex)
+            "0x$hex"
+        } else "default"
 
         // Respect explicit managed memory conservation modes ("balanced"/"aggressive") and power-saving
         // so tight-RAM or battery-focused runs do not raise the GC high-memory threshold or Gen0 floor.
@@ -192,7 +196,7 @@ object GameRuntime {
                 setEnvironment("DOTNET_GCgen0size", gen0)
             }
         }
-        Log.i(TAG, "CoreCLR GC limits: profile=$performanceProfile conserve=$gcConserveMemory hardLimit=0x$hardLimitHex highMemPct=$highMemHex gen0Size=$gen0Hex")
+        Log.i(TAG, "CoreCLR GC limits: profile=$performanceProfile conserve=$gcConserveMemory hardLimit=$hardLimit highMemPct=$highMemHex gen0Size=$gen0Hex")
     }
 
     internal fun loadAndroidCryptoProvider(runtimeRoot: String, runtime: DotnetRuntime) {

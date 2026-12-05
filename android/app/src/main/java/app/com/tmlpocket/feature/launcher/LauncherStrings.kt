@@ -12,7 +12,7 @@ internal class LauncherStrings(private val resources: Resources) {
     private val russian by lazy { load(R.raw.launcher_ru) }
     private val spanish by lazy { load(R.raw.launcher_es) }
     private val portuguese by lazy { load(R.raw.launcher_pt) }
-    private val fields = Regex("\\{\\w+}")
+    private val fields = Regex("\\{\\w+\\}")
     private class MessageTemplate(val key: String, fields: Regex) {
         val names = fields.findAll(key).map { it.value }.toList()
         val prefix = key.substringBefore('{')
