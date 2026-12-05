@@ -1,11 +1,10 @@
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import english from './en';
-import russianMessages from './ru.json';
+import russian from '../../../../android/app/src/main/res/raw/launcher_ru.json';
 import spanish from '../../../../android/app/src/main/res/raw/launcher_es.json';
 import portuguese from '../../../../android/app/src/main/res/raw/launcher_pt.json';
 import { translateNativeDetail } from './en-native';
 
-const russian: Record<string, string> = russianMessages;
 export type LauncherLocale = 'zh-CN' | 'en' | 'ru' | 'es' | 'pt';
 export type LanguagePreference = 'system' | LauncherLocale;
 type Values = Readonly<Record<string, string | number | boolean | null | undefined>>;

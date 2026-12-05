@@ -9,6 +9,7 @@ internal class LauncherStrings(private val resources: Resources) {
         resources.openRawResource(id).bufferedReader().use { JSONObject(it.readText()) }
 
     private val english by lazy { load(R.raw.launcher_en) }
+    private val russian by lazy { load(R.raw.launcher_ru) }
     private val spanish by lazy { load(R.raw.launcher_es) }
     private val portuguese by lazy { load(R.raw.launcher_pt) }
     private val fields = Regex("\\{\\w+}")
@@ -30,6 +31,7 @@ internal class LauncherStrings(private val resources: Resources) {
     fun translate(language: String, source: String): String {
         val catalog = when (language) {
             "zh" -> return source
+            "ru" -> russian
             "es" -> spanish
             "pt" -> portuguese
             else -> english
