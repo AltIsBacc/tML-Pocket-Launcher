@@ -422,7 +422,7 @@ internal static partial class MobileJoystickInput
 				ReadTouchContacts(config);
 			else {
 				mouseWasDown = false;
-				waitForMouseRelease = true;
+				waitForMouseRelease = !Main.hasFocus || PlayerInput.MouseInfo.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed;
 			}
 			MobileChatSystem.UpdateInput();
 			joystickFingerId = int.MinValue;
