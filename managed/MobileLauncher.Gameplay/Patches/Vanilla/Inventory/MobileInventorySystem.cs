@@ -196,14 +196,15 @@ public partial class MobileInventorySystem : MobileSystem
 		bool previousTouch = touchInput;
 		MouseState mouse = Mouse.GetState();
 		if (touchId < 0) pointer = new(mouse.X, mouse.Y);
-		if (mouse.LeftButton == ButtonState.Released) pointerNeedsRelease = false;
+		bool trackpadEnabled = MobileTrackpad.Enabled;
+		if (!trackpadEnabled && mouse.LeftButton == ButtonState.Released) pointerNeedsRelease = false;
 		bool hasTouch = false;
 		foreach (var contact in MobileJoystickInput.ActiveContacts) {
 			if (contact.Id >= 0) { hasTouch = true; break; }
 		}
 		// SDL's mouse follows one finger, which may still be holding a joystick.
 		// Real contacts own their press/release edges; do not mix in that mouse.
-		if (hasTouch) pointerNeedsRelease = true;
+		if (!trackpadEnabled && hasTouch) pointerNeedsRelease = true;
 		pointerDown = !hasTouch && !previousTouch && !pointerNeedsRelease && mouse.LeftButton == ButtonState.Pressed;
 		touchInput = false;
 		foreach (var contact in MobileJoystickInput.ActiveContacts) {
@@ -221,7 +222,7 @@ public partial class MobileInventorySystem : MobileSystem
 			break;
 		}
 		if (touchId >= 0 && !touchInput) { pointerDown = false; touchId = -1; pointerCancelled = true; }
-		if (MobileTrackpad.Enabled) {
+		if (trackpadEnabled) {
 			bool cursorDown = MobileTrackpad.ReadPointer(ref pointer);
 			if (!cursorDown) pointerNeedsRelease = false;
 			pointerDown = cursorDown && !pointerNeedsRelease;
