@@ -90,7 +90,8 @@ internal fun StoreSelect(
     onSelect: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val radius = if (LocalLauncherSkin.current == "liquid") 12.dp else 7.dp
+    val liquid = LocalLauncherSkin.current == "liquid"
+    val radius = if (liquid) 20.dp else 7.dp
     Box(modifier) {
         if (browser) {
             LibrarySurfaceButton(options.find { it.first == selected }?.second ?: selected,
@@ -99,20 +100,22 @@ internal fun StoreSelect(
         } else OutlinedButton(
             onClick = { open = true },
             enabled = options.isNotEmpty(),
-            shape = RoundedCornerShape(radius),
+            shape = if (liquid) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(radius),
             border =
-                if (LocalLauncherSkin.current == "liquid") null
+                if (liquid) null
                 else ButtonDefaults.outlinedButtonBorder(options.isNotEmpty()),
             modifier =
                 Modifier.fillMaxWidth()
                     .widthIn(max = 230.dp)
                     .heightIn(min = 36.dp)
-                    .launcherGlass(GlassRole.Control, radius)
                     .then(
-                        if (options.isNotEmpty()) Modifier.launcherGlassPress(radius) else Modifier
+                        if (liquid)
+                            Modifier.launcherGlass(GlassRole.Control, radius, capsule = true)
+                                .then(if (options.isNotEmpty()) Modifier.launcherGlassPress(radius, capsule = true) else Modifier)
+                        else Modifier
                     )
                     .semantics { contentDescription = label },
-            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 3.dp),
+            contentPadding = PaddingValues(horizontal = if (liquid) 13.dp else 9.dp, vertical = 3.dp),
         ) {
             Text(
                 (options.find { it.first == selected }?.second ?: selected) + "  ⌄",
@@ -370,7 +373,7 @@ private fun SteamLibrary(ui: LauncherUi, account: JSONObject) {
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Image(painterResource(R.drawable.store_terraria), null, Modifier.size(52.dp))
+                Image(painterResource(R.drawable.launcher_terraria), null, Modifier.size(52.dp))
                 Text("Terraria", fontSize = 20.sp, letterSpacing = 2.sp)
                 Text(ui.t("Steam 游戏资源"), fontSize = 10.sp)
             }

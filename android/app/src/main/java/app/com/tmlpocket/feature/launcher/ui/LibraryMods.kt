@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
@@ -42,7 +43,14 @@ internal fun LibraryThumbnail(data: String) {
             }.getOrNull()
         }
     }
-    image?.let { Image(it, null, Modifier.size(52.dp)) }
+    val liquid = LocalLauncherSkin.current == "liquid"
+    image?.let {
+        Image(
+            it,
+            null,
+            Modifier.size(52.dp).then(if (liquid) Modifier.clip(GlassSquircleShape(14.dp)) else Modifier),
+        )
+    }
 }
 
 @Composable
@@ -114,7 +122,9 @@ internal fun LibraryMods(ui: LauncherUi) {
             }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.modTitle() })
         }
     }
-    LazyVerticalGrid(GridCells.Adaptive(320.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp),
+    val topInset = LocalLiquidTopInset.current
+    LazyVerticalGrid(GridCells.Adaptive(320.dp), modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = topInset + 4.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

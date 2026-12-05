@@ -58,7 +58,7 @@ internal fun LibraryGames(ui: LauncherUi) {
             item {
                 LibraryCard(ui.t("tModLoader 版本")) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Image(painterResource(R.drawable.tmodloader_icon), null, Modifier.size(64.dp))
+                        Image(painterResource(R.drawable.launcher_tmodloader), null, Modifier.size(64.dp))
                         Column(Modifier.weight(1f)) {
                             Text(if (tml.isEmpty()) ui.t("尚未安装 tModLoader") else "tModLoader $tml", style = MaterialTheme.typography.titleMedium)
                             if (tml.isNotEmpty()) Text(releaseLabel(ui, index, tml), style = MaterialTheme.typography.bodySmall)

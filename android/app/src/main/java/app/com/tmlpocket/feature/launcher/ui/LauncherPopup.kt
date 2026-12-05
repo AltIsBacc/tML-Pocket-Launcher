@@ -125,7 +125,7 @@ internal fun LauncherPopupHost(preferences: JSONObject, content: @Composable () 
                                 else -> if (liquid) 28.dp else if (preferences.optString("themeStyle","tml") == "tml") 6.dp else if (compact) 20.dp else 24.dp
                             }
                             val pivot = if (!sheet) TransformOrigin.Center else if (compact) TransformOrigin(.5f,1f) else TransformOrigin(1f,.5f)
-                            val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
+                            val shape = if (liquid && radius > 0.dp) GlassSquircleShape(radius) else androidx.compose.foundation.shape.RoundedCornerShape(radius)
                             val surface = if (liquid) Modifier.launcherGlass(GlassRole.Popup, radius)
                                 else Modifier.background(MaterialTheme.colorScheme.surface, shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
                             Box(Modifier.align(position).then(if (liquid && entry.kind == LauncherPopupKind.Sheet) Modifier.padding(10.dp) else Modifier).then(dimensions).popupTransform(motion, pivot)
@@ -293,8 +293,9 @@ internal fun LauncherSelectMenu(expanded: Boolean, onDismissRequest: () -> Unit,
     }
     Popup(popupPositionProvider = position, onDismissRequest = { if (expanded) onDismissRequest() }, properties = PopupProperties(focusable = true)) {
         val focus = LocalFocusManager.current
-        val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
-        val surface = if (LocalLauncherSkin.current == "liquid") Modifier.launcherGlass(GlassRole.Popup, 12.dp)
+        val liquid = LocalLauncherSkin.current == "liquid"
+        val shape = if (liquid) GlassSquircleShape(20.dp) else androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+        val surface = if (liquid) Modifier.launcherGlass(GlassRole.Popup, 20.dp)
             else Modifier.background(MaterialTheme.colorScheme.surface,shape).border(1.dp,MaterialTheme.colorScheme.outlineVariant,shape)
         Column(modifier.width(IntrinsicSize.Max).widthIn(min = 120.dp, max = 350.dp).heightIn(max = 330.dp)
             .popupTransform(motion, TransformOrigin(0f,if (above) 1f else 0f))
