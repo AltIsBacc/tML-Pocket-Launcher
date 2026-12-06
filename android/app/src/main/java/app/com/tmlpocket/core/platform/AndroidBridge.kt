@@ -70,6 +70,8 @@ object AndroidBridge {
     internal fun recentFrameRate(): Int =
         if (SystemClock.elapsedRealtime() - sampledAt <= 2500) frameRate else 0
 
+    @JvmStatic external fun isInventoryOpen(): Boolean
+
     @JvmStatic
     @Synchronized
     fun recentProcessPssKiB(): Int {

@@ -60,6 +60,7 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
     private var sharing by mutableStateOf(false)
     private var simulateMouse by mutableStateOf(preferences.getBoolean("simulateMouse", false))
     private var showFps by mutableStateOf(preferences.getBoolean("fps", false))
+    private var hideFpsInInventory by mutableStateOf(preferences.getBoolean("hideFpsInInventory", false))
     private var visibleToUser by mutableStateOf(false)
     private val control = ComposeView(context)
     private val fps =
@@ -67,6 +68,16 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
             @Composable
             override fun Content() {
                 if (!showFps || tucked || !visibleToUser) return
+                if (hideFpsInInventory) {
+                    var inventoryOpen by remember { mutableStateOf(AndroidBridge.isInventoryOpen()) }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            inventoryOpen = AndroidBridge.isInventoryOpen()
+                            delay(50)
+                        }
+                    }
+                    if (inventoryOpen) return
+                }
                 var value by remember { mutableStateOf("") }
                 LaunchedEffect(Unit) {
                     while (true) {
@@ -280,6 +291,7 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
                             preferences.edit().putBoolean("fps", showFps).apply()
                             sizeControls()
                         }
+                        InventoryFpsSwitch()
                         MenuAction(R.string.game_tools_share, enabled = !sharing) {
                             shareDiagnostics()
                         }
@@ -293,6 +305,29 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
                     }
                 }
             }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    @Composable
+    private fun InventoryFpsSwitch() {
+        val label = when (strings.resources.configuration.locale.language) {
+            "zh" -> "打开背包时隐藏悬浮 FPS"
+            else -> "Hide floating FPS while inventory is open"
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, Modifier.weight(1f))
+            Switch(
+                checked = hideFpsInInventory,
+                onCheckedChange = { enabled ->
+                    hideFpsInInventory = enabled
+                    preferences.edit().putBoolean("hideFpsInInventory", enabled).apply()
+                },
+                modifier = Modifier.semantics { contentDescription = label },
+            )
         }
     }
 

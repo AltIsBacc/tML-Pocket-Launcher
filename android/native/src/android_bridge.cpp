@@ -62,6 +62,8 @@ constexpr std::size_t kMaxEditorCommands = 128;
 constexpr int kMaxEditorCommandBytes = 4095;
 std::deque<std::string> g_editor_commands;
 std::atomic_bool g_touch_mouse_enabled{false};
+// World-scoped state published by the managed game thread, not Activity state.
+std::atomic_bool g_inventory_open{false};
 std::atomic_bool g_back_requested{false};
 std::atomic_bool g_keyboard_requested{false};
 // Requests made by the launcher survive the title and player/world selection screens.
@@ -545,6 +547,15 @@ extern "C" void tml_pocket_bridge_report_frame_rate(int fps) {
     arguments[0].i = fps;
     call_int(env, &BridgeMethods::report_frame_rate, "reportFrameRate", "(I)I", arguments);
     mobile_launcher_detach_current_thread();
+}
+
+extern "C" void tml_pocket_bridge_set_inventory_open(int open) {
+    g_inventory_open.store(open != 0, std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_app_com_tmlpocket_core_platform_AndroidBridge_isInventoryOpen(JNIEnv*, jclass) {
+    return g_inventory_open.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" int tml_pocket_bridge_set_game_state(int is_loading, int mode) {
