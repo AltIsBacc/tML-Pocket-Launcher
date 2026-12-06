@@ -2805,5 +2805,11 @@
   "合并为双倍大小": "Combinar al doble de tamaño",
   "添加按钮": "Añadir botón",
   "背包中可见性": "Visibilidad con el inventario abierto",
-  "使用预设默认值": "Usar el valor del perfil"
+  "使用预设默认值": "Usar el valor del perfil",
+  "调整 tModLoader 的 .NET 托管堆上限。原生纹理与 GPU 显存另行占用，游戏内总 RAM 会高于此值。下次启动生效。": "Ajusta el límite del montón administrado de .NET para tModLoader. Las texturas nativas y la memoria GPU se asignan por separado, por lo que la RAM total en el juego será mayor. Se aplica en el próximo inicio.",
+  "自动": "Auto",
+  "已用": "Usado",
+  "已分配": "Asignado",
+  "自动分配": "Auto",
+  "当前分配已超过设备可用内存，过高设置可能导致系统强制结束游戏进程。": "La asignación supera la memoria disponible actual y puede hacer que el sistema cierre el juego."
 }
