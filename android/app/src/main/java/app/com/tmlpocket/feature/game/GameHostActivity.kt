@@ -230,41 +230,38 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             val density = resources.displayMetrics.density
             val padH = (24 * density).roundToInt()
             val padTop = (10 * density).roundToInt()
-            val danceSize = (156 * density).roundToInt()
+            val danceWidth = (180 * density).roundToInt()
+            val danceHeight = (158 * density).roundToInt()
             val barWidth = (300 * density).roundToInt()
-            val spriteSheet = runCatching {
-                android.graphics.BitmapFactory.decodeResource(resources, R.drawable.loading_anime_dance)
-            }.getOrNull()
-            val danceView = object : View(this) {
-                private var frame = 0
-                private val src = Rect()
-                private val dst = Rect()
-                private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
-                private val ticker = object : Runnable {
-                    override fun run() {
-                        if (!isAttachedToWindow) return
-                        frame = (frame + 1) % 8
-                        invalidate()
-                        postDelayed(this, 145L)
+            val danceView = object : android.widget.ImageView(this) {
+                init {
+                    scaleType = ScaleType.FIT_CENTER
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            val animDrawable = android.graphics.ImageDecoder.decodeDrawable(
+                                android.graphics.ImageDecoder.createSource(resources, R.raw.loading_anime_dance)
+                            )
+                            setImageDrawable(animDrawable)
+                            (animDrawable as? android.graphics.drawable.AnimatedImageDrawable)?.repeatCount =
+                                android.graphics.drawable.AnimatedImageDrawable.REPEAT_INFINITE
+                        } else {
+                            resources.openRawResource(R.raw.loading_anime_dance).use { stream ->
+                                setImageBitmap(android.graphics.BitmapFactory.decodeStream(stream))
+                            }
+                        }
                     }
                 }
                 override fun onAttachedToWindow() {
                     super.onAttachedToWindow()
-                    if (spriteSheet != null) postDelayed(ticker, 145L)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.start()
+                    }
                 }
                 override fun onDetachedFromWindow() {
-                    removeCallbacks(ticker)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.stop()
+                    }
                     super.onDetachedFromWindow()
-                }
-                override fun onDraw(canvas: android.graphics.Canvas) {
-                    val bmp = spriteSheet ?: return
-                    val cw = bmp.width / 4
-                    val ch = bmp.height / 2
-                    val col = frame % 4
-                    val row = frame / 4
-                    src.set(col * cw, row * ch, (col + 1) * cw, (row + 1) * ch)
-                    dst.set(0, 0, width, height)
-                    canvas.drawBitmap(bmp, src, dst, paint)
                 }
             }
             val title = TextView(this).apply {
@@ -301,7 +298,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setBackgroundColor(0xFF0E1322.toInt())
-                addView(danceView, LinearLayout.LayoutParams(danceSize, danceSize))
+                addView(danceView, LinearLayout.LayoutParams(danceWidth, danceHeight))
                 addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(progressBar, LinearLayout.LayoutParams(barWidth, (10 * density).roundToInt()))
                 addView(percentLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))

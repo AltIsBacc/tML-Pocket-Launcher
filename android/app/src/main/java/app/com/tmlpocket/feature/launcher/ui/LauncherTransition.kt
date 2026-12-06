@@ -1,11 +1,14 @@
 package app.com.tmlpocket.feature.launcher.ui
 
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
+import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,44 +32,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import app.com.tmlpocket.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-private const val DANCE_COLS = 4
-private const val DANCE_ROWS = 2
-private const val DANCE_FRAMES = DANCE_COLS * DANCE_ROWS
-private const val DANCE_FRAME_DELAY_MS = 145L
-
 @Composable
 private fun DancingAnimeGirl(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val sheet = remember(context) {
-        runCatching {
-            BitmapFactory.decodeResource(context.resources, R.drawable.loading_anime_dance)?.asImageBitmap()
-        }.getOrNull()
-    }
-    var frame by remember { mutableIntStateOf(0) }
-    LaunchedEffect(sheet) {
-        if (sheet == null) return@LaunchedEffect
-        while (true) {
-            delay(DANCE_FRAME_DELAY_MS)
-            frame = (frame + 1) % DANCE_FRAMES
-        }
-    }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Box(
             Modifier
@@ -81,22 +61,36 @@ private fun DancingAnimeGirl(modifier: Modifier = Modifier) {
                     )
                 )
         )
-        if (sheet != null) {
-            Canvas(Modifier.fillMaxSize()) {
-                val cellWidth = sheet.width / DANCE_COLS
-                val cellHeight = sheet.height / DANCE_ROWS
-                val col = frame % DANCE_COLS
-                val row = frame / DANCE_COLS
-                drawImage(
-                    image = sheet,
-                    srcOffset = IntOffset(col * cellWidth, row * cellHeight),
-                    srcSize = IntSize(cellWidth, cellHeight),
-                    dstOffset = IntOffset.Zero,
-                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                    filterQuality = FilterQuality.High,
-                )
-            }
-        }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            val drawable = ImageDecoder.decodeDrawable(
+                                ImageDecoder.createSource(ctx.resources, R.raw.loading_anime_dance)
+                            )
+                            setImageDrawable(drawable)
+                            (drawable as? AnimatedImageDrawable)?.apply {
+                                repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                                start()
+                            }
+                        } else {
+                            ctx.resources.openRawResource(R.raw.loading_anime_dance).use { stream ->
+                                setImageBitmap(BitmapFactory.decodeStream(stream))
+                            }
+                        }
+                    }
+                }
+            },
+            onRelease = { imageView ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    (imageView.drawable as? AnimatedImageDrawable)?.stop()
+                }
+                imageView.setImageDrawable(null)
+            },
+        )
     }
 }
 
@@ -156,7 +150,7 @@ internal fun GameLoadingScreen(ui: LauncherUi) {
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(horizontal = 32.dp),
         ) {
-            DancingAnimeGirl(Modifier.size(164.dp))
+            DancingAnimeGirl(Modifier.size(width = 186.dp, height = 164.dp))
             Spacer(Modifier.height(10.dp))
             Text(
                 text = "TML Pocket Loading...",
