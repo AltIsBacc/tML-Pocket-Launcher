@@ -109,6 +109,7 @@ public class MobileJoystickConfig
 	public float? EditorToolbarX { get; set; }
 	public float? EditorToolbarY { get; set; }
 
+	internal const float MinControlScale = .6f, MaxControlScale = 2f;
 	public float ControlScale { get; set; } = 1.8f;
 
 	public float Opacity { get; set; } = 0.78f;
@@ -140,6 +141,13 @@ public class MobileJoystickConfig
 
 	public float AimCrosshairSize { get; set; } = 36f;
 
+	internal MobileJoystickConfig ForDefaultLayout()
+	{
+		var settings = (MobileJoystickConfig)MemberwiseClone();
+		settings.ControlLayout = DefaultControlLayout;
+		return settings;
+	}
+
 	// Offsets are fractions of the viewport relative to the default status text anchor.
 	public float StatusTextOffsetX { get; set; }
 	public float StatusTextOffsetY { get; set; }
@@ -160,13 +168,7 @@ public class MobileJoystickConfig
 		EnableMobileControls = true;
 		UseMobileInventory = true;
 		UseMobileMinimap = true;
-		if (ControlScale > 1.8f) {
-			ControlScale = 1.8f;
-		}
-
-		if (ControlScale < 0.6f) {
-			ControlScale = 0.6f;
-		}
+		ControlScale = Math.Clamp(ControlScale, MinControlScale, MaxControlScale);
 
 		UIFontScale = Math.Clamp(UIFontScale, 0.9f, 1.4f);
 

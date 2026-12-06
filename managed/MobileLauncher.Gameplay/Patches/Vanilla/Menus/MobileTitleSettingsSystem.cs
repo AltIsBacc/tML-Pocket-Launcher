@@ -139,7 +139,7 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 
 	internal static void DrawOverlay()
 	{
-		layout = new MobileMenuLayout(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight, true);
+		if (slider == null) layout = new MobileMenuLayout(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight, true);
 		consumed = false;
 		Main.LocalPlayer.mouseInterface = true;
 		Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
@@ -189,7 +189,7 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 			if (scrolling && down) scroll -= (pointer.Y - previousPointer.Y) / layout.Scale;
 		}
 		scroll = MathHelper.Clamp(scroll, 0, maximum);
-		if (slider != null && down) Change(slider, MathHelper.Lerp(slider.Min, slider.Max, MathHelper.Clamp((pointer.X - sliderBounds.X) / (float)Math.Max(1, sliderBounds.Width), 0, 1)));
+		if (slider != null && (down || released)) Change(slider, MathHelper.Lerp(slider.Min, slider.Max, MathHelper.Clamp((pointer.X - sliderBounds.X) / (float)Math.Max(1, sliderBounds.Width), 0, 1)));
 		Main.spriteBatch.End();
 		var device = Main.instance.GraphicsDevice;
 		Rectangle old = device.ScissorRectangle;
@@ -261,12 +261,11 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 	{
 		MobileSetting item = dropdown;
 		Main.spriteBatch.Draw(TextureAssets.MagicPixel.Value, layout.Panel, Color.Black * .6f);
-		int height = item.Choices.Length * 44 + 64;
-		Rectangle panel = layout.At(113, (480 - height) / 2, 310, height);
+		Rectangle panel = layout.DropdownPanel(item.Choices.Length, out float rowStep);
 		Nine("CreationPopup", panel, Color.White, 12);
 		Label(item.Label, new Rectangle(panel.X + 8, panel.Y + 4, panel.Width - 16, (int)(46 * layout.Scale)), .8f);
 		for (int i = 0; i < item.Choices.Length; i++) {
-			Rectangle r = new(panel.X + (int)(10 * layout.Scale), panel.Y + (int)((50 + i * 44) * layout.Scale), panel.Width - (int)(20 * layout.Scale), (int)(38 * layout.Scale));
+			Rectangle r = new(panel.X + (int)(10 * layout.Scale), panel.Y + (int)((50 + i * rowStep) * layout.Scale), panel.Width - (int)(20 * layout.Scale), (int)((rowStep - 6) * layout.Scale));
 			Nine((int)item.Read() == i ? "CreationOptionSelected" : "CreationOption", r, Color.White, 8);
 			Label(item.Choices[i], r, .8f);
 			if (Hit(r)) { Change(item, i); dropdown = null; break; }

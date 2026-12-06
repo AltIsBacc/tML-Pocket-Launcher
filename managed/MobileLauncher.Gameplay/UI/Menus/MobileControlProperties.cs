@@ -61,13 +61,28 @@ public partial class MobileMenuSystem
         MobileControlAction.Unbound => "UNKNOWN", _ => "ACTION_" + action
     };
 
+    private static Vector2 EditorDimensions(MobileCustomControl control, int width, int height) =>
+        MobileJoystickLayout.GetCustomControlDimensions(control, MobileJoystickConfig.Instance, width, height);
+
+    private void ConstrainCustomControl(MobileCustomControl control, int width, int height)
+    {
+        var center = MobileJoystickLayout.GetCustomControlCenter(control, width, height, EditorDimensions(control, width, height));
+        MobileJoystickLayout.SetCustomControlCenter(MobileJoystickConfig.Instance, editorDraft, control, width, height, center);
+    }
+
+    private static float EditorDimensionUnit(MobileCustomControl control, int width, int height) =>
+        height * control.Size * MobileJoystickLayout.CustomControlScale(control, MobileJoystickConfig.Instance, width, height)
+            / MobileJoystickLayout.GetControlScale(null, width, height);
+
     private static MobileLauncherControl EditableLauncher(MobileCustomControl c, int width, int height)
     {
         if (c.Launcher != null) return c.Launcher;
         var style = ControlStyle(c).Clone();
-        float radius = CustomControlRadius(c);
-        var center = MobileJoystickLayout.GetCustomControlCenter(c, width, height, radius);
-        style.Data["width"] = style.Data["height"] = 2 * radius / (height * c.Size);
+        var size = EditorDimensions(c, width, height);
+        var center = MobileJoystickLayout.GetCustomControlCenter(c, width, height, size);
+        float unit = EditorDimensionUnit(c, width, height);
+        style.Data["width"] = size.X / unit;
+        style.Data["height"] = size.Y / unit;
         style.Data["name"] = c.Name ?? "";
         if (c.Kind == MobileCustomControlKind.Button) {
             var binding = EditorBinding(c, -1);
@@ -80,8 +95,8 @@ public partial class MobileMenuSystem
                 return new JObject { ["keycode"] = PropertyKey(binding.Action, binding.Key), ["label"] = "" };
             }));
         }
-        c.X = (center.X - radius) / width;
-        c.Y = (center.Y - radius) / height;
+        c.X = (center.X - size.X * .5f) / width;
+        c.Y = (center.Y - size.Y * .5f) / height;
         c.Launcher = style;
         return style;
     }
@@ -188,7 +203,8 @@ public partial class MobileMenuSystem
         void PaintBar(string key, string field, float initial, float min, float max) =>
             Bar(key, style?.Number(field, initial) ?? initial, min, max, v => Paint(field, v));
         void Geometry(string field, string key) {
-            float initial = 2 * CustomControlRadius(c) / (height * c.Size);
+            var dimensions = EditorDimensions(c, width, height);
+            float initial = (field == "width" ? dimensions.X : dimensions.Y) / EditorDimensionUnit(c, width, height);
             Bar(key, c.Launcher?.Number(field, initial) ?? initial, .005f, 1f, v => {
                 var launch = EditableLauncher(c, width, height);
                 string other = field == "width" ? "height" : "width";

@@ -1,4 +1,9 @@
 {
+  "一键更新": "Actualizar todo",
+  "更新中": "Actualizando",
+  "更新全部模组？": "¿Actualizar todos los mods?",
+  "将下载并安装以下 {count} 个模组的兼容更新。": "Se descargarán e instalarán actualizaciones compatibles para los siguientes {count} mods.",
+  "确认更新": "Confirmar actualización",
   "隐藏模组按键文字": "Ocultar texto del atajo",
   "同时触发的模组按键": "Atajos de mods que se activan juntos",
   "游戏帧率上限": "Límite de fotogramas por segundo en el juego",

@@ -14,6 +14,7 @@ internal static class MobileModKeybinds
 {
     private static readonly HashSet<string> current = new(StringComparer.Ordinal);
     private static readonly HashSet<string> previous = new(StringComparer.Ordinal);
+    private static bool handledRecipeQuery;
     private static int cachedKeyCount = -1;
     private static string[] cachedWheelSlots = Array.Empty<string>();
     private static readonly string[] WheelPriorityTerms = {
@@ -138,12 +139,20 @@ internal static class MobileModKeybinds
 
     internal static bool IsHeld(string key) => !string.IsNullOrEmpty(key) && current.Contains(key);
 
+    internal static bool WasTouchPressed(string key) => current.Contains(key) && !previous.Contains(key);
+
     // Runs before Player.Update/ProcessTriggers, with native keyboard input intact.
     internal static void Apply()
     {
         if (current.Count == 0 && previous.Count == 0) return;
         var triggers = PlayerInput.Triggers;
-        foreach (string key in current) ApplyKey(triggers, key, heldNow: true);
+        const string query = "RecipeBrowser/QueryHoveredItem";
+        if (!current.Contains(query)) handledRecipeQuery = false;
+        else if (!previous.Contains(query)) handledRecipeQuery = MobileExternalUiSystem.QueryHighlightedRecipe();
+        foreach (string key in current) {
+            if (key == query && handledRecipeQuery) continue;
+            ApplyKey(triggers, key, heldNow: true);
+        }
         foreach (string key in previous)
             if (!current.Contains(key)) ApplyKey(triggers, key, heldNow: false);
     }
@@ -160,5 +169,5 @@ internal static class MobileModKeybinds
         triggers.JustReleased.KeyStatus[key] = !down && old;
     }
 
-    internal static void Reset() { current.Clear(); previous.Clear(); cachedKeyCount = -1; cachedWheelSlots = Array.Empty<string>(); }
+    internal static void Reset() { handledRecipeQuery = false; current.Clear(); previous.Clear(); cachedKeyCount = -1; cachedWheelSlots = Array.Empty<string>(); }
 }

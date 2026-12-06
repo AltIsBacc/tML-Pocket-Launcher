@@ -113,7 +113,7 @@ internal static partial class MobileJoystickInput
 			MobileTouchContact contact = Contacts[c];
 			bool began = false;
 			if (!launcherGestures.TryGetValue(contact.Id, out LauncherGesture state)) {
-				if (contact.State != TouchLocationState.Pressed || MobileInventorySystem.BlocksControl(contact.Position) || MobileInventorySystem.OwnsContact(contact.Id)) continue;
+				if (contact.State != TouchLocationState.Pressed || PanelBlocksHudContact(contact)) continue;
 				// Last painted control has priority.
 				MobileControlButton? hit = null;
 				for (int i = launcherButtonOrderScratch.Count - 1; i >= 0; i--) {

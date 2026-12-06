@@ -86,15 +86,7 @@ internal static class MobileCustomControls
 
 	public static List<MobileCustomPreset> CreateDefaults(MobileJoystickConfig config)
 	{
-		MobileControlLayoutMode originalMode = config.ControlLayout;
-		MobileControlLayout layout;
-		try {
-			config.ControlLayout = MobileJoystickConfig.DefaultControlLayout;
-			layout = MobileJoystickLayout.CreateControlsLayout(config, 1920, 1080);
-		}
-		finally {
-			config.ControlLayout = originalMode;
-		}
+		var layout = MobileJoystickLayout.CreateControlsLayout(config.ForDefaultLayout(), 1920, 1080);
 
 		List<MobileCustomControl> controls = new() {
 			CreateJoystick("move", MobileJoystickRole.Move, layout.JoystickCenter, layout.JoystickRadius, layout.Scale, 1920, 1080),
@@ -110,7 +102,8 @@ internal static class MobileCustomControls
 				TextureName = button.TextureName,
 				X = button.Center.X / 1920f,
 				Y = button.Center.Y / 1080f,
-				Size = button.Radius / (24f * layout.Scale)
+				Size = button.Radius / (24f * (MobileJoystickLayout.IsHudAction(button.Action)
+					? MobileJoystickLayout.GetHudScale(1920, 1080) : layout.Scale))
 			});
 		}
 
@@ -130,7 +123,6 @@ internal static class MobileCustomControls
 		List<MobileCustomPreset> defaults = CreateDefaults(config);
 		List<MobileCustomPreset> existing = config.CustomPresets ?? new List<MobileCustomPreset>();
 		List<MobileCustomPreset> presets = new(PresetCount);
-		bool clearedActivePreset = false;
 		for (int i = 0; i < PresetCount; i++) {
 			MobileCustomPreset preset = i < existing.Count ? Clone(existing[i]) : null;
 			if (preset == null) {
@@ -148,16 +140,13 @@ internal static class MobileCustomControls
 				}
 				int before = preset.Controls?.Count ?? 0;
 				Validate(preset);
-				if (before > preset.Controls.Count && preset.Controls.Count == 0) {
-					preset = Clone(defaults[i]);
-					if (i == config.ActiveCustomPresetIndex) clearedActivePreset = true;
-				}
+				if (before > 0 && preset.Controls.Count == 0)
+					preset.Controls = defaults[i].Controls; // Keep the selected slot and name usable.
 			}
 			presets.Add(preset);
 		}
 		config.CustomPresets = presets;
 		config.ActiveCustomPresetIndex = Math.Clamp(config.ActiveCustomPresetIndex, 0, PresetCount - 1);
-		if (clearedActivePreset && config.ControlLayout == MobileControlLayoutMode.Custom) config.ControlLayout = MobileJoystickConfig.DefaultControlLayout;
 	}
 
 	public static MobileCustomPreset Clone(MobileCustomPreset preset)
@@ -181,10 +170,9 @@ internal static class MobileCustomControls
 		List<MobileCustomControl> valid = new();
 		foreach (MobileCustomControl control in preset.Controls) {
 			if (control == null || control.Kind is not (MobileCustomControlKind.Joystick or MobileCustomControlKind.Button or MobileCustomControlKind.RadialMenu or MobileCustomControlKind.Touchpad)) continue;
+			if (control.Launcher is { Data: null }) continue;
+			if (control.Appearance is { Data: null }) control.Appearance = null;
 			if (control.Kind == MobileCustomControlKind.Touchpad && control.Launcher?.Type != "touchpad") continue;
-			// Old presets may contain modes removed from the editor/importer.
-			if (control.Launcher != null && (!MobileLauncherControl.SupportsMode(control.Launcher.Data)
-				|| LauncherControlBindings.ControlKeys(control.Launcher.Data).Any(LauncherControlBindings.RemovedBinding))) continue;
 			if (control.Kind == MobileCustomControlKind.Joystick) {
 				if (!Enum.IsDefined(control.JoystickRole)) continue;
 			}
@@ -296,29 +284,32 @@ internal sealed class MobileControlEditorHistory
 	{
 		public MobileCustomPreset Preset { get; init; }
 		public Dictionary<int, MobileCustomPreset> Copies { get; init; }
+		public MobileInterfaceLayoutProfile HotbarProfile { get; init; }
 	}
 
 	private readonly List<Snapshot> snapshots = new();
 	private int cursor;
 
-	public MobileControlEditorHistory(MobileCustomPreset initial)
+	public MobileControlEditorHistory(MobileCustomPreset initial, MobileInterfaceLayoutProfile hotbarProfile = null)
 	{
-		snapshots.Add(new Snapshot { Preset = MobileCustomControls.Clone(initial) ?? new MobileCustomPreset(), Copies = new() });
+		snapshots.Add(new Snapshot { Preset = MobileCustomControls.Clone(initial) ?? new MobileCustomPreset(), Copies = new(), HotbarProfile = hotbarProfile?.Clone() });
 	}
 
 	public bool CanUndo => cursor > 0;
 	public bool CanRedo => cursor < snapshots.Count - 1;
 	public MobileCustomPreset Current => MobileCustomControls.Clone(snapshots[cursor].Preset);
 	public Dictionary<int, MobileCustomPreset> CurrentCopies => CloneCopies(snapshots[cursor].Copies);
+	public MobileInterfaceLayoutProfile CurrentHotbarProfile => snapshots[cursor].HotbarProfile?.Clone();
 
 	public void Record(MobileCustomPreset preset) => Record(preset, null);
 
-	public void Record(MobileCustomPreset preset, IReadOnlyDictionary<int, MobileCustomPreset> copies)
+	public void Record(MobileCustomPreset preset, IReadOnlyDictionary<int, MobileCustomPreset> copies, MobileInterfaceLayoutProfile hotbarProfile = null)
 	{
 		while (snapshots.Count > cursor + 1) snapshots.RemoveAt(snapshots.Count - 1);
 		snapshots.Add(new Snapshot {
 			Preset = MobileCustomControls.Clone(preset) ?? new MobileCustomPreset(),
-			Copies = CloneCopies(copies)
+			Copies = CloneCopies(copies),
+			HotbarProfile = hotbarProfile?.Clone()
 		});
 		cursor = snapshots.Count - 1;
 	}

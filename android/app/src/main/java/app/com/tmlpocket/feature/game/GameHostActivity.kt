@@ -2,6 +2,7 @@ package app.com.tmlpocket.feature.game
 
 import android.app.Activity
 import android.content.BroadcastReceiver
+import android.hardware.input.InputManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -48,7 +49,44 @@ import org.libsdl.app.SDL
 import android.view.SurfaceView
 
 /** Owns the SDL process; installation and downloads stay in the launcher Activity. */
-abstract class GameHostActivity : Activity() {
+abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
+    private external fun nativeSetHardwareInput(active: Boolean)
+    private var hardwareDeviceId: Int? = null
+
+    private fun selectHardwareDevice(id: Int?) {
+        if (!bridgeAttached || id == hardwareDeviceId) return
+        hardwareDeviceId = id
+        nativeSetHardwareInput(id != null)
+    }
+
+    override fun onInputDeviceAdded(id: Int) = Unit
+    override fun onInputDeviceRemoved(id: Int) {
+        if (hardwareDeviceId == id) selectHardwareDevice(null)
+    }
+    override fun onInputDeviceChanged(id: Int) {
+        if (hardwareDeviceId == id) selectHardwareDevice(null)
+    }
+
+    private fun observePointer(event: MotionEvent) {
+        if (!activityResumed || !hasWindowFocus() || event.pointerCount == 0) return
+        val tool = event.getToolType(0)
+        if (tool == MotionEvent.TOOL_TYPE_FINGER && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
+            selectHardwareDevice(null)
+        } else if (event.isFromSource(InputDevice.SOURCE_MOUSE) && tool == MotionEvent.TOOL_TYPE_MOUSE &&
+            event.device?.let { !it.isVirtual && it.supportsSource(InputDevice.SOURCE_MOUSE) } == true &&
+            event.actionMasked in mouseActions) {
+            selectHardwareDevice(event.deviceId)
+        }
+    }
+
+    private val mouseActions = setOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_HOVER_MOVE,
+        MotionEvent.ACTION_SCROLL, MotionEvent.ACTION_BUTTON_PRESS)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        observePointer(event)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
 
     protected abstract val usesSdl2: Boolean
     protected abstract fun sdlSurface(): SurfaceView?
@@ -281,6 +319,7 @@ abstract class GameHostActivity : Activity() {
         updateStartupStatus(strings.getString(R.string.launch_prepare), 45)
         AndroidBridge.attach(this)
         bridgeAttached = true
+        getSystemService(InputManager::class.java).registerInputDeviceListener(this, null)
         AndroidBridge.setStartupLoading(true)
         DiscordPresence.start(this, intent.getStringExtra("tmlVersion"))
         val filter = IntentFilter(EDITOR_REJOIN)
@@ -534,6 +573,7 @@ abstract class GameHostActivity : Activity() {
         viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         inlineName.close()
         activityResumed = false
+        selectHardwareDevice(null)
         releaseSdlTouchMouse()
         if (!sdlLoadFailed() && sdlHasFocus() && !hasWindowFocus()) {
             clearSdlFocus()
@@ -561,7 +601,10 @@ abstract class GameHostActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         val keepFocusForIme = !hasFocus && shouldKeepFocusForTextInput()
-        if (!hasFocus && !keepFocusForIme) releaseSdlTouchMouse()
+        if (!hasFocus && !keepFocusForIme) {
+            selectHardwareDevice(null)
+            releaseSdlTouchMouse()
+        }
         sdlOnWindowFocusChanged(hasFocus)
         if (startupVisible) Log.i(TAG, "Startup window focus=$hasFocus alpha=${window.attributes.alpha} flags=0x${window.attributes.flags.toString(16)}")
         if (hasFocus) {
@@ -599,12 +642,18 @@ abstract class GameHostActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        observePointer(event)
         if (startupVisible && !failed && overlay?.interactive != true) return true
         inlineName.outside(event)
         return super.dispatchTouchEvent(event)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (activityResumed && hasWindowFocus() && event.action == KeyEvent.ACTION_DOWN &&
+            event.isFromSource(InputDevice.SOURCE_KEYBOARD) && (event.flags and KeyEvent.FLAG_SOFT_KEYBOARD) == 0 &&
+            event.device?.let { !it.isVirtual && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC } == true) {
+            selectHardwareDevice(event.deviceId)
+        }
         // Android synthesizes KEYCODE_BACK/FORWARD for physical mouse right/side clicks; never treat those as Android Back.
         val isMouseSource = (event.source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
         if (isMouseSource && (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_FORWARD)) {
@@ -695,6 +744,7 @@ abstract class GameHostActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (bridgeAttached) getSystemService(InputManager::class.java).unregisterInputDeviceListener(this)
         pngSelection?.complete(null)
         pngSelection = null
         if (!failed) crashSession?.let { GameCrashReports.normalExit(this, it) }
