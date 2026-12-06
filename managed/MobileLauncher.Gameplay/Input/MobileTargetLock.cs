@@ -23,7 +23,13 @@ internal static class MobileTargetLock
 
 	internal static void SampleCursor()
 	{
-		if (Main.dedServ || Main.gameMenu || !Main.hasFocus || Main.playerInventory || Main.mapFullscreen) return;
+		if (Main.dedServ || Main.gameMenu) return;
+		// Input sampling still runs when the native lock update is skipped on death.
+		if (Main.myPlayer >= 0 && Main.myPlayer < Main.maxPlayers && Main.LocalPlayer.dead) {
+			Release();
+			return;
+		}
+		if (!Main.hasFocus || Main.playerInventory || Main.mapFullscreen) return;
 		if (MobileTouchInput.UsingKeyboardMouse || !MobileTouchInput.UsingTouch && !MobileTrackpad.Enabled && !MobileJoystickInput.HasAnyControlTouch) {
 			var mouse = PlayerInput.MouseInfo;
 			cursorScreen = new Vector2(mouse.X, mouse.Y) * PlayerInput.RawMouseScale;
