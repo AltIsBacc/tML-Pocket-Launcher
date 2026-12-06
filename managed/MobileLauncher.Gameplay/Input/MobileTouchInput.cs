@@ -82,7 +82,7 @@ internal static class MobileTouchInput
         Reset();
     }
 
-    internal static void Reset()
+    internal static void Reset(bool preserveContactIdentities = false)
     {
         lock (Sync) {
             tapMouseEnabled = false;
@@ -94,7 +94,13 @@ internal static class MobileTouchInput
         deferredInvalidEdges.Clear();
         scratchPresses.Clear(); scratchReleases.Clear(); scratchInvalidEdges.Clear();
         scratchContacts.Clear(); scratchResult.Clear(); scratchPresent.Clear(); scratchStaleIds.Clear();
-        contactIds.Clear(); nextContactId = 0; UsingTouch = false;
+        // The joystick keeps its previous contact sample across focus loss.
+        // Keep held contacts stable and do not recycle their IDs for new presses.
+        if (!preserveContactIdentities) {
+            contactIds.Clear();
+            nextContactId = 0;
+        }
+        UsingTouch = false;
         SetKeyboardMouseActive(false);
         mouseBaselineReady = false;
         lastHardwareMouseSeq = -1;
