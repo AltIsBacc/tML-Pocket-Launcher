@@ -93,6 +93,7 @@ private val settingDescriptions = mapOf(
     "游戏帧率上限" to "按实例保存，重启游戏后生效。",
     "解锁高刷新率" to "请求屏幕支持的最高刷新率",
     ".NET 内存回收" to "提高内存回收频率，减少游戏和模组的内存占用。回收更频繁时可能出现短暂停顿。",
+    "Discord 游戏状态" to "游玩时通过本机 Discord 应用显示正在游玩的模组状态。下次启动游戏时生效。",
     ".NET 堆内存上限" to "限制 .NET 托管堆最大内存，不含 GPU 纹理与原生内存。下次启动生效。",
     "纹理备份存到磁盘（实验）" to "将原版及模组纹理的无损备份写入临时缓存，减少常驻内存。读取原像素时会产生额外磁盘访问。",
     "文本输入" to "游戏内使用 Android 系统键盘。",
@@ -369,6 +370,9 @@ private fun RuntimeSettings(ui: LauncherUi) {
         if (status != "unsupported") SettingsRow(ui,"停止限制子进程",when(status) {
             "unrestricted" -> "已停止限制。"; "restricted" -> "系统仍在限制子进程。"; else -> "请在系统设置中确认开关状态。"
         }) { LauncherButton(onClick = { ui.action("system.developerOptions") }) { Text(ui.t("打开开发者选项")) } }
+        if (ui.state.optBoolean("discordPresenceAvailable")) {
+            SettingToggle(ui, "discordPresence", "Discord 游戏状态", true)
+        }
         SettingsRow(ui,"启动参数") { LauncherButton(onClick = { editArgs = true }) { Text(ui.t("编辑参数")) } }
     }
     if (editHeapLimit) {

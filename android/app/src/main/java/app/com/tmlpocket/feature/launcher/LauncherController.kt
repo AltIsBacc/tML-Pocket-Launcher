@@ -187,6 +187,7 @@ internal class LauncherController(private val context: Context) {
             .put("dotnetRuntimes", JSONArray(DotnetRuntime.supported.map { it.major }))
             .put("renderers", rendererOptionsJson())
             .put("deviceTotalRamMiB", deviceTotalRamMiB)
+            .put("discordPresenceAvailable", app.com.tmlpocket.BuildConfig.DISCORD_APP_ID != 0L)
             .put("deviceInfo", deviceInfoJson())
             .put("protocol", 1)
     }
