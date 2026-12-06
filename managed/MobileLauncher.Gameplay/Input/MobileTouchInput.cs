@@ -20,7 +20,7 @@ internal static class MobileTouchInput
     private static Hook eventHook, updateHook;
     private static readonly object Sync = new();
     private static readonly SingleTouchMouse tapMouse = new();
-    private static bool tapMouseEnabled;
+    private static bool tapMouseEnabled, captureMirroredControls;
     private static readonly Dictionary<int, Vector2> presses = new(), releases = new(), deferredReleases = new();
     private static readonly HashSet<int> invalidEdges = new(), deferredInvalidEdges = new();
     private static readonly Dictionary<int, Vector2> scratchPresses = new(), scratchReleases = new();
@@ -39,6 +39,7 @@ internal static class MobileTouchInput
     private static readonly Dictionary<int, int> contactIds = new();
     private static int nextContactId;
     internal static bool UsingTouch { get; private set; }
+    internal static bool HasRawContacts { get; private set; }
     internal static bool UsingKeyboardMouse { get; private set; }
     private static bool mouseBaselineReady;
     private static Point lastMousePosition;
@@ -85,7 +86,7 @@ internal static class MobileTouchInput
     internal static void Reset(bool preserveContactIdentities = false)
     {
         lock (Sync) {
-            tapMouseEnabled = false;
+            tapMouseEnabled = captureMirroredControls = false;
             tapMouse.Reset();
             presses.Clear(); releases.Clear(); invalidEdges.Clear();
             Volatile.Write(ref pendingEdges, 0);
@@ -100,7 +101,7 @@ internal static class MobileTouchInput
             contactIds.Clear();
             nextContactId = 0;
         }
-        UsingTouch = false;
+        UsingTouch = HasRawContacts = false;
         SetKeyboardMouseActive(false);
         mouseBaselineReady = false;
         lastHardwareMouseSeq = -1;
@@ -123,7 +124,7 @@ internal static class MobileTouchInput
                     (MobileKeyboardButton.Hit(new Vector2(x, y)) ||
                      MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(new Vector2(x, y)) ||
                      MobileJoystickInput.StartsOnDirectControl(new TouchLocation(id, state, position)));
-                tapMouse.Record(id, state, position, reserved);
+                tapMouse.Record(id, state, position, reserved, captureMirroredControls);
             }
             if (state == TouchLocationState.Pressed) {
                 // Keep a bounded buffer even when mobile controls are disabled.
@@ -140,15 +141,16 @@ internal static class MobileTouchInput
         }
     }
 
-    internal static (Vector2 Position, bool Pressed)? SampleTapMouse(bool enabled)
+    internal static (Vector2 Position, bool Pressed)? SampleTapMouse(bool enabled, bool mirrored = false)
     {
         if (!enabled && !tapMouseEnabled) return null;
         lock (Sync) {
             enabled &= eventHook != null;
-            if (enabled != tapMouseEnabled) {
+            if (enabled != tapMouseEnabled || captureMirroredControls != mirrored) {
                 var mouse = Mouse.GetState();
                 tapMouse.Reset(new Vector2(mouse.X, mouse.Y));
                 tapMouseEnabled = enabled;
+                captureMirroredControls = mirrored;
             }
             return tapMouseEnabled ? tapMouse.Sample() : null;
         }
@@ -270,6 +272,7 @@ internal static class MobileTouchInput
 
     private static TouchCollection FinalizeNormalizedContacts()
     {
+        HasRawContacts = scratchPresent.Count > 0;
         if (MobilePerformanceHud.Drag.Finger is int owner && !scratchPresent.Contains(owner)) MobilePerformanceHud.Drag.End();
         if (keyboardFingers.Count > 0) keyboardFingers.IntersectWith(scratchPresent);
         if (contactIds.Count > 0) {
@@ -306,7 +309,7 @@ internal static class MobileTouchInput
             lastScrollWheel = mouse.ScrollWheelValue;
         }
         bool physicalKeyEvent = Main.hasFocus && MobileKeyboardBindings.HasPhysicalKeyDown();
-        if (scratchResult.Count > 0) {
+        if (HasRawContacts) {
             UsingTouch = true;
             SetKeyboardMouseActive(false);
         } else if (PlayerInput.UsingGamepad) {
@@ -356,7 +359,7 @@ internal static class MobileTouchInput
             return MobileTrackpad.ReadPointer(ref position);
         }
         TouchCollection touches = GetState();
-        if (touches.Count > 0) suppressMouseUntilRelease = true;
+        if (HasRawContacts) suppressMouseUntilRelease = true;
         bool captured = id >= 0;
         if (!captured) foreach (var touch in touches) {
             if (touch.State is not (TouchLocationState.Pressed or TouchLocationState.Moved)) continue;
@@ -382,13 +385,12 @@ internal static class MobileTouchInput
         }
         // Do not turn the launcher's lingering emulated mouse hold into a
         // second UI press after the touch release has already been consumed.
-        if (touches.Count > 0) return false;
+        if (HasRawContacts) return false;
         var mouse = PlayerInput.MouseInfo;
         if (mouse.LeftButton == ButtonState.Released) suppressMouseUntilRelease = false;
         if (suppressMouseUntilRelease) return false;
-        position = new Vector2(mouse.X, mouse.Y) * PlayerInput.RawMouseScale;
+        position = new Vector2(mouse.X, mouse.Y);
         return mouse.LeftButton == ButtonState.Pressed;
     }
 
-    internal static TouchCollection GetMenuContacts() => MobileTrackpad.Enabled ? MobileTrackpad.EmptyContacts : GetState();
 }

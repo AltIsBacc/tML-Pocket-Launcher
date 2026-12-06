@@ -415,14 +415,11 @@ internal class LauncherController(private val context: Context) {
                     "backups.import",
                     "backups.export",
                     "backups.delete",
-                    "mods.enable",
                     "mods.delete",
                     "textures.manage",
-                    "packs.apply",
                     "patches.toggle",
                     "patches.delete",
                     "runtime.download11",
-                    "workshop.download",
                     "controls.save",
                     "controls.packs.save",
                     "controls.packs.apply",
@@ -824,7 +821,7 @@ internal class LauncherController(private val context: Context) {
             reply(Result.failure(IllegalStateException("已有任务正在执行")))
             return
         }
-        if (gameRunning()) {
+        if (kind != "pack" && gameRunning()) {
             reply(Result.failure(IllegalStateException("游戏正在运行，请关闭游戏后导入")))
             return
         }
@@ -845,6 +842,7 @@ internal class LauncherController(private val context: Context) {
             ) {
                 "不支持的导入类型"
             }
+            val importedMods = linkedSetOf<String>()
             uris.forEachIndexed { index, uri ->
                 progress("正在读取文件 ${index + 1} / ${uris.size}…", -1)
                 val file = if (kind == "mod") mods.createImportTemp()
@@ -944,14 +942,14 @@ internal class LauncherController(private val context: Context) {
                                             })
                                     ?.substringBeforeLast('.')
                                     ?.take(80) ?: "导入的模组包"
-                            mods.importPack(file, displayName)
+                            importedMods.addAll(mods.importPack(file, displayName).getJSONArray("mods").strings())
                         }
                     }
                 } finally {
                     file.delete()
                 }
             }
-            true
+            if (kind == "pack") JSONArray(importedMods) else true
         }
     }
 

@@ -60,6 +60,7 @@ object GameRuntime {
         setEnvironment("TML_SERVER_CRYPTO", File(prepared.runtimeRoot, runtime.cryptoLibrary).absolutePath)
         val patchRepository = PatchRepository(File(context.filesDir, "patches"))
         setEnvironment("TML_MOBILE_PATCHES", patchRepository.enabledBuiltinIds().joinToString(","))
+        setEnvironment("TML_GAME_FRAME_RATE_CAP", preferences.getInt("gameFrameRateCap").toString())
         setEnvironment("TML_ANDROID_GAME_ROOT", prepared.workingDirectory)
         setEnvironment("TML_MOD_DEVELOPMENT_REFS", ModDevelopmentPack(context.filesDir).references.absolutePath)
         setEnvironment("TML_TMODLOADER_ASSEMBLY", prepared.tmlAssembly)
@@ -132,9 +133,10 @@ object GameRuntime {
         setEnvironment("FNA3D_OPENGL_FORCE_ES3", "1")
         setEnvironment("FNA3D_FORCE_DRIVER", "OpenGL")
         setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
-        applyRendererSelection(context, preferences)
+        val nativeSdl2 = context is app.com.tmlpocket.feature.game.Sdl2GameActivity
+        if (!nativeSdl2) applyRendererSelection(context, preferences)
         val rendererPlugin = preferences.optString("rendererPlugin", "native")
-        val textureMemorySaving = preferences.optBoolean("textureMemorySaving") &&
+        val textureMemorySaving = !nativeSdl2 && preferences.optBoolean("textureMemorySaving") &&
             (rendererPlugin == "native" || rendererPlugin == "vulkan")
         setEnvironment("TML_TEXTURE_MEMORY_SAVING", if (textureMemorySaving) "1" else "0")
         setEnvironment("TML_ASTC_ORIGINALS_ON_DISK", if (textureMemorySaving && preferences.optBoolean("textureOriginalsOnDisk", true)) "1" else "0")

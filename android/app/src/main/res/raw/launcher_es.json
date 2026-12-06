@@ -1,4 +1,8 @@
 {
+  "隐藏模组按键文字": "Ocultar texto del atajo",
+  "同时触发的模组按键": "Atajos de mods que se activan juntos",
+  "游戏帧率上限": "Límite de fotogramas por segundo en el juego",
+  "无限制": "Sin límite",
   "更多属性": "Más propiedades",
   "在游戏的自定义布局中选中控件，点「更多属性」即可调整。": "Selecciona un control en el editor del juego y toca «Más propiedades» para ajustarlo.",
   "删除所有记录": "Eliminar todos los registros",
@@ -2765,5 +2769,13 @@
   "Steam 无权下载资源库 {depot}：{detail}": "Steam denegó el acceso al depósito {depot} ({detail}).",
   "正在从 {source} 下载 {release}…": "Descargando {release} desde {source}…",
   "正在下载 {release} · {size}": "Descargando {release} · {size}",
-  "编译成功 · {detail}": "Compilación completada · {detail}"
+  "编译成功 · {detail}": "Compilación completada · {detail}",
+  "鼠标滚轮向上": "Rueda hacia arriba",
+  "鼠标滚轮向下": "Rueda hacia abajo",
+  "返回游戏": "Volver al juego",
+  "重新绑定": "Reasignar",
+  "合并为双倍大小": "Combinar al doble de tamaño",
+  "添加按钮": "Añadir botón",
+  "背包中可见性": "Visibilidad con el inventario abierto",
+  "使用预设默认值": "Usar el valor del perfil"
 }

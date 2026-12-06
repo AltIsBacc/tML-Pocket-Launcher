@@ -321,7 +321,7 @@ internal static class MobileJoystickLayout
 			var skin = skins.Find(c => c.Kind == MobileCustomControlKind.Button && c.Action == button.Action);
 			if (skin != null)
 				layout.Buttons[i] = new(button.Action, button.TextureName, button.Center, button.Radius,
-					skin.Id, customTexture: skin.CustomTexture, appearance: skin.Appearance, name: skin.Name, showInInventory: skin.ShowInInventory);
+					skin.Id, customTexture: skin.CustomTexture, appearance: skin.Appearance, name: skin.Name, showInInventory: skin.ShowInInventory, customControl: skin);
 		}
 		var sticks = layout.Sticks.Select(stick => {
 			var skin = skins.Find(c => c.Kind == MobileCustomControlKind.Joystick && c.JoystickRole == stick.Role);
@@ -353,11 +353,12 @@ internal static class MobileJoystickLayout
 			radius *= buttonScale;
 			if (control.Launcher != null) {
 				var actionForButton = control.Launcher.Flag("nativeButton") && control.Launcher.Type == "button"
+					&& control.Launcher.String("keycode") == "ACTION_" + control.Action
 					? control.Action : MobileControlAction.LauncherControl;
 				if (control.Launcher.Flag("isVisible", true)) buttons.Add(new MobileControlButton(actionForButton, "", center, radius, control.Id,
 					modKeybind: control.ModKeybind, keyboardKey: control.KeyboardKey,
 					launcher: control.Launcher, dimensions: control.Launcher.Dimensions(height, control.Size) * buttonScale, customTexture: control.CustomTexture, name: control.Name,
-					showInInventory: control.ShowInInventory));
+					showInInventory: control.ShowInInventory, customControl: control));
 				continue;
 			}
 			if (control.Kind == MobileCustomControlKind.Joystick) {
@@ -384,7 +385,7 @@ internal static class MobileJoystickLayout
 			buttons.Add(new MobileControlButton(action, textureName, center, buttonRadius, control.Id,
 				control.Kind == MobileCustomControlKind.RadialMenu ? control.RadialActions : null, control.ModKeybind, control.RadialModKeybinds,
 				keyboardKey: control.KeyboardKey, radialKeyboardKeys: control.RadialKeyboardKeys, customTexture: control.CustomTexture,
-				appearance: control.Appearance, name: control.Name, showInInventory: control.ShowInInventory));
+				appearance: control.Appearance, name: control.Name, showInInventory: control.ShowInInventory, customControl: control));
 		}
 
 		if (!buttons.Exists(button => button.Action == MobileControlAction.PerformanceDisplay))

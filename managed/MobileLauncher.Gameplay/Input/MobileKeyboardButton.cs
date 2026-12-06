@@ -45,7 +45,7 @@ internal static class MobileKeyboardButton
             Vector2 center = MobileJoystickLayout.GetCustomControlCenter(control, width, height, radius);
             var button = new MobileControlButton(MobileControlAction.ShowKeyboard, control.TextureName,
                 center, radius, control.Id, launcher: launcher, dimensions: launcher?.Dimensions(height, control.Size) ?? default,
-                customTexture: control.CustomTexture, showInInventory: control.ShowInInventory);
+                customTexture: control.CustomTexture, appearance: control.Appearance, showInInventory: control.ShowInInventory, customControl: control);
             if (IsVisible(button)) buttons.Add(button);
         }
         if (buttons.Count == 0) return;
@@ -55,7 +55,7 @@ internal static class MobileKeyboardButton
             Color color = Color.White * config.Opacity;
             foreach (var button in buttons) {
                 if (button.Launcher != null) LauncherControlArtwork.Draw(batch, button, color);
-                else if (!CustomControlTextures.Draw(batch, button.CustomTexture, button.Center, new Vector2(button.Radius * 2), color))
+                else if (!LauncherControlArtwork.DrawGameButton(batch, button, color, false) && !CustomControlTextures.Draw(batch, button.CustomTexture, button.Center, new Vector2(button.Radius * 2), LauncherControlArtwork.TextureTint(button.Appearance, color)))
                     MobileControlArtwork.DrawButton(batch, button.Action, button.Center, button.Radius, color, textureName: button.TextureName);
             }
         }

@@ -188,7 +188,7 @@ internal fun ControlCanvas(
                                                     position(y + pan.y / pxHeight),
                                                     (node.scale * zoom).coerceIn(
                                                         if (hud) .5f else .35f,
-                                                        2f,
+                                                        if (hud) 2f else 3.5f,
                                                     ),
                                                 )
                                             }
@@ -298,6 +298,7 @@ private fun ControlFace(c: JSONObject, label: String, textures: JSONObject?, opa
             data?.optBoolean("paintOverTexture") != true && it.isNotBlank()
         }
     val action = c.index("Action", gameActions)
+    val modButton = c.modButtonName() != null || (c.kind == 1 && gameActions[action] == "ModKeybind")
     val texture = c.optString("TextureName").ifBlank { data?.optString("nativeTexture").orEmpty() }
     val source = custom ?: textures?.optString(texture)?.takeIf(String::isNotBlank)
     val role = c.index("JoystickRole", stickRoles)
@@ -351,7 +352,7 @@ private fun ControlFace(c: JSONObject, label: String, textures: JSONObject?, opa
                             CircleShape,
                         )
                 )
-            else
+            else if (!modButton)
                 Text(
                     if (action == 39) "‹" else if (action == 40) "›" else label,
                     fontSize = (maxHeight.value / 3).coerceIn(5f, 16f).sp,
@@ -361,6 +362,8 @@ private fun ControlFace(c: JSONObject, label: String, textures: JSONObject?, opa
                             .copy(alpha = (data?.num("textOpacity", .9f) ?: .9f).coerceIn(0f, 1f)),
                 )
         }
+        if (modButton && !c.optBoolean("HideModKeybindLabel"))
+            Text(label, color = Color.White, fontSize = (maxHeight.value / 3).coerceIn(5f, 16f).sp, maxLines = 2)
         if (data != null)
             Box(
                 Modifier.fillMaxSize()
