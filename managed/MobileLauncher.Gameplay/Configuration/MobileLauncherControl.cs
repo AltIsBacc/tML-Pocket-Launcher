@@ -12,6 +12,10 @@ public sealed class MobileLauncherControl
 {
 	private static long nextRenderId;
 	internal readonly long RenderId = System.Threading.Interlocked.Increment(ref nextRenderId);
+	internal long SurfaceRevision { get; private set; }
+	internal void InvalidateSurface() => SurfaceRevision++;
+	internal bool GameArtwork => Flag("gameArtwork");
+	internal bool GameSurface => GameArtwork && !Flag("customShape");
 	public JObject Data { get; set; } = new();
 	public MobileLauncherControl Clone() => new() { Data = (JObject)Data?.DeepClone() };
 	internal string Type => String("type", "button");
@@ -26,6 +30,8 @@ public sealed class MobileLauncherControl
 		Vector2 local = Local(point, center);
 		Vector2 uv = local / dimensions + new Vector2(.5f);
 		if (uv.X < 0 || uv.Y < 0 || uv.X > 1 || uv.Y > 1) return false;
+		if (GameArtwork && Type == "button" && String("shape") == "CIRCLE")
+			return Vector2.DistanceSquared(uv, new Vector2(.5f)) <= .25f;
 		if (String("shape") == "CIRCLE" || Type is "joystick" or "radialmenu")
 			return local.LengthSquared() <= MathF.Pow(Math.Min(dimensions.X, dimensions.Y) / 2, 2);
 		if (String("shape") == "POLYGON" && Data["polygonPoints"] is JArray points && points.Count >= 3) {

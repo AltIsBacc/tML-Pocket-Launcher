@@ -101,7 +101,7 @@ internal class MobileControlsSettings(val userData: File) {
         }
         private val SUPPORTED_TYPES = setOf("joystick", "button", "radialmenu", "touchpad")
         private val SUPPORTED_KINDS = SUPPORTED_TYPES + setOf("0", "1", "2", "4")
-        private val REMOVED_BINDINGS = setOf("SPECIAL_TOUCHPAD_RIGHT_BUTTON", "MOUSE_WHEEL_UP", "MOUSE_WHEEL_DOWN")
+        private val REMOVED_BINDINGS = setOf("SPECIAL_TOUCHPAD_RIGHT_BUTTON")
         private val CONTROL_FIELDS = setOf(
             "ControlLayout", "ActiveCustomPresetIndex", "CustomPresets", "ControlScale",
             "LeftStickOffsetX", "LeftStickOffsetY", "RightStickOffsetX", "RightStickOffsetY",

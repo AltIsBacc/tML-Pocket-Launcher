@@ -217,12 +217,10 @@ public partial class MobileInventorySystem
 
 	private void CancelInventoryGesture()
 	{
-		FinishCraft();
 		lastTappedSlot = null;
 		lastTappedItem = null;
 		selectedShopSlot = selectedShopNpc = -1;
 		selectedShopStock = null;
-		EndShopCooldown();
 		repeatingOutput = null;
 		inventoryToolsOpen = false;
 		infoPanelOpen = false;

@@ -111,7 +111,7 @@ public sealed class MobileTextInputSystem : MobileSystem
         if (AutoInput && PlayerInput.WritingText) ObserveField();
         // Vanilla chat also calls HandleIME while no chat is open. A mod may
         // draw its active field later in the same frame; keep its composition alive.
-        if (AutoInput && !PlayerInput.WritingText && (RecentField || fnaField)) return;
+        if (!PlayerInput.WritingText && (manualKeyboard || AutoInput && (RecentField || fnaField))) return;
         orig(game);
     }
 
@@ -122,6 +122,13 @@ public sealed class MobileTextInputSystem : MobileSystem
         lastReadFrame = inputFrame;
         readByField = true;
         if (!started || retryOnFieldSignal) OpenSession(default);
+        else if (!TextInputEXT.IsTextInputActive()) {
+            // A stop can leave the Android session open. Restore text events
+            // without explicitly reopening a keyboard the user may have dismissed.
+            managingFna = true;
+            try { TextInputEXT.StartTextInput(); }
+            finally { managingFna = false; }
+        }
     }
 
     private static void StartFnaInput(Action original)
@@ -136,12 +143,15 @@ public sealed class MobileTextInputSystem : MobileSystem
     {
         if (!managingFna && fnaField) {
             fnaField = false;
-            if (owner == null && !RecentField && !HasNativeTextField) { Stop(); return; }
+            if (!manualKeyboard && owner == null && !RecentField && !HasNativeTextField) { Stop(); return; }
         }
+        if (!managingFna && manualKeyboard && Platform.Get<IImeService>().IsEnabled) return;
         original();
     }
 
-    private static void OpenSession(Rectangle bounds)
+    private const int ManualImeRequest = 3;
+
+    private static void OpenSession(Rectangle bounds, bool manualRequest = false)
     {
         retryOnFieldSignal = false;
         if (bounds.Width > 0) TextInputEXT.SetInputRectangle(bounds);
@@ -153,7 +163,7 @@ public sealed class MobileTextInputSystem : MobileSystem
         }
         finally { managingFna = false; }
         // SDL can collect text while GameActivity still requires an explicit show request.
-        started = SetImeVisible(2) >= 0;
+        started = SetImeVisible(manualRequest ? ManualImeRequest : 2) >= 0;
     }
 
     internal static void Focus(object field, Rectangle bounds = default)
@@ -179,15 +189,9 @@ public sealed class MobileTextInputSystem : MobileSystem
 
     internal static void ShowKeyboard()
     {
-        // Open chat when playing without a focused text field so the IME has a recipient.
-        if (owner == null && !HasNativeTextField && !RecentField && !fnaField && !PlayerInput.WritingText && !MobileExternalUiSystem.HasAnyForeignPanels
-            && !Main.gameMenu && !Main.ingameOptionsWindow && !Main.inFancyUI && !Main.mapFullscreen
-            && !Main.playerInventory && !Main.LocalPlayer.dead)
-            Main.OpenPlayerChat();
-
+        // Manual input belongs to the current game screen, even when no field has focus.
         manualKeyboard = true;
-        PlayerInput.WritingText = true;
-        OpenSession(default);
+        OpenSession(default, manualRequest: true);
     }
 
     private static bool HasNativeTextField => Main.drawingPlayerChat || Main.editSign || Main.editChest
@@ -222,7 +226,8 @@ public sealed class MobileTextInputSystem : MobileSystem
     {
         if (Main.dedServ) return;
         inputFrame++;
-        if (TakeKeyboardRequest() != 0 && Main.hasFocus) ShowKeyboard();
+        // Do not consume the request while the Game Tools dialog is giving focus back.
+        if (Main.hasFocus && TakeKeyboardRequest() != 0) ShowKeyboard();
         manualKeyboard = manualKeyboard && Platform.Get<IImeService>().IsEnabled;
         bool autoKeyboard = MobileJoystickConfig.Instance?.EnableMobileControls == true && AutoImeEnabled;
         if (!autoKeyboard && !manualKeyboard) { owner = null; readByField = false; Stop(); return; }

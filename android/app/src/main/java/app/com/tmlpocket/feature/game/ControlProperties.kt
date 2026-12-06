@@ -30,6 +30,7 @@ internal fun ControlProperties(
     aspect: Float,
     sizeRatio: Float,
     grouped: Boolean,
+    modKeys: List<String> = emptyList(),
     update: (JSONObject) -> Unit,
 ) {
     val saved = c.launcherData
@@ -52,13 +53,13 @@ internal fun ControlProperties(
                 "height" to bounds.height / (size * sizeRatio),
             )
     fun change(vararg values: Pair<String, Any?>) = update(c.merged(*values))
-    fun launcher(vararg changes: Pair<String, Any?>) {
+    fun withLauncher(vararg changes: Pair<String, Any?>): JSONObject {
         val next = data.merged(*changes)
         val binding = next.optString("keycode")
         val action = gameActions.indexOf(binding.removePrefix("ACTION_"))
         val nativeButton = kind == 1 && action >= 0 && !next.optBoolean("isToggle")
         next.put("nativeButton", nativeButton)
-        change(
+        return c.merged(
             "Action" to if (nativeButton) action else 32,
             "Launcher" to (c.optJSONObject("Launcher") ?: JSONObject()).merged("Data" to next),
             "X" to
@@ -69,6 +70,7 @@ internal fun ControlProperties(
                 else c.num("Y", .5f),
         )
     }
+    fun launcher(vararg changes: Pair<String, Any?>) = update(withLauncher(*changes))
     fun paint(vararg values: Pair<String, Any?>) {
         if (saved != null) launcher(*values, "paintOverTexture" to true)
         else
@@ -95,32 +97,46 @@ internal fun ControlProperties(
                 c.optString("KeyboardKey"),
                 c.optString("ModKeybind"),
             )
-    if (!data.has("keycode") && saved == null) data.put("keycode", binding)
+    if (saved == null) data.put("keycode", binding)
     fun bind(value: String) {
-        when {
-            saved != null -> launcher("keycode" to value)
+        val next = when {
+            saved != null -> withLauncher("keycode" to value)
             value.startsWith("NATIVE_KEYBOARD_") ->
-                change("Action" to 33, "KeyboardKey" to value.removePrefix("NATIVE_KEYBOARD_"))
+                c.merged("Action" to 33, "KeyboardKey" to value.removePrefix("NATIVE_KEYBOARD_"))
             value.startsWith("ACTION_") ->
-                change("Action" to gameActions.indexOf(value.removePrefix("ACTION_")))
-            value == "UNKNOWN" -> change("Action" to 22)
-            else -> launcher("keycode" to value)
+                c.merged("Action" to gameActions.indexOf(value.removePrefix("ACTION_")))
+            value == "UNKNOWN" -> c.merged("Action" to 22)
+            else -> withLauncher("keycode" to value)
         }
+        update(next.merged("AdditionalModKeybinds" to null))
     }
     HorizontalDivider()
-    LibraryField(ui.t("控件名称"), data.optString("name", c.controlName(ui))) {
-        if (saved != null) change("Name" to it.take(64), "Launcher" to c.getJSONObject("Launcher").merged("Data" to saved.merged("name" to it.take(64)))) else change("Name" to it.take(64))
+    val modButton = kind == 1 && (isModTrigger(binding) || binding == "ACTION_ModKeybind")
+    val displayName = if (modButton) c.optString("Name").takeUnless { c.isNull("Name") }.orEmpty() else c.controlName(ui)
+    var nameField by remember(c.optString("Id")) {
+        mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(displayName))
     }
+    OutlinedTextField(value = nameField, label = { Text(ui.t("控件名称")) },
+        placeholder = { Text(c.controlName(ui)) }, singleLine = true, modifier = Modifier.fillMaxWidth(), onValueChange = {
+        if (it.text.length <= 64) {
+            nameField = it
+            if (it.text != displayName) {
+                if (saved == null) change("Name" to it.text)
+                else change("Name" to it.text, "Launcher" to c.getJSONObject("Launcher").merged("Data" to saved.merged("name" to it.text)))
+            }
+        }
+    })
     if (kind == 1) {
         ControlKeyMapping(ui, ui.t("按键映射"), binding, ::bind)
-        if (binding == "ACTION_ModKeybind" || binding.startsWith("TRIGGER_")) {
-            LibraryField(
-                ui.t("模组按键标识"),
-                if (binding.startsWith("TRIGGER_")) binding.removePrefix("TRIGGER_")
-                else c.optString("ModKeybind"),
-            ) {
-                if (saved != null) launcher("keycode" to "TRIGGER_" + it)
-                else change("ModKeybind" to it)
+        ModBindingPicker(ui, modKeys, binding, c.optJSONArray("AdditionalModKeybinds").storeStrings()) { selected ->
+            val primary = selected.firstOrNull()
+            val next = if (saved == null) c.merged("Action" to if (primary == null) 22 else 31, "ModKeybind" to primary.orEmpty())
+                else withLauncher("keycode" to (primary?.let { "TRIGGER_" + it } ?: "UNKNOWN"))
+            update(next.merged("AdditionalModKeybinds" to JSONArray(selected.drop(1))))
+        }
+        if (modButton) {
+            ControlToggle(ui.t("隐藏模组按键文字"), c.optBoolean("HideModKeybindLabel")) {
+                change("HideModKeybindLabel" to it)
             }
         }
         LibraryChoice(
@@ -203,8 +219,31 @@ internal fun ControlProperties(
         ControlToggle(ui.t("游戏中可见"), data.optBoolean("isVisible", true)) {
             launcher("isVisible" to it)
         }
-        if (kind == 1) ControlToggle(ui.t("点按切换按下状态"), data.optBoolean("isToggle", false)) {
-            launcher("isToggle" to it)
+        if (kind == 1) {
+            LibraryChoice(
+                ui.t("背包中可见性"),
+                when (c.opt("ShowInInventory")) {
+                    true -> "show"
+                    false -> "hide"
+                    else -> "default"
+                },
+                listOf(
+                    "default" to ui.t("使用预设默认值"),
+                    "show" to ui.t("显示"),
+                    "hide" to ui.t("隐藏"),
+                ),
+            ) { choice ->
+                when (choice) {
+                    "show" -> change("ShowInInventory" to true)
+                    "hide" -> change("ShowInInventory" to false)
+                    "default" -> update(c.merged("ShowInInventory" to JSONObject.NULL).apply {
+                        remove("ShowInInventory")
+                    })
+                }
+            }
+            ControlToggle(ui.t("点按切换按下状态"), data.optBoolean("isToggle", false)) {
+                launcher("isToggle" to it)
+            }
         }
     }
     if (kind == 0) {
@@ -265,22 +304,26 @@ internal fun ControlProperties(
             launcher("sectorCount" to it.roundToInt(), "sectors" to JSONArray(sectors))
         }
         sectors.forEachIndexed { index, sector ->
+            val additional = c.optJSONArray("RadialAdditionalModKeybinds")
+            fun bindSector(code: String, extra: List<String>) {
+                val entries = JSONArray(sectors.mapIndexed { i, entry -> if (i == index) entry.merged("keycode" to code) else entry })
+                val next = withLauncher("sectorCount" to count, "sectors" to entries)
+                val groups = JSONArray(List(additional?.length() ?: 0) { additional!!.get(it) })
+                groups.put(index, JSONArray(extra))
+                update(next.merged("RadialAdditionalModKeybinds" to groups))
+            }
             ControlKeyMapping(
                 ui,
                 ui.t("扇区 {number} 绑定").replace("{number}", "${index+1}"),
                 sector.optString("keycode"),
             ) { value ->
-                launcher(
-                    "sectorCount" to count,
-                    "sectors" to
-                        JSONArray(
-                            sectors.mapIndexed { i, entry ->
-                                if (i == index) entry.merged("keycode" to value) else entry
-                            }
-                        ),
-                )
+                bindSector(value, emptyList())
+            }
+            ModBindingPicker(ui, modKeys, sector.optString("keycode"), additional?.optJSONArray(index).storeStrings()) { selected ->
+                bindSector(selected.firstOrNull()?.let { "TRIGGER_" + it } ?: "UNKNOWN", selected.drop(1))
             }
         }
+        ControlToggle(ui.t("隐藏模组按键文字"), c.optBoolean("HideModKeybindLabel")) { change("HideModKeybindLabel" to it) }
     }
     if (kind != 2) {
         ControlRange(ui.t("边框宽度"), data.num("strokeWidth", 1.5f), 0f..12f) {
@@ -312,7 +355,10 @@ internal fun ControlProperties(
             }
     }
     if (!grouped) {
-        ControlRange(ui.t("单个控件大小"), size, .35f..2f) { change("Size" to it) }
+        LibraryActions {
+            for (factor in listOf(1, 2)) LibraryButton("${factor}×") { change("Size" to factor) }
+        }
+        ControlRange(ui.t("单个控件大小"), size, .35f..3.5f) { change("Size" to it) }
         ControlRange(ui.t("控件横向位置"), c.num("X", .5f), 0f..1f) { change("X" to it) }
         ControlRange(ui.t("控件纵向位置"), c.num("Y", .5f), 0f..1f) { change("Y" to it) }
     }
@@ -327,6 +373,32 @@ internal fun ControlProperties(
             )
     }
 
+}
+
+private fun isModTrigger(code: String) = code.startsWith("TRIGGER_") && '/' in code
+
+@Composable
+private fun ModBindingPicker(ui: ControlUi, registered: List<String>, binding: String, extra: List<String>, save: (List<String>) -> Unit) {
+    val initial = if (isModTrigger(binding)) (listOf(binding.removePrefix("TRIGGER_")) + extra).distinct() else emptyList()
+    var open by remember { mutableStateOf(false) }
+    val title = ui.t("同时触发的模组按键")
+    LibraryButton(if (initial.isEmpty()) title else title + " · " + initial.joinToString(" + ") { it.substringAfter('/') }) { open = true }
+    if (open) ControlPanel(ui, title, { open = false }) {
+        var selected by remember { mutableStateOf(initial) }
+        if (registered.isEmpty()) {
+            var entry by remember { mutableStateOf("") }
+            LibraryField(ui.t("模组按键标识"), entry) { entry = it }
+            val key = entry.trim()
+            LibraryButton(ui.t("添加"), key.substringBefore('/').isNotBlank() && key.substringAfter('/', "").isNotBlank() && key !in selected) {
+                selected = selected + key
+                entry = ""
+            }
+        }
+        (registered + initial + selected).distinct().forEach { key ->
+            ControlToggle(key, key in selected) { enabled -> selected = if (enabled) selected + key else selected - key }
+        }
+        LibraryButton(ui.t("确定"), initial.isNotEmpty() || selected.isNotEmpty()) { save(selected); open = false }
+    }
 }
 
 @Composable

@@ -1,4 +1,5 @@
 using System;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using MonoMod.RuntimeDetour;
 using Terraria;
@@ -14,20 +15,51 @@ internal static class MobileMouseButtons
 	private static Buttons active, previous;
 	private static Buttons heldControlButtons;
 	private static bool maskTouchLeft;
+	private static bool worldRightSnapshot;
+	private static int wheelOffset;
+	private static bool readingPhysicalInput;
+
+	internal static void EndPhysicalInput() => readingPhysicalInput = false;
+
+	internal static void Scroll(int delta)
+	{
+		wheelOffset = unchecked(wheelOffset + delta);
+		PlayerInput.ScrollWheelDelta += delta;
+		PlayerInput.ScrollWheelDeltaForUI += delta;
+	}
+	private static Vector2? lastPointer, controlPointer;
+	internal static Vector2 LastPointer => lastPointer ?? new Vector2(PlayerInput.MouseInfoOld.X, PlayerInput.MouseInfoOld.Y);
+
+	internal static void RememberPointer()
+	{
+		if (!MobileJoystickInput.HasAnyControlTouch && controlPointer == null)
+			lastPointer = new Vector2(PlayerInput.MouseInfo.X, PlayerInput.MouseInfo.Y);
+	}
+
+	internal static void PositionPointer(Vector2 point)
+	{
+		lastPointer = controlPointer = point;
+		PlayerInput.MouseX = (int)point.X;
+		PlayerInput.MouseY = (int)point.Y;
+		PlayerInput.MouseInfo = Merge(PlayerInput.MouseInfo, active);
+		MobileWorldInteraction.SetPointer(point);
+	}
 
 	internal static IDisposable Install()
 		=> new Hook(typeof(Mouse).GetMethod(nameof(Mouse.GetState), Type.EmptyTypes),
 			(Func<Func<MouseState>, MouseState>)ReadMouse);
 
-	internal static void BeginFrame() { previous = active; active = Buttons.None; maskTouchLeft = false; }
-	internal static void Reset() { active = previous = heldControlButtons = Buttons.None; maskTouchLeft = false; }
+	internal static void BeginFrame() { readingPhysicalInput = true; previous = active; active = Buttons.None; controlPointer = null; maskTouchLeft = worldRightSnapshot = false; }
+	internal static void Reset() { active = previous = heldControlButtons = Buttons.None; controlPointer = lastPointer = null; maskTouchLeft = worldRightSnapshot = false; }
 
-	private static MouseState ReadMouse(Func<MouseState> original) => Merge(original(), active);
+	private static Buttons SnapshotButtons => active | (worldRightSnapshot ? Buttons.Right : Buttons.None);
+	private static MouseState ReadMouse(Func<MouseState> original)
+		=> Merge(original(), SnapshotButtons, readingPhysicalInput ? 0 : wheelOffset);
 
-	internal static MouseState Merge(MouseState state, Buttons buttons)
+	internal static MouseState Merge(MouseState state, Buttons buttons, int wheel = 0)
 	{
-		if (buttons == Buttons.None && !maskTouchLeft) return state;
-		return new MouseState(state.X, state.Y, state.ScrollWheelValue,
+		if (buttons == Buttons.None && !maskTouchLeft && controlPointer == null && wheel == 0) return state;
+		return new MouseState((int)(controlPointer?.X ?? state.X), (int)(controlPointer?.Y ?? state.Y), unchecked(state.ScrollWheelValue + wheel),
 			(buttons & Buttons.Left) != 0 ? ButtonState.Pressed
 				: maskTouchLeft ? ButtonState.Released : state.LeftButton,
 			(buttons & Buttons.Middle) != 0 ? ButtonState.Pressed : state.MiddleButton,
@@ -47,10 +79,13 @@ internal static class MobileMouseButtons
 		active = heldControlButtons | (middle ? Buttons.Middle : Buttons.None) | (both ? Buttons.Left | Buttons.Right : Buttons.None);
 		// SDL can keep reporting its primary touch as a left click while another HUD finger remains.
 		maskTouchLeft = MobileTrackpad.EmulatesTouchMouse && MobileJoystickInput.CanUseWorldItem
-			&& (MobileJoystickInput.HasAnyControlTouch || previous != Buttons.None)
+			&& (MobileJoystickInput.HasAnyControlTouch || MobileJoystickInput.SuppressReleasedAimMouse || previous != Buttons.None)
 			&& !PlayerInput.Triggers.Current.MouseLeft;
-		if ((active | previous) == Buttons.None && !maskTouchLeft) return;
-		PlayerInput.MouseInfo = Merge(PlayerInput.MouseInfo, active);
+		// World interaction already publishes the logical right-click edges, including repeats.
+		// Mirror the hold only in the mouse snapshots so those edges are not recomputed.
+		worldRightSnapshot = MobileWorldInteraction.RightControlHeld;
+		if ((SnapshotButtons | previous) == Buttons.None && !maskTouchLeft) return;
+		PlayerInput.MouseInfo = Merge(PlayerInput.MouseInfo, SnapshotButtons);
 		if (((active | previous) & Buttons.Left) != 0)
 			MergeTrigger("MouseLeft", "Mouse1", Buttons.Left, ref Main.mouseLeft, ref Main.mouseLeftRelease);
 		if (((active | previous) & Buttons.Right) != 0)

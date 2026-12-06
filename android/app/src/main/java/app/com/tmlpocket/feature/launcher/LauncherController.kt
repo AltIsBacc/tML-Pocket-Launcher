@@ -7,11 +7,13 @@ import android.content.pm.PackageInfo
 import android.content.res.Resources
 import android.telephony.TelephonyManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import app.com.tmlpocket.core.runtime.AssetBootstrap
+import app.com.tmlpocket.core.runtime.GameRuntime
 import app.com.tmlpocket.feature.game.GameCrashReports
 import app.com.tmlpocket.feature.files.FileBrowserAccess
 import app.com.tmlpocket.feature.installation.GamePackageInstaller
@@ -126,6 +128,40 @@ internal class LauncherController(private val context: Context) {
     private fun currentPreferences(): JSONObject =
         cachedPreferences ?: settings.read().also { cachedPreferences = it }
 
+    private fun deviceInfoJson(): JSONObject {
+        val info = ActivityManager.MemoryInfo()
+        val totalBytes = runCatching {
+            val am = context.getSystemService(ActivityManager::class.java) ?: return@runCatching 0L
+            am.getMemoryInfo(info)
+            info.totalMem
+        }.getOrDefault(0L)
+        val manufacturer = Build.MANUFACTURER.orEmpty().trim()
+        val rawModel = Build.MODEL.orEmpty().trim()
+        val model = when {
+            manufacturer.isEmpty() -> rawModel
+            rawModel.isEmpty() -> manufacturer
+            rawModel.startsWith(manufacturer, ignoreCase = true) -> rawModel
+            else -> "$manufacturer $rawModel"
+        }
+        val soc = if (Build.VERSION.SDK_INT >= 31) {
+            Build.SOC_MODEL.orEmpty().trim().takeIf { it.isNotEmpty() && !it.equals(Build.UNKNOWN, ignoreCase = true) }
+                ?: Build.HARDWARE.orEmpty().trim()
+        } else {
+            Build.HARDWARE.orEmpty().trim()
+        }
+        return JSONObject()
+            .put("model", model)
+            .put("soc", soc)
+            .put("cpuCores", Runtime.getRuntime().availableProcessors())
+            .put("androidVersion", Build.VERSION.RELEASE.orEmpty())
+            .put("sdkInt", Build.VERSION.SDK_INT)
+            .put("is64Bit", android.os.Process.is64Bit())
+            .put("totalRamMiB", totalBytes / (1024L * 1024L))
+            .put("availableRamMiB", info.availMem / (1024L * 1024L))
+            .put("autoHeapLimitMiB", GameRuntime.autoManagedHeapLimitMiB(totalBytes))
+            .put("safeMaxHeapLimitMiB", GameRuntime.safeMaxManagedHeapLimitMiB(totalBytes))
+    }
+
     fun snapshot(): JSONObject {
         val result = JSONObject()
         for (key in data.keys()) result.put(key, data.get(key))
@@ -151,6 +187,7 @@ internal class LauncherController(private val context: Context) {
             .put("dotnetRuntimes", JSONArray(DotnetRuntime.supported.map { it.major }))
             .put("renderers", rendererOptionsJson())
             .put("deviceTotalRamMiB", deviceTotalRamMiB)
+            .put("deviceInfo", deviceInfoJson())
             .put("protocol", 1)
     }
 
@@ -415,14 +452,11 @@ internal class LauncherController(private val context: Context) {
                     "backups.import",
                     "backups.export",
                     "backups.delete",
-                    "mods.enable",
                     "mods.delete",
                     "textures.manage",
-                    "packs.apply",
                     "patches.toggle",
                     "patches.delete",
                     "runtime.download11",
-                    "workshop.download",
                     "controls.save",
                     "controls.packs.save",
                     "controls.packs.apply",
@@ -824,7 +858,7 @@ internal class LauncherController(private val context: Context) {
             reply(Result.failure(IllegalStateException("已有任务正在执行")))
             return
         }
-        if (gameRunning()) {
+        if (kind != "pack" && gameRunning()) {
             reply(Result.failure(IllegalStateException("游戏正在运行，请关闭游戏后导入")))
             return
         }
@@ -845,6 +879,7 @@ internal class LauncherController(private val context: Context) {
             ) {
                 "不支持的导入类型"
             }
+            val importedMods = linkedSetOf<String>()
             uris.forEachIndexed { index, uri ->
                 progress("正在读取文件 ${index + 1} / ${uris.size}…", -1)
                 val file = if (kind == "mod") mods.createImportTemp()
@@ -944,14 +979,14 @@ internal class LauncherController(private val context: Context) {
                                             })
                                     ?.substringBeforeLast('.')
                                     ?.take(80) ?: "导入的模组包"
-                            mods.importPack(file, displayName)
+                            importedMods.addAll(mods.importPack(file, displayName).getJSONArray("mods").strings())
                         }
                     }
                 } finally {
                     file.delete()
                 }
             }
-            true
+            if (kind == "pack") JSONArray(importedMods) else true
         }
     }
 

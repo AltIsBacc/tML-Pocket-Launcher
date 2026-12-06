@@ -269,6 +269,7 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
     // Touch events
     @Override
     public boolean onTouch(View v, MotionEvent event) {
+        SDLActivity.mSingleton.observeSurfaceTouch(event);
         /* Ref: http://developer.android.com/training/gestures/multi.html */
         int touchDevId = event.getDeviceId();
         final int pointerCount = event.getPointerCount();
@@ -311,8 +312,6 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
                 int buttonState = (event.getButtonState() >> 4) | (1 << (toolType == MotionEvent.TOOL_TYPE_STYLUS ? 0 : 30));
 
                 SDLActivity.onNativePen(pointerId, buttonState, action, x, y, p);
-            } else if (convertGesture) {
-                onMouseFinger(event, i, action);
             } else { // MotionEvent.TOOL_TYPE_FINGER or MotionEvent.TOOL_TYPE_UNKNOWN
                 pointerId = event.getPointerId(i);
                 x = getNormalizedX(event.getX(i));
@@ -324,7 +323,9 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
                     p = 1.0f;
                 }
 
+                // Keep all fingers visible to gameplay; mouse emulation mirrors only the first finger.
                 SDLActivity.onNativeTouch(touchDevId, pointerId, action, x, y, p);
+                if (convertGesture) onMouseFinger(event, i, action);
             }
 
             // Non-primary up/down

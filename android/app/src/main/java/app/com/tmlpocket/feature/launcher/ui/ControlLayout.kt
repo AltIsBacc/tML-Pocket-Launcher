@@ -14,7 +14,7 @@ internal val gameActions =
     """Jump Grapple Heal Mana Buff Mount SmartInteract SmartCursor AimModeToggle TargetLockToggle Interact UseItem Inventory Map MapStyle Settings Chat ZoomIn ZoomOut QuickPotions Zoom RadialMenu Unbound SwapUseInteract CycleUseProfile QuickMount AutoSelect Loadout1 Loadout2 Loadout3 SwitchLoadout ModKeybind LauncherControl KeyboardKey ToggleGameControls MapAlphaCycle TogglePointerMode PerformanceDisplay ShowKeyboard PreviousHotbarSlot NextHotbarSlot MouseMiddle MouseLeftAndRight"""
         .split(" ")
 internal val actionLabels =
-    "跳跃|钩爪|治疗|魔力|增益|坐骑|智能互动|智能光标|瞄准模式|锁定|互动|使用物品|背包|地图|地图样式|设置|聊天|放大|缩小|药水|缩放|轮盘|无绑定|使用／互动|切换使用模式|快速坐骑|自动选择|装备配置 1|装备配置 2|装备配置 3|切换装备配置|模组按键|扩展控件|键盘按键|隐藏／显示游戏控制|循环地图透明度|切换触屏和鼠标|性能显示|弹出输入法|快捷栏上一格|快捷栏下一格|鼠标中键|鼠标左右键同按"
+    "跳跃|钩爪|治疗|魔力|增益|坐骑|智能互动|智能光标|瞄准模式|锁定|互动|使用物品|背包|地图|地图样式|设置|聊天|放大|缩小|药水|缩放|轮盘|无绑定|使用／互动|切换使用模式|快速坐骑|自动选择|装备配置 1|装备配置 2|装备配置 3|切换装备配置|模组按键|扩展控件|键盘按键|隐藏／显示游戏控制|循环地图透明度|切换触屏和鼠标|性能显示|弹出输入法|鼠标滚轮向上|鼠标滚轮向下|鼠标中键|鼠标左右键同按"
         .split('|')
 private val controlKinds = mapOf("Joystick" to 0, "Button" to 1, "RadialMenu" to 2, "Touchpad" to 4)
 internal val stickRoles = listOf("Move", "Aim", "Grapple", "Unbound")
@@ -39,7 +39,7 @@ internal val JSONObject.paint
 internal val JSONObject.kind
     get() = optString("Kind").let { controlKinds[it] ?: it.toIntOrNull()?.takeIf(controlKinds.values::contains) ?: 1 }
 
-private fun JSONObject.modButtonName(): String? {
+internal fun JSONObject.modButtonName(): String? {
     if (kind != 1) return null
     val code = launcherData?.optString("keycode").orEmpty()
     val key = when {
@@ -47,12 +47,12 @@ private fun JSONObject.modButtonName(): String? {
         gameActions[index("Action", gameActions)] == "ModKeybind" -> optString("ModKeybind")
         else -> return null
     }
-    return optString("Name").trim().ifBlank { key.substringAfter('/').ifBlank { key } }.takeIf(String::isNotBlank)
+    return (if (isNull("Name")) "" else getString("Name")).trim().ifBlank { key.substringAfter('/').ifBlank { key } }.takeIf(String::isNotBlank)
 }
 
 internal fun JSONObject.controlName(ui: ControlUi): String =
     modButtonName() ?: launcherData?.optString("name")?.takeIf(String::isNotBlank)
-        ?: optString("Name").takeIf(String::isNotBlank)
+        ?: optString("Name").takeUnless { isNull("Name") || it.isBlank() }
         ?: ui.t(
             when (kind) {
                 0 -> listOf("移动", "瞄准", "钩爪摇杆", "未绑定摇杆")[index("JoystickRole", stickRoles)]
@@ -263,6 +263,8 @@ internal fun visibleControls(profile: JSONObject, aspect: Float = 16f / 9, uiSca
                 "Name" to skin.opt("Name"),
                 "Appearance" to skin.opt("Appearance"),
                 "CustomTexture" to skin.opt("CustomTexture"),
+                "HideModKeybindLabel" to skin.opt("HideModKeybindLabel"),
+                "ShowInInventory" to skin.opt("ShowInInventory"),
             )
         } ?: c
     }

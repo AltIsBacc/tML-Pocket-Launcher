@@ -99,12 +99,14 @@ internal static class MobileModKeybinds
         return slash < 0 ? key : key[..slash] + ": " + FunctionName(key);
     }
 
+    internal static bool IsModTrigger(string code) => code?.StartsWith("TRIGGER_", StringComparison.Ordinal) == true && code.Contains('/');
+
     internal static string ButtonKey(MobileControlAction action, string key, MobileLauncherControl launcher)
     {
         if (launcher != null) {
             if (launcher.Type != "button") return null;
             string binding = launcher.String("keycode");
-            if (binding.StartsWith("TRIGGER_", StringComparison.Ordinal) && binding.Contains('/')) return binding[8..];
+            if (IsModTrigger(binding)) return binding[8..];
         }
         return action == MobileControlAction.ModKeybind ? key ?? "" : null;
     }
@@ -123,6 +125,16 @@ internal static class MobileModKeybinds
     internal static void Hold(string key)
     {
         if (!string.IsNullOrEmpty(key) && PlayerInput.Triggers.Current.KeyStatus.ContainsKey(key)) current.Add(key);
+    }
+
+    internal static void Hold(string primary, IReadOnlyList<string> additional)
+    {
+        Hold(primary);
+        if (additional == null) return;
+        for (int i = 0; i < additional.Count; i++) {
+            string key = additional[i];
+            if (key?.Contains('/') == true) Hold(key);
+        }
     }
 
     internal static bool IsHeld(string key) => !string.IsNullOrEmpty(key) && current.Contains(key);

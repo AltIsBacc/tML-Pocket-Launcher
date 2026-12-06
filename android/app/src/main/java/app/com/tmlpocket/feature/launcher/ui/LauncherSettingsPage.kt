@@ -1,10 +1,13 @@
 package app.com.tmlpocket.feature.launcher.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -12,25 +15,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import app.com.tmlpocket.BuildConfig
 import androidx.compose.ui.res.painterResource
 import app.com.tmlpocket.R
+import app.com.tmlpocket.feature.launcher.LauncherSettings
+import java.util.Locale
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal const val projectSite = "https://github.com/FireworkSky/tML-Pocket-Launcher"
 
 @Composable
-internal fun SettingsPage(page: String, ui: LauncherUi) {
+internal fun SettingsPage(page: String, ui: LauncherUi, scrollWithRail: Boolean = false) {
     val section = ui.settingSection
     if (page == "settings" && section == "补丁") {
         LibraryPage("patches",ui)
         return
     }
-    val scrollWithRail = page == "settings" && LocalConfiguration.current.screenWidthDp < 600
     Column(if (scrollWithRail) Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (page) {
@@ -79,13 +85,15 @@ private val settingDescriptions = mapOf(
     "模组开发环境" to "约 6.9 MiB，所有实例共用。在游戏内的「创意工坊 → 开发模组」创建或编译项目。用手机编辑器修改当前实例 ModSources 下的源码。",
     "CPU 调度" to "按实例保存，下次启动游戏时生效。无法识别性能核时沿用系统调度。",
     "启动参数" to "每行一个参数，在下一次启动生效。",
-    "渲染模式" to "选择 SDL2/FNA3D 图形后端。",
+    "FNA3D" to "按实例保存，重启游戏后生效。",
     "GLES 离屏渲染优化（实验）" to "允许 GPU 跳过读取即将重绘的临时画面。下次启动游戏时生效。",
     "节省纹理内存（实验）" to "支持 ASTC 的设备可压缩游戏和模组纹理。首次启动可能较慢，贴图细节可能略有变化。重启游戏后生效。",
     "Vulkan 性能日志" to "每 120 帧记录上传量、跳过的空提交和等待耗时。下次启动游戏时生效。",
     "内部渲染分辨率" to "降低分辨率可减轻绘制负担，画面会变软，视野也可能缩小。下次启动生效。",
-    "解锁高刷新率" to "下次启动游戏时请求屏幕支持的最高刷新率。配合 120 FPS 补丁使用，实际帧率取决于系统设置和游戏负载。",
+    "游戏帧率上限" to "按实例保存，重启游戏后生效。",
+    "解锁高刷新率" to "请求屏幕支持的最高刷新率",
     ".NET 内存回收" to "提高内存回收频率，减少游戏和模组的内存占用。回收更频繁时可能出现短暂停顿。",
+    ".NET 堆内存上限" to "限制 .NET 托管堆最大内存，不含 GPU 纹理与原生内存。下次启动生效。",
     "纹理备份存到磁盘（实验）" to "将原版及模组纹理的无损备份写入临时缓存，减少常驻内存。读取原像素时会产生额外磁盘访问。",
     "文本输入" to "游戏内使用 Android 系统键盘。",
     "游戏与用户数据" to "资源、存档与模组分开保存。",
@@ -100,15 +108,32 @@ private val settingDescriptions = mapOf(
     "MobileJoystick" to "随启动器加载的游戏补丁，提供双摇杆、触屏背包、菜单与地图。",
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsRow(ui: LauncherUi, title: String, detail: String = settingDescriptions[title].orEmpty(), minHeight: androidx.compose.ui.unit.Dp = if (LocalConfiguration.current.screenWidthDp <= 480) 84.dp else 88.dp, content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = minHeight).padding(horizontal = if (LocalConfiguration.current.screenWidthDp <= 480) 18.dp else 22.dp,vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(ui.t(title),fontSize = 13.sp,lineHeight = 19.sp)
-            if (detail.isNotEmpty()) Text(ui.t(detail),Modifier.padding(top = 4.dp),fontSize = 11.sp,lineHeight = 16.sp,color = MaterialTheme.colorScheme.onSurfaceVariant)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth <= 480.dp
+        val rowModifier = Modifier.fillMaxWidth().heightIn(min = minHeight)
+            .padding(horizontal = if (narrow) 18.dp else 22.dp, vertical = 10.dp)
+        val label: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier) {
+                Text(ui.t(title), fontSize = 13.sp, lineHeight = 19.sp)
+                if (detail.isNotEmpty()) Text(ui.t(detail), Modifier.padding(top = 4.dp), fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        content()
+        if (narrow) {
+            Column(rowModifier, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+                label(Modifier.fillMaxWidth())
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    content()
+                }
+            }
+        } else {
+            Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                label(Modifier.weight(1f))
+                content()
+            }
+        }
     }
 }
 
@@ -157,9 +182,9 @@ private fun AppearanceSettings(ui: LauncherUi) {
 }
 
 @Composable
-private fun ThemeModeRow(ui: LauncherUi) {
+private fun ThemeModeRow(ui: LauncherUi) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val options = listOf("light" to "浅色","dark" to "深色","system" to "跟随系统")
-    val compact = LocalConfiguration.current.screenWidthDp <= 480
+    val compact = maxWidth <= 480.dp
     val button: @Composable (Pair<String,String>,Modifier) -> Unit = { (id,label),modifier ->
         LauncherButton(onClick = { ui.save("theme",id) },selected = id == ui.preferences.optString("theme","system"),modifier = modifier) {
             when (id) {
@@ -186,10 +211,92 @@ private fun ThemeModeRow(ui: LauncherUi) {
     }
 }
 
+private fun formatMiB(mib: Int): String =
+    if (mib >= 1024) String.format(Locale.ROOT, "%.1f GB", mib / 1024.0) else "$mib MB"
+
+private data class RamRecommendation(
+    val memoryMode: String,
+    val heapLimitMiB: Int,
+)
+
+private fun recommendRamSettings(
+    totalRamMiB: Int,
+    autoHeapMiB: Int,
+    safeMaxHeapMiB: Int,
+    is64Bit: Boolean,
+    enabledMods: Int,
+    heavyModCount: Int,
+): RamRecommendation {
+    val memoryMode = when {
+        !is64Bit || (totalRamMiB in 1..4608) ->
+            if (heavyModCount > 0 || enabledMods >= 8) "aggressive" else "balanced"
+        totalRamMiB in 4609..6656 -> when {
+            heavyModCount >= 2 || enabledMods >= 15 -> "aggressive"
+            heavyModCount >= 1 || enabledMods >= 8 -> "balanced"
+            else -> "default"
+        }
+        else -> if (heavyModCount >= 3 || enabledMods >= 25) "balanced" else "default"
+    }
+    val heapLimitMiB = if (is64Bit && totalRamMiB > 6656 && (heavyModCount >= 3 || enabledMods >= 25)) {
+        val target = (((totalRamMiB * 65L) / 100L) / 256L * 256L).toInt()
+            .coerceIn(LauncherSettings.MIN_MANAGED_HEAP_LIMIT_MIB, safeMaxHeapMiB)
+        if (target > autoHeapMiB) target else 0
+    } else 0
+    return RamRecommendation(memoryMode, heapLimitMiB)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RuntimeSettings(ui: LauncherUi) {
+    val context = LocalContext.current
     val p = ui.preferences
     val supported = ui.state.optJSONArray("dotnetRuntimes") ?: JSONArray()
+    val deviceInfo = ui.state.optJSONObject("deviceInfo")
+    val model = deviceInfo?.optString("model").orEmpty().ifBlank { "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim() }
+    val soc = deviceInfo?.optString("soc").orEmpty()
+    val cpuCores = deviceInfo?.optInt("cpuCores", Runtime.getRuntime().availableProcessors()) ?: Runtime.getRuntime().availableProcessors()
+    val androidVersion = deviceInfo?.optString("androidVersion").orEmpty().ifBlank { android.os.Build.VERSION.RELEASE.orEmpty() }
+    val is64Bit = deviceInfo?.optBoolean("is64Bit", android.os.Process.is64Bit()) ?: android.os.Process.is64Bit()
+    val totalRamMiB = deviceInfo?.optInt("totalRamMiB", ui.state.optInt("deviceTotalRamMiB", 0)) ?: ui.state.optInt("deviceTotalRamMiB", 0)
+    val availRamMiB = deviceInfo?.optInt("availableRamMiB", 0) ?: 0
+    val autoHeapMiB = deviceInfo?.optInt("autoHeapLimitMiB", 0) ?: 0
+    val safeMaxHeapMiB = (deviceInfo?.optInt("safeMaxHeapLimitMiB", LauncherSettings.MAX_MANAGED_HEAP_LIMIT_MIB)
+        ?: LauncherSettings.MAX_MANAGED_HEAP_LIMIT_MIB).coerceAtLeast(LauncherSettings.MIN_MANAGED_HEAP_LIMIT_MIB)
+    val enabledMods = ui.state.optJSONArray("mods").objects().filter { it.optBoolean("enabled") && !it.optBoolean("builtin") }
+    val detectedHeavyMods = enabledMods.filter { it.optString("id").lowercase(Locale.ROOT) in heavyMods }
+    val heavyNames = detectedHeavyMods.take(3).map { it.optString("title").ifBlank { it.optString("id") } }
+    val ramRec = recommendRamSettings(totalRamMiB, autoHeapMiB, safeMaxHeapMiB, is64Bit, enabledMods.size, detectedHeavyMods.size)
+    val currentMemoryMode = p.optString("managedMemoryMode", "default")
+    val savedHeapMiB = p.optInt("managedHeapLimitMiB", 0)
+        .let { if (it == 0) 0 else it.coerceIn(LauncherSettings.MIN_MANAGED_HEAP_LIMIT_MIB, safeMaxHeapMiB) }
+    val ramMatchesRec = currentMemoryMode == ramRec.memoryMode && (!is64Bit || savedHeapMiB == ramRec.heapLimitMiB)
+    val memoryModeLabels = mapOf("default" to "跟随性能模式", "balanced" to "均衡", "aggressive" to "更省内存")
+    val archLabel = if (is64Bit) "64-bit" else "32-bit"
+    val deviceLine = buildString {
+        append(model)
+        if (androidVersion.isNotEmpty()) append(" · Android $androidVersion ($archLabel)") else append(" ($archLabel)")
+        if (soc.isNotEmpty()) append(" · $soc (${cpuCores}C)") else append(" · ${cpuCores}C")
+    }
+    val ramLine = if (totalRamMiB > 0) {
+        ui.t("内存 {total}（可用 {avail}）")
+            .replace("{total}", formatMiB(totalRamMiB))
+            .replace("{avail}", formatMiB(availRamMiB))
+    } else ""
+    val modsLine = if (detectedHeavyMods.isNotEmpty()) {
+        ui.t("已启用 {count} 个模组（含 {heavy} 个大型模组：{names}）")
+            .replace("{count}", enabledMods.size.toString())
+            .replace("{heavy}", detectedHeavyMods.size.toString())
+            .replace("{names}", heavyNames.joinToString("、"))
+    } else {
+        ui.t("已启用 {count} 个模组").replace("{count}", enabledMods.size.toString())
+    }
+    val deviceSummary = listOf(deviceLine, ramLine, modsLine).filter(String::isNotEmpty).joinToString("\n")
+    val recHeapText = if (ramRec.heapLimitMiB > 0) formatMiB(ramRec.heapLimitMiB) else ui.t("自动（推荐）")
+    val recDetail = ui.t("建议：回收={gc} · 堆上限={heap}")
+        .replace("{gc}", ui.t(memoryModeLabels[ramRec.memoryMode] ?: ramRec.memoryMode))
+        .replace("{heap}", recHeapText)
+    var editHeapLimit by rememberSaveable { mutableStateOf(false) }
+    var draftHeapMiB by rememberSaveable { mutableStateOf(savedHeapMiB) }
     var editArgs by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("unknown") }
     LaunchedEffect(ui.state) { status = runCatching { ui.request("system.childProcessLimit").toString() }.getOrDefault("unknown") }
@@ -197,7 +304,50 @@ private fun RuntimeSettings(ui: LauncherUi) {
     Spacer(Modifier.height(12.dp))
     SettingsPanel {
         SettingsHeading(ui.t("游戏与运行"))
-        Choice(ui,".NET 内存回收",p.optString("managedMemoryMode","default"),mapOf("default" to "跟随性能模式","balanced" to "均衡","aggressive" to "更省内存")) { ui.save("managedMemoryMode",it) }
+        SettingsRow(ui, "设备与内存信息", deviceSummary) {
+            LauncherButton(onClick = {
+                val report = buildString {
+                    appendLine("Device: $deviceLine")
+                    if (totalRamMiB > 0) appendLine("RAM: ${formatMiB(totalRamMiB)} total (${formatMiB(availRamMiB)} free)")
+                    appendLine("Mods: ${enabledMods.size} enabled" + if (heavyNames.isNotEmpty()) " (heavy: ${heavyNames.joinToString(", ")})" else "")
+                    appendLine("GC mode: $currentMemoryMode | Heap limit: ${if (savedHeapMiB > 0) "${savedHeapMiB} MiB" else "auto (${autoHeapMiB} MiB)"}")
+                }.trim()
+                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(ClipData.newPlainText("device-specs", report))
+                ui.notify("已复制设备信息")
+            }) { Text(ui.t("复制配置")) }
+        }
+        SettingsRow(ui, "内存建议配置", recDetail) {
+            if (ramMatchesRec) {
+                SettingsBadge(ui.t("已是建议配置"))
+            } else {
+                LauncherButton(onClick = {
+                    val patch = params("managedMemoryMode" to ramRec.memoryMode)
+                    if (is64Bit) patch.put("managedHeapLimitMiB", ramRec.heapLimitMiB)
+                    ui.run {
+                        ui.request("settings.save", params("preferences" to patch))
+                        ui.notify("已应用建议内存配置")
+                    }
+                }, highlighted = true) { Text(ui.t("一键应用")) }
+            }
+        }
+        Choice(ui,".NET 内存回收",currentMemoryMode,memoryModeLabels) { ui.save("managedMemoryMode",it) }
+        val heapDisplay = when {
+            !is64Bit -> ui.t("仅 64 位支持")
+            savedHeapMiB > 0 -> "${savedHeapMiB} MB (${formatMiB(savedHeapMiB)})"
+            autoHeapMiB > 0 -> "${ui.t("自动（推荐）")} · ${formatMiB(autoHeapMiB)}"
+            else -> ui.t("自动（推荐）")
+        }
+        SettingsRow(ui, ".NET 堆内存上限", "${ui.t(settingDescriptions[".NET 堆内存上限"].orEmpty())}\n${ui.t("当前值：{value}").replace("{value}", heapDisplay)}") {
+            if (!is64Bit) {
+                SettingsBadge(ui.t("仅 64 位支持"))
+            } else {
+                LauncherButton(onClick = {
+                    draftHeapMiB = savedHeapMiB
+                    editHeapLimit = true
+                }) { Text(ui.t("调整上限")) }
+            }
+        }
         SettingsRow(ui,"启动前校验") { SettingsBadge(ui.t("始终启用")) }
         if (supported.length() == 1) SettingsRow(ui,".NET 运行时") { Text(".NET " + supported.getString(0)) }
         else if (supported.length() > 1) {
@@ -221,6 +371,94 @@ private fun RuntimeSettings(ui: LauncherUi) {
         }) { LauncherButton(onClick = { ui.action("system.developerOptions") }) { Text(ui.t("打开开发者选项")) } }
         SettingsRow(ui,"启动参数") { LauncherButton(onClick = { editArgs = true }) { Text(ui.t("编辑参数")) } }
     }
+    if (editHeapLimit) {
+        var saving by remember { mutableStateOf(false) }
+        val sliderMin = LauncherSettings.MIN_MANAGED_HEAP_LIMIT_MIB
+        val sliderMax = safeMaxHeapMiB.coerceAtLeast(sliderMin)
+        val effectiveDraft = if (draftHeapMiB > 0) draftHeapMiB.coerceIn(sliderMin, sliderMax) else autoHeapMiB.coerceIn(sliderMin, sliderMax)
+        val highWarning = draftHeapMiB > 0 && totalRamMiB > 0 && draftHeapMiB > (totalRamMiB * 65) / 100
+        val presetOptions = listOf(1024, 2048, 3072, 4096, 6144, 8192, 10240, 12288).filter { it in sliderMin..sliderMax }
+        LauncherAlertDialog(
+            onDismissRequest = { if (!saving) editHeapLimit = false },
+            title = { Text(ui.t(".NET 堆内存上限")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (totalRamMiB > 0) {
+                        Text(
+                            ui.t("设备内存 {total} · 自动推荐 {auto} · 安全上限 {max}")
+                                .replace("{total}", formatMiB(totalRamMiB))
+                                .replace("{auto}", formatMiB(autoHeapMiB.coerceAtLeast(sliderMin)))
+                                .replace("{max}", formatMiB(sliderMax)),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        ui.t("当前值：{value}").replace(
+                            "{value}",
+                            if (draftHeapMiB == 0) "${ui.t("自动（推荐）")} (${formatMiB(autoHeapMiB.coerceAtLeast(sliderMin))})"
+                            else "$effectiveDraft MB (${formatMiB(effectiveDraft)})",
+                        ),
+                        fontSize = 13.sp,
+                    )
+                    if (sliderMax > sliderMin) {
+                        Slider(
+                            value = effectiveDraft.toFloat(),
+                            onValueChange = { raw ->
+                                val snapped = ((raw / 256f).roundToInt() * 256).coerceIn(sliderMin, sliderMax)
+                                draftHeapMiB = snapped
+                            },
+                            valueRange = sliderMin.toFloat()..sliderMax.toFloat(),
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LauncherButton(
+                            onClick = { draftHeapMiB = 0 },
+                            selected = draftHeapMiB == 0,
+                        ) { Text(ui.t("自动（推荐）"), fontSize = 11.sp) }
+                        for (mib in presetOptions) {
+                            LauncherButton(
+                                onClick = { draftHeapMiB = mib },
+                                selected = draftHeapMiB == mib,
+                            ) { Text("${mib / 1024} GB", fontSize = 11.sp) }
+                        }
+                    }
+                    Text(
+                        ui.t("限制 .NET 托管堆最大内存，不含 GPU 纹理与原生内存。下次启动生效。"),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (highWarning) {
+                        Text(
+                            ui.t("高于 65% 设备内存可能导致 Android 在无崩溃日志的情况下直接终止游戏。"),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                SettingAction(ui, "取消") { if (!saving) editHeapLimit = false }
+            },
+            confirmButton = {
+                LauncherButton(
+                    onClick = {
+                        saving = true
+                        ui.run {
+                            try {
+                                ui.request("settings.save", params("preferences" to params("managedHeapLimitMiB" to draftHeapMiB)))
+                                editHeapLimit = false
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                    enabled = !saving,
+                    highlighted = true,
+                ) { Text(ui.t("保存")) }
+            },
+        )
+    }
     if (editArgs) {
         val stored = p.optJSONArray("launchArguments")
         var args by remember { mutableStateOf(stored?.libraryStrings()?.joinToString("\n").orEmpty()) }
@@ -241,27 +479,156 @@ private fun RuntimeSettings(ui: LauncherUi) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RendererSettings(ui: LauncherUi) {
     val p = ui.preferences
     val renderers = ui.state.optJSONArray("renderers").objects().associate { it.getString("identity") to it.getString("displayName") }
         .ifEmpty { mapOf("native" to "系统原生 OpenGL ES 3","vulkan" to "SDL GPU · Vulkan") }
     val renderer = p.optString("rendererPlugin","native").takeIf { it in renderers } ?: "native"
+    val customEnabled = p.optBoolean("customResolutionEnabled")
+    val savedCustomW = p.optInt("customResolutionWidth", 1920)
+        .takeIf { it in LauncherSettings.MIN_CUSTOM_RESOLUTION_WIDTH..LauncherSettings.MAX_CUSTOM_RESOLUTION_WIDTH } ?: 1920
+    val savedCustomH = p.optInt("customResolutionHeight", 1080)
+        .takeIf { it in LauncherSettings.MIN_CUSTOM_RESOLUTION_HEIGHT..LauncherSettings.MAX_CUSTOM_RESOLUTION_HEIGHT } ?: 1080
+    val resolutionMode = when {
+        customEnabled -> "custom"
+        p.optBoolean("fixed1080p") -> "fixed"
+        else -> p.optString("renderResolutionPercent", "100")
+    }
+    var editCustomResolution by rememberSaveable { mutableStateOf(false) }
+    var draftWidth by rememberSaveable { mutableStateOf(savedCustomW.toString()) }
+    var draftHeight by rememberSaveable { mutableStateOf(savedCustomH.toString()) }
     SettingsPanel {
         SettingsHeading(ui.t("游戏渲染"))
-        Choice(ui,"渲染模式",renderer,renderers) { ui.save("rendererPlugin",it) }
-        if (renderer == "native") SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
-        if (renderer in setOf("native","vulkan")) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
-        if (renderer == "vulkan") SettingToggle(ui,"vulkanDiagnostics","Vulkan 性能日志")
-        Choice(ui,"内部渲染分辨率",if (p.optBoolean("fixed1080p")) "fixed" else p.optString("renderResolutionPercent","100"),
-            mapOf("100" to "原始分辨率（关闭）","fixed" to "2400 × 1080","75" to "75%","60" to "60%（受游戏最低分辨率限制）")) {
-            val patch = params("fixed1080p" to (it == "fixed"))
-            if (it != "fixed") patch.put("renderResolutionPercent",it.toInt())
-            ui.action("settings.save",params("preferences" to patch))
+        if (LauncherSettings.supportsSdl2) {
+            Choice(ui,"FNA3D",p.optString("fna3dSdl","sdl3"),linkedMapOf("sdl3" to "SDL3","sdl2" to "SDL2 · OpenGL ES 3")) {
+                ui.save("fna3dSdl",it)
+            }
+        }
+        if (!LauncherSettings.usesSdl2(p)) Choice(ui,"渲染模式",renderer,renderers) { ui.save("rendererPlugin",it) }
+        if (!LauncherSettings.usesSdl2(p) && renderer == "native") SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
+        if (!LauncherSettings.usesSdl2(p) && renderer in setOf("native","vulkan")) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
+        if (!LauncherSettings.usesSdl2(p) && renderer == "vulkan") SettingToggle(ui,"vulkanDiagnostics","Vulkan 性能日志")
+        Choice(ui,"内部渲染分辨率",resolutionMode,
+            linkedMapOf("100" to "原始分辨率（关闭）","fixed" to "2400 × 1080","75" to "75%","60" to "60%（受游戏最低分辨率限制）","custom" to "自定义分辨率")) {
+            if (it == "custom") {
+                draftWidth = savedCustomW.toString()
+                draftHeight = savedCustomH.toString()
+                editCustomResolution = true
+            } else {
+                val patch = params("fixed1080p" to (it == "fixed"), "customResolutionEnabled" to false)
+                if (it != "fixed") patch.put("renderResolutionPercent", it.toInt())
+                ui.action("settings.save", params("preferences" to patch))
+            }
+        }
+        if (customEnabled) {
+            SettingsRow(ui, "自定义分辨率", "${savedCustomW} × ${savedCustomH}") {
+                LauncherButton(onClick = {
+                    draftWidth = savedCustomW.toString()
+                    draftHeight = savedCustomH.toString()
+                    editCustomResolution = true
+                }) { Text(ui.t("编辑分辨率")) }
+            }
+        }
+        Choice(ui, "游戏帧率上限", p.optString("gameFrameRateCap", "60"),
+            linkedMapOf("60" to "60 FPS", "120" to "120 FPS", "0" to "无限制")) {
+            ui.save("gameFrameRateCap", it.toInt())
         }
         SettingToggle(ui,"highRefreshRate","解锁高刷新率",true)
     }
-    if (renderer in setOf("native","vulkan")) SettingsPanel {
+    if (editCustomResolution) {
+        val parsedW = draftWidth.trim().toIntOrNull()
+        val parsedH = draftHeight.trim().toIntOrNull()
+        val valid = parsedW != null && parsedH != null &&
+            parsedW in LauncherSettings.MIN_CUSTOM_RESOLUTION_WIDTH..LauncherSettings.MAX_CUSTOM_RESOLUTION_WIDTH &&
+            parsedH in LauncherSettings.MIN_CUSTOM_RESOLUTION_HEIGHT..LauncherSettings.MAX_CUSTOM_RESOLUTION_HEIGHT &&
+            parsedW >= parsedH
+        var saving by remember { mutableStateOf(false) }
+        val presets = listOf(640 to 480, 854 to 480, 960 to 540, 1280 to 720, 1600 to 900, 1920 to 1080)
+        LauncherAlertDialog(
+            onDismissRequest = { if (!saving) editCustomResolution = false },
+            title = { Text(ui.t("自定义分辨率")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        ui.t("宽度 640–3840，高度 480–2160（横屏，宽度 ≥ 高度）。下次启动生效。"),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = draftWidth,
+                            onValueChange = { value -> draftWidth = value.filter(Char::isDigit).take(4) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text(ui.t("宽度")) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                        Text("×", fontSize = 16.sp)
+                        OutlinedTextField(
+                            value = draftHeight,
+                            onValueChange = { value -> draftHeight = value.filter(Char::isDigit).take(4) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text(ui.t("高度")) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for ((pw, ph) in presets) {
+                            LauncherButton(onClick = { draftWidth = pw.toString(); draftHeight = ph.toString() }) {
+                                Text("${pw}×${ph}", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    if (!valid) {
+                        Text(
+                            ui.t("请输入有效的横屏分辨率（640×480 到 3840×2160，且宽度 ≥ 高度）。"),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                SettingAction(ui, "取消") { if (!saving) editCustomResolution = false }
+            },
+            confirmButton = {
+                LauncherButton(
+                    onClick = {
+                        if (!valid) return@LauncherButton
+                        saving = true
+                        ui.run {
+                            try {
+                                ui.request(
+                                    "settings.save",
+                                    params(
+                                        "preferences" to params(
+                                            "customResolutionEnabled" to true,
+                                            "customResolutionWidth" to parsedW,
+                                            "customResolutionHeight" to parsedH,
+                                            "fixed1080p" to false,
+                                        ),
+                                    ),
+                                )
+                                editCustomResolution = false
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                    enabled = valid && !saving,
+                    highlighted = true,
+                ) { Text(ui.t("保存")) }
+            },
+        )
+    }
+    if (!LauncherSettings.usesSdl2(p) && renderer in setOf("native","vulkan")) SettingsPanel {
         SettingsHeading(ui.t("纹理缓存"))
         SettingToggle(ui,"textureOriginalsOnDisk","纹理备份存到磁盘（实验）",true)
         Text(ui.t("按实例保存，重启游戏后生效。"),Modifier.padding(12.dp),style = MaterialTheme.typography.labelMedium)
@@ -327,11 +694,13 @@ private fun DiagnosticLogs(ui: LauncherUi) {
     var logs by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(refresh) { ui.run { logs = (ui.request("logs") as JSONObject).optString("text") } }
-    TextButton(onClick = { refresh++ }) { Text(ui.t("刷新")) }
-    for ((id,title) in listOf("gameDiagnostics.share" to "导出游戏日志","crashReport.shareLatest" to "分享最近一次崩溃诊断包","crashReport.shareLauncher" to "导出启动器日志")) {
-        TextButton(onClick = { ui.action(id) }) { Text(ui.t(title)) }
+    LogConsole(logs.ifEmpty { ui.t("正在读取…") })
+    LibraryActions {
+        TextButton(onClick = { refresh++ }) { Text(ui.t("刷新")) }
+        for ((id,title) in listOf("gameDiagnostics.share" to "导出游戏日志","crashReport.shareLatest" to "分享最近一次崩溃诊断包","crashReport.shareLauncher" to "导出启动器日志")) {
+            TextButton(onClick = { ui.action(id) }) { Text(ui.t(title)) }
+        }
     }
-    androidx.compose.foundation.text.selection.SelectionContainer { Text(logs) }
 }
 
 @Composable

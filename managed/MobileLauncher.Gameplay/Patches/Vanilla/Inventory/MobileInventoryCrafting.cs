@@ -13,8 +13,6 @@ namespace MobileJoystick;
 public partial class MobileInventorySystem
 {
 	private bool craftingExpanded = true;
-	private int craftRepeatSkips;
-	private bool ownsCraftCooldown;
 	private int CraftPageSize => craftingExpanded ? 40 : 5;
 	private readonly List<int> craftingRecipes = new();
 	private readonly IItemEntryFilter[] craftingFilters = {
@@ -105,7 +103,11 @@ public partial class MobileInventorySystem
 			DrawGuideMode();
 			if (!guideSession) return;
 		}
-		if (!itemDetailsSource.HasValue) ReadRecipeDetailsPointer();
+		if (!MobileInventoryNative.CanCraft) {
+			if (!itemDetailsSource.HasValue) ReadRecipeDetailsPointer();
+			Text(T("CraftingIsProvidedByTheNativeInterface"), layout.CraftAt(54, 204, 250, 44), .7f);
+			return;
+		}
 		if (craftingCategoryOpen && pointerPressed && !used) {
 			for (int i = 0; i < 12; i++) if (Click(layout.CraftCategoryButton(i, craftingExpanded))) {
 				craftingCategory = i;
@@ -119,6 +121,10 @@ public partial class MobileInventorySystem
 			}
 		}
 		RefreshCraftingRecipes();
+		if (!itemDetailsSource.HasValue) {
+			YieldDetailsToCraftRecipe();
+			ReadRecipeDetailsPointer();
+		}
 		for (int cell = 0; cell < CraftPageSize; cell++) {
 			var element = layout.Recipe(cell);
 			Rectangle r = element;
@@ -176,6 +182,18 @@ public partial class MobileInventorySystem
 		}
 	}
 
+	private void YieldDetailsToCraftRecipe()
+	{
+		// Only a new press on a populated recipe cell can bypass the panel.
+		if (!recipeDetailsOpen || recipeDetailsDragging || !pointerPressed || used
+			|| craftingCategoryOpen || !Hover(recipeDetailsBounds)) return;
+		for (int cell = 0; cell < CraftPageSize && recipeStart + cell < craftingRecipes.Count; cell++) {
+			if (!Hover(layout.Recipe(cell))) continue;
+			CloseRecipeDetails();
+			return;
+		}
+	}
+
 	private void ToggleCraftingSize()
 	{
 		CloseRecipeDetails();
@@ -188,53 +206,23 @@ public partial class MobileInventorySystem
 	private void DrawCraftAction()
 	{
 		Rectangle r = layout.CraftAction;
-		Item output = selectedRecipe >= 0 ? Main.recipe[selectedRecipe].createItem : null;
-		Player player = Main.LocalPlayer;
-		bool enabled = output != null && Main.guideItem.IsAir && player.ItemTimeIsZero && player.itemAnimation == 0 && !player.HasLockedInventory()
-			&& Main.mouseItem.IsAir;
+		bool enabled = Main.guideItem.IsAir && selectedRecipe >= 0 && Main.mouseItem.IsAir && Main.LocalPlayer.ItemSpace(Main.recipe[selectedRecipe].createItem).CanTakeItemToPersonalInventory;
 		InventoryButtonSurface(r, "SlotPurple", enabled ? Color.White * .86f : Color.White * .3f, enabled);
 		DrawElement(layout.CraftAction, enabled ? Color.White : Color.White * .4f, "Craft");
-		if (output != null) {
+		if (selectedRecipe >= 0) {
+			Item output = Main.recipe[selectedRecipe].createItem;
 			Rectangle icon = ActionInset(r, 10, 4, 42, 42);
 			SetSlotScale(icon);
 			MobileItemDrawing.DrawSlot(Main.spriteBatch, ref output, ItemSlot.Context.ChatItem, icon.TopLeft(), enabled ? Color.White : Color.Gray);
 		}
 		Text(T("Craft"), ActionInset(r, 0, 42, 62, 20), .8f);
 		Tooltip(r, T("Craft"));
-		if (!enabled || craftingCategoryOpen || !Hover(r)) { repeatingOutput = null; return; }
-		if (used) return;
-		if (pointerPressed) {
-			ConsumeNativeClick();
-			repeatingOutput = pointerDown && !pointerReleased && output.maxStack > 1 && !output.CanHavePrefixes() ? output : null;
-			transactionBounds = r;
-			craftRepeatSkips = 20;
-		}
-		else {
-			if (!pointerDown || !ReferenceEquals(repeatingOutput, output) || transactionBounds != r || Main.stackSplit > 1) return;
-			if (craftRepeatSkips > 0) { craftRepeatSkips--; return; }
-			Main.stackSplit = Main.stackSplit == 0 ? 15 : Main.stackDelay;
-			Main.preventStackSplitReset = ownsCraftCooldown = true;
-		}
-		used = true;
+		Item result = enabled && !craftingCategoryOpen ? Main.recipe[selectedRecipe].createItem : null;
+		if (!TakeTransactionPress(result, r, crafting: true)) return;
 		int available = Array.IndexOf(Main.availableRecipe, selectedRecipe, 0, Main.numAvailableRecipes);
 		if (available < 0) return;
 		Main.focusRecipe = available;
-		Main.CraftItem(Main.recipe[selectedRecipe]);
-		if (Main.mouseItem.IsAir) return;
-		Main.mouseItem = player.GetItem(Main.myPlayer, Main.mouseItem, GetItemSettings.InventoryUIToInventorySettingsShowAsNew);
-		if (!Main.mouseItem.IsAir) repeatingOutput = null;
-		Recipe.FindRecipes();
-		available = Array.IndexOf(Main.availableRecipe, selectedRecipe, 0, Main.numAvailableRecipes);
-		if (available >= 0) Main.focusRecipe = available;
-	}
-
-	private void FinishCraft()
-	{
-		if (ownsCraftCooldown) {
-			ownsCraftCooldown = false;
-			Main.preventStackSplitReset = false;
-			Main.stackSplit = 0;
-		}
+		MobileInventoryNative.CraftIntoInventory(available, pointerPressed);
 	}
 
 	private void OpenCraftingSearch()

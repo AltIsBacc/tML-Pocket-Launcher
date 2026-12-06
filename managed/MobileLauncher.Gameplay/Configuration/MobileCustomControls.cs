@@ -37,6 +37,25 @@ public sealed class MobileCustomControl
 	public MobileControlAction Action { get; set; } = MobileControlAction.Unbound;
 	public string ModKeybind { get; set; } = string.Empty;
 	public List<string> RadialModKeybinds { get; set; } = new();
+	[Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+	public List<string> AdditionalModKeybinds { get; set; }
+	[Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+	public List<List<string>> RadialAdditionalModKeybinds { get; set; }
+	[Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+	public bool HideModKeybindLabel { get; set; }
+
+	internal List<string> AdditionalKeys(int slot) => slot < 0 ? AdditionalModKeybinds : RadialAdditionalModKeybinds?.ElementAtOrDefault(slot);
+
+	internal void SetAdditionalKeys(int slot, List<string> keys)
+	{
+		if (slot < 0) AdditionalModKeybinds = keys.Count > 0 ? keys : null;
+		else {
+			if (keys.Count == 0 && AdditionalKeys(slot) == null) return;
+			RadialAdditionalModKeybinds ??= new();
+			while (RadialAdditionalModKeybinds.Count <= slot) RadialAdditionalModKeybinds.Add(null);
+			RadialAdditionalModKeybinds[slot] = keys;
+		}
+	}
 	public string KeyboardKey { get; set; } = string.Empty;
 	public List<string> RadialKeyboardKeys { get; set; } = new();
 	public string TextureName { get; set; } = string.Empty;
@@ -63,7 +82,7 @@ internal static class MobileCustomControls
 {
 	public const int PresetCount = 4;
 	public const float MinimumSize = 0.35f;
-	public const float MaximumSize = 2f;
+	public const float MaximumSize = 3.5f;
 
 	public static List<MobileCustomPreset> CreateDefaults(MobileJoystickConfig config)
 	{
@@ -76,8 +95,10 @@ internal static class MobileCustomControls
 		foreach (MobileControlButton button in layout.Buttons) {
 			controls.Add(new MobileCustomControl {
 				Id = "button-" + button.Action,
-				Kind = MobileCustomControlKind.Button,
+				Kind = button.RadialModKeybinds == null ? MobileCustomControlKind.Button : MobileCustomControlKind.RadialMenu,
 				Action = button.Action,
+				RadialActions = button.RadialActions?.ToList() ?? new(),
+				RadialModKeybinds = button.RadialModKeybinds?.ToList() ?? new(),
 				TextureName = button.TextureName,
 				X = button.Center.X / 1920f,
 				Y = button.Center.Y / 1080f,
@@ -109,6 +130,14 @@ internal static class MobileCustomControls
 			}
 			else {
 				if (string.IsNullOrWhiteSpace(preset.Name)) preset.Name = defaults[i].Name;
+				// Older default presets saved the automatic mod wheel as an empty button.
+				var oldWheel = preset.Controls?.Find(c => c?.Id == "button-RadialMenu" && c.Kind == MobileCustomControlKind.Button
+					&& c.Action == MobileControlAction.RadialMenu && c.Launcher == null && c.RadialActions is not { Count: > 0 });
+				if (oldWheel != null && defaults[i].Controls.Find(c => c.Id == oldWheel.Id && c.Kind == MobileCustomControlKind.RadialMenu) is { } wheel) {
+					oldWheel.Kind = MobileCustomControlKind.RadialMenu;
+					oldWheel.RadialActions = wheel.RadialActions.ToList();
+					oldWheel.RadialModKeybinds = wheel.RadialModKeybinds.ToList();
+				}
 				int before = preset.Controls?.Count ?? 0;
 				Validate(preset);
 				if (before > 0 && preset.Controls.Count == 0)
@@ -157,6 +186,8 @@ internal static class MobileCustomControls
 			control.Size = ClampFinite(control.Size, MinimumSize, MaximumSize, 1f);
 			control.TextureName ??= string.Empty;
 			control.ModKeybind ??= string.Empty;
+			control.AdditionalModKeybinds = CleanModKeys(control.AdditionalModKeybinds);
+			control.RadialAdditionalModKeybinds = control.RadialAdditionalModKeybinds?.Take(12).Select(CleanModKeys).ToList();
 			control.KeyboardKey = MobileKeyboardBindings.Validate(control.KeyboardKey);
 			if (control.Action == MobileControlAction.KeyboardKey && control.KeyboardKey.Length == 0) control.Action = MobileControlAction.Unbound;
 			if (control.Appearance != null) {
@@ -196,6 +227,13 @@ internal static class MobileCustomControls
 		preset.Controls = valid;
 	}
 
+	private static List<string> CleanModKeys(List<string> keys)
+	{
+		if (keys == null) return null;
+		var valid = keys.Where(key => key?.IndexOf('/') is > 0 && !key.EndsWith('/')).Distinct(StringComparer.Ordinal).ToList();
+		return valid.Count == 0 ? null : valid;
+	}
+
 	private static MobileCustomControl CreateJoystick(string id, MobileJoystickRole role, Vector2 center, float radius, float scale, int width, int height)
 		=> new() {
 			Id = "joystick-" + id,
@@ -219,6 +257,9 @@ internal static class MobileCustomControls
 			JoystickRole = control.JoystickRole,
 			Action = control.Action,
 			ModKeybind = control.ModKeybind,
+			AdditionalModKeybinds = control.AdditionalModKeybinds?.ToList(),
+			RadialAdditionalModKeybinds = control.RadialAdditionalModKeybinds?.Select(keys => keys?.ToList()).ToList(),
+			HideModKeybindLabel = control.HideModKeybindLabel,
 			RadialModKeybinds = control.RadialModKeybinds?.ToList() ?? new(),
 			KeyboardKey = control.KeyboardKey,
 			RadialKeyboardKeys = control.RadialKeyboardKeys?.ToList() ?? new(),

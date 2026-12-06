@@ -27,6 +27,7 @@ public partial class MobileInventorySystem : MobileSystem
 	private ulong inputVersion, drawnVersion;
 	private Item repeatingOutput;
 	private Rectangle transactionBounds;
+	private ulong transactionStartTick, nextTransactionTick;
 	private MobileInventoryLayout layout;
 	private readonly Dictionary<string, Texture2D> textures = new();
 	private readonly Item[] trashSlot = { new Item() };
@@ -105,8 +106,6 @@ public partial class MobileInventorySystem : MobileSystem
 	}
 	public override void Unload()
 	{
-		FinishCraft();
-		EndShopCooldown();
 		repeatingOutput = null;
 		upperSkill = null;
 		upperIcon = null;
@@ -173,8 +172,6 @@ public partial class MobileInventorySystem : MobileSystem
 			selectedContainerSlot = null;
 			selectedContainerItem = null;
 		}
-		if (ownsShopCooldown && (!Active || !MobileShop || !Main.hasFocus || repeatingOutput == null)) EndShopCooldown();
-		if (ownsCraftCooldown && (!Active || !Main.hasFocus || rightPage != 0 || MobileShop || Main.InReforgeMenu || repeatingOutput == null)) FinishCraft();
 		if (Main.ingameOptionsWindow || MobileMenuSystem.EditingInterfaceLayout) {
 			pendingTouchPress = null;
 			ClearWorldUse();
@@ -225,22 +222,38 @@ public partial class MobileInventorySystem : MobileSystem
 		}
 		bool previous = pointerDown;
 		bool previousTouch = touchInput;
-		MouseState mouse = Mouse.GetState();
+		MouseState mouse = PlayerInput.MouseInfo;
 		if (touchId < 0) pointer = new(mouse.X, mouse.Y);
-		if (mouse.LeftButton == ButtonState.Released) pointerNeedsRelease = false;
-		bool hasTouch = false;
-		foreach (var contact in MobileJoystickInput.ActiveContacts) {
-			if (contact.Id >= 0) { hasTouch = true; break; }
-		}
+		bool trackpadEnabled = MobileTrackpad.Enabled;
+		if (!trackpadEnabled && mouse.LeftButton == ButtonState.Released) pointerNeedsRelease = false;
+		bool hasTouch = !trackpadEnabled && MobileJoystickConfig.Instance.EnableTouchInput && MobileTouchInput.HasRawContacts;
 		// SDL's mouse follows one finger, which may still be holding a joystick.
 		// Real contacts own their press/release edges; do not mix in that mouse.
-		if (hasTouch) pointerNeedsRelease = true;
+		if (!trackpadEnabled && hasTouch) pointerNeedsRelease = true;
+		bool StartsOnInventory(MobileTouchContact contact) => contact.Id >= 0
+			&& contact.State == Microsoft.Xna.Framework.Input.Touch.TouchLocationState.Pressed
+			&& (HitArea(contact.Position) || IsHousingRoomPosition(contact.Position));
+
 		pointerDown = !hasTouch && !previousTouch && !pointerNeedsRelease && mouse.LeftButton == ButtonState.Pressed;
 		touchInput = false;
+		if (!trackpadEnabled && touchId >= 0) {
+			bool ownerPresent = false, replacementPressed = false;
+			foreach (var contact in MobileJoystickInput.ActiveContacts) {
+				if (MobileJoystickInput.ContactBelongsToControl(contact)) continue;
+				if (contact.Id == touchId) { ownerPresent = true; break; }
+				replacementPressed |= StartsOnInventory(contact);
+			}
+			if (!ownerPresent && replacementPressed) {
+				// Cancel the vanished contact before the fresh press reaches the slot.
+				touchId = -1;
+				pointerDown = pointerPressed = pointerReleased = false;
+				pendingTouchPress = null;
+				CancelInventoryGesture();
+			}
+		}
 		foreach (var contact in MobileJoystickInput.ActiveContacts) {
 			if (MobileJoystickInput.ContactBelongsToControl(contact)) continue;
-			if (contact.Id < 0 || (touchId < 0 && (contact.State != Microsoft.Xna.Framework.Input.Touch.TouchLocationState.Pressed
-				|| !HitArea(contact.Position) && !IsHousingRoomPosition(contact.Position)))
+			if (contact.Id < 0 || (touchId < 0 && !StartsOnInventory(contact))
 				|| (touchId >= 0 && touchId != contact.Id)) continue;
 			if (touchId < 0) previous = false;
 			touchId = contact.Id;
@@ -252,14 +265,13 @@ public partial class MobileInventorySystem : MobileSystem
 			break;
 		}
 		if (touchId >= 0 && !touchInput) { pointerDown = false; touchId = -1; pointerCancelled = true; }
-		if (MobileTrackpad.Enabled) {
+		if (trackpadEnabled) {
 			bool cursorDown = MobileTrackpad.ReadPointer(ref pointer);
 			if (!cursorDown) pointerNeedsRelease = false;
 			pointerDown = cursorDown && !pointerNeedsRelease;
 		}
 		if (!pointerDown || !previous || !transactionBounds.Contains(pointer.ToPoint())) {
 			repeatingOutput = null;
-			EndShopCooldown();
 		}
 		// Several input updates can precede a draw. Retain an edge until the
 		// inventory consumes it instead of overwriting a quick tap's press.
@@ -278,7 +290,7 @@ public partial class MobileInventorySystem : MobileSystem
 			else if (touchInput || MobileTouchInput.UsingTouch && hasTouch) touchCursorPosition = pointer;
 		}
 		if (pointerCancelled) { pendingTouchPress = null; pointerPressed = pointerReleased = false; CancelInventoryGesture(); }
-		if (ownsCraftCooldown && repeatingOutput == null) FinishCraft();
+		if (!pointerDown && !Main.mouseRight) MobileInventoryNative.ResetCrafting();
 		if (MobileJoystickInput.WasActionPressed(MobileControlAction.Interact)) RightClickSelectedItem();
 		if (Active && HitArea(pointer)) Main.LocalPlayer.mouseInterface = true;
 	}
@@ -372,7 +384,7 @@ public partial class MobileInventorySystem : MobileSystem
 		if (!toolsBlockFrame && TrashPanelVisible && TrashPanelBounds.Contains(pointer.ToPoint()))
 			toolsBlockFrame = true;
 		if (pointerPressed) heldHint = null;
-		if (itemDetailsSource.HasValue) ReadRecipeDetailsPointer();
+		if (itemDetailsSource.HasValue) ReadItemDetailsPointer();
 		visibilityTicks.Clear();
 		DrawNavigation();
 		if (!editorRendering && !Main.playerInventory) return;
@@ -486,7 +498,15 @@ public partial class MobileInventorySystem : MobileSystem
 					if (!locked && touchInput && pointerPressed && !Main.mouseItem.IsAir) {
 						ClickCursorSlot(slot, pointer);
 					}
-					else if (!locked || Main.mouseItem.IsAir) ItemSlot.Handle(items, context, index);
+					else if (!locked || Main.mouseItem.IsAir) {
+						// A complete tap can arrive before this draw. Replay its press only for this slot.
+						bool left = Main.mouseLeft;
+						try {
+							if (pointerPressed && pointerReleased) Main.mouseLeft = true;
+							ItemSlot.Handle(items, context, index);
+						}
+						finally { Main.mouseLeft = left; }
+					}
 					else ItemSlot.MouseHover(items, Math.Abs(context), index);
 				}
 				else {
@@ -538,6 +558,34 @@ public partial class MobileInventorySystem : MobileSystem
 		return true;
 	}
 
+	// Only a fresh press arms a transaction. Draws between input samples cannot advance it.
+	private bool TakeTransactionPress(Item output, Rectangle bounds, bool crafting)
+	{
+		if (output == null || !Hover(bounds)) {
+			repeatingOutput = null;
+			return false;
+		}
+		if (used) return false;
+		if (pointerPressed) {
+			bool canRepeat = pointerDown && !pointerReleased && output.maxStack > 1 && (!crafting || !output.CanHavePrefixes());
+			repeatingOutput = canRepeat ? output : null;
+			transactionBounds = bounds;
+			transactionStartTick = inputVersion;
+			nextTransactionTick = inputVersion + 20;
+			ConsumeNativeClick();
+		}
+		else {
+			if (!pointerDown || !ReferenceEquals(output, repeatingOutput) || bounds != transactionBounds) {
+				repeatingOutput = null;
+				return false;
+			}
+			if (inputVersion < nextTransactionTick) return false;
+			int delay = crafting ? Math.Max(1, Main.stackDelay) : ShopRepeatDelay(inputVersion - transactionStartTick);
+			nextTransactionTick = inputVersion + (ulong)delay;
+		}
+		used = true;
+		return true;
+	}
 	private void ConsumeNativeClick() { nativeClickConsumed = true; Main.mouseLeftRelease = false; }
 	private bool ConsumeNativeClickRelease()
 	{

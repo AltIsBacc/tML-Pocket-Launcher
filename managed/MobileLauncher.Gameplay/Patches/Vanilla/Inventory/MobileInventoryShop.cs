@@ -14,8 +14,6 @@ public partial class MobileInventorySystem
 {
 	private int selectedShopSlot = -1, selectedShopNpc = -1;
 	private Item[] selectedShopStock;
-	private int shopRepeatSkips;
-	private bool ownsShopCooldown;
 
 	private void SelectShopItem(Item[] stock, int index, Rectangle bounds)
 	{
@@ -53,7 +51,9 @@ public partial class MobileInventorySystem
 		if (available) MobileJoystickSystem.DrawItemIcon(Main.spriteBatch, shop.item[selectedShopSlot], buy.Center.ToVector2() - new Vector2(0, buy.Width * (8f / 62)), buy.Width * .65f, Color.White);
 		Text(T("Buy"), new Rectangle(buy.X, buy.Bottom - (int)(buy.Width * (22f / 62)), buy.Width, (int)(buy.Width * (22f / 62))), .8f);
 		Item offer = available ? shop.item[selectedShopSlot] : null;
-		HandleShopPurchase(offer, buy);
+		if (TakeTransactionPress(offer, buy, crafting: false)) {
+			BuyShopItem(selectedShopSlot);
+		}
 		double price = Main.LocalPlayer.currentShoppingSettings.PriceAdjustment;
 		Text(T("Price") + $" {price:P0}", layout.WithinRight(MobileInterfaceRegion.Shop, 300, 260, 150, 32), .75f);
 		long savings = ShopSavings(Main.LocalPlayer);
@@ -90,74 +90,33 @@ public partial class MobileInventorySystem
 		}
 	}
 
-	private void EndShopCooldown()
-	{
-		if (!ownsShopCooldown) return;
-		ownsShopCooldown = false;
-		repeatingOutput = null;
-		Main.preventStackSplitReset = false;
-		Main.stackSplit = 0;
-	}
+	// The mobile game's stack delay drops from 7 to 2 after successive holds of 30, 25, 20, 15 and 10 ticks.
+	private static int ShopRepeatDelay(ulong heldTicks) => heldTicks switch {
+		< 30 => 7, < 55 => 6, < 75 => 5, < 90 => 4, < 100 => 3, _ => 2
+	};
 
-	private void HandleShopPurchase(Item offer, Rectangle bounds)
+	private void BuyShopItem(int index)
 	{
-		if (offer == null || !Hover(bounds)) {
-			repeatingOutput = null;
-			EndShopCooldown();
-			return;
-		}
-		if (used) return;
-		int attempts;
-		if (pointerPressed) {
-			ConsumeNativeClick();
-			repeatingOutput = pointerDown && !pointerReleased && offer.maxStack > 1 ? offer : null;
-			transactionBounds = bounds;
-			shopRepeatSkips = 20;
-			Main.stackSplit = Main.stackCounter = Main.superFastStack = Main.timesTriedToFastStack = 0;
-			Main.stackDelay = 7;
-			attempts = 1;
-		}
-		else {
-			if (!pointerDown || !ReferenceEquals(repeatingOutput, offer) || bounds != transactionBounds) {
-				EndShopCooldown();
-				return;
-			}
-			if (Main.stackSplit > 1) return;
-			attempts = Main.superFastStack + 1;
-			if (shopRepeatSkips > 0) {
-				Item cursor = Main.mouseItem;
-				if (!cursor.IsAir && (cursor.stack >= cursor.maxStack || cursor.type != offer.type || cursor.prefix != offer.prefix || !ItemLoader.CanStack(cursor, offer))) return;
-				// GUIShop counts eligible purchase attempts, including each unit of an accelerated batch.
-				int skipped = Math.Min(shopRepeatSkips, attempts);
-				shopRepeatSkips -= skipped;
-				attempts -= skipped;
-				if (attempts == 0) return;
-			}
-		}
-		used = true;
-		ownsShopCooldown = true;
-		try {
-			if (offer.buyOnce) attempts = Math.Min(attempts, offer.stack);
-			BuyShopItem(selectedShopSlot, attempts);
-			Main.preventStackSplitReset = Main.stackSplit > 0;
-		}
-		finally {
-			if (repeatingOutput == null) EndShopCooldown();
-		}
-	}
-
-	private void BuyShopItem(int index, int attempts)
-	{
+		if (!MobileShop || Main.npcShop >= Main.instance.shop.Length) return;
+		Item[] stock = Main.instance.shop[Main.npcShop].item;
+		Item offer = stock[index];
+		if (offer.IsAir) return;
+		ulong heldTicks = inputVersion - transactionStartTick;
+		// Once fully accelerated, vanilla adds one purchase every five more held ticks.
+		ulong extra = heldTicks < 130 ? 0 : 1 + (heldTicks - 130) / 5;
+		int limit = offer.buyOnce ? Math.Min(offer.stack, offer.maxStack) : offer.maxStack;
 		bool intoInventory = Main.mouseItem.IsAir;
 		bool oldRight = Main.mouseRight;
-		int fastStack = Main.superFastStack;
+		int stackSplit = Main.stackSplit, fastStack = Main.superFastStack;
 		try {
 			Main.mouseRight = true;
-			Main.superFastStack = attempts - 1;
-			ItemSlot.RightClick(selectedShopStock, ItemSlot.Context.ShopItem, index);
+			Main.stackSplit = 1;
+			Main.superFastStack = (int)Math.Min(extra, (ulong)(limit - 1));
+			ItemSlot.RightClick(stock, ItemSlot.Context.ShopItem, index);
 		}
 		finally {
 			Main.mouseRight = oldRight;
+			Main.stackSplit = stackSplit;
 			Main.superFastStack = fastStack;
 		}
 		if (intoInventory && !Main.mouseItem.IsAir) {

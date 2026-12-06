@@ -65,8 +65,10 @@ internal readonly struct MobileControlButton
 	public MobileControlButton(MobileControlAction action, string textureName, Vector2 center, float radius,
 		string id = null, IReadOnlyList<MobileControlAction> radialActions = null, string modKeybind = null, IReadOnlyList<string> radialModKeybinds = null,
 		MobileLauncherControl launcher = null, Vector2 dimensions = default, string keyboardKey = null, IReadOnlyList<string> radialKeyboardKeys = null,
-		string customTexture = null, MobileLauncherControl appearance = null, string name = null, bool? showInInventory = null)
+		string customTexture = null, MobileLauncherControl appearance = null, string name = null, bool? showInInventory = null,
+		MobileCustomControl customControl = null)
 	{
+		CustomControl = customControl;
 		Action = action;
 		TextureName = textureName;
 		CustomTexture = customTexture;
@@ -87,6 +89,7 @@ internal readonly struct MobileControlButton
 
 	public MobileControlAction Action { get; }
 
+	public MobileCustomControl CustomControl { get; }
 	public string TextureName { get; }
 	public string CustomTexture { get; }
 	public MobileLauncherControl Appearance { get; }
@@ -111,7 +114,8 @@ internal readonly struct MobileControlButton
 
 	public Rectangle Bounds => new((int)(Center.X - Radius), (int)(Center.Y - Radius), (int)(Radius * 2f), (int)(Radius * 2f));
 
-	public bool Contains(Vector2 point) => Launcher != null ? Launcher.Contains(point, Center, Dimensions) : Action is MobileControlAction.Inventory or MobileControlAction.Chat or MobileControlAction.Map or MobileControlAction.MapStyle
+	public bool Contains(Vector2 point) => Launcher != null ? Launcher.Contains(point, Center, Dimensions)
+		: Appearance != null ? Appearance.Contains(point, Center, new Vector2(Radius * 2)) : Action is MobileControlAction.Inventory or MobileControlAction.Chat or MobileControlAction.Map or MobileControlAction.MapStyle
 		? Bounds.Contains(point.ToPoint())
 		: Vector2.DistanceSquared(point, Center) <= Radius * Radius;
 }
@@ -212,6 +216,7 @@ internal static partial class MobileJoystickInput
 
 	public static bool AttackHeld { get; private set; }
 	internal static bool AttackJustPressed { get; private set; }
+	internal static bool SuppressReleasedAimMouse { get; private set; }
 	internal static bool SmartCursorToolUseHeld => AttackHeld && AimAndUseMode && SmartCursorEnabled && !MobileWorldInteraction.UsesRightTrigger
 		&& Main.LocalPlayer.HeldItem is { IsAir: false } item && (item.pick > 0 || item.axe > 0 || item.hammer > 0);
 
@@ -301,7 +306,7 @@ internal static partial class MobileJoystickInput
 		joystickFingerId = attackFingerId = int.MinValue;
 		activeMoveStick = activeAimStick = default;
 		JoystickVector = AttackKnobOffset = Vector2.Zero;
-		AttackHeld = AttackJustPressed = HasAnyControlTouch = EnabledThisFrame = false;
+		AttackHeld = AttackJustPressed = HasAnyControlTouch = EnabledThisFrame = SuppressReleasedAimMouse = false;
 		TargetLockEnabled = false;
 		SmartCursorEnabled = true;
 		aimStickMode = AimStickMode.LeftClick;
@@ -327,9 +332,14 @@ internal static partial class MobileJoystickInput
 	private static readonly HashSet<string> lowerHudButtonIds = lowerHudActions
 		.Select(action => "button-" + action).ToHashSet(StringComparer.Ordinal);
 
-	private static bool DefaultInventoryButtonVisibility(string id, MobileControlAction action, bool mobileInventory)
-		=> id == null ? lowerHudActions.Contains(action) || action == MobileControlAction.Inventory && !mobileInventory
-			: lowerHudButtonIds.Contains(id) || id == "button-Inventory" && !mobileInventory;
+	private static bool DefaultInventoryButtonVisibility(string id, MobileControlAction action, bool mobileInventory,
+		string modKeybind, MobileLauncherControl launcher, List<string> additional)
+		=> MobileModKeybinds.ButtonKey(action, modKeybind, launcher) is string key && (InventoryModKey(key) || additional?.Exists(InventoryModKey) == true)
+			|| action is MobileControlAction.PreviousHotbarSlot or MobileControlAction.NextHotbarSlot
+			|| (id == null ? lowerHudActions.Contains(action) || action == MobileControlAction.Inventory && !mobileInventory
+				: lowerHudButtonIds.Contains(id) || id == "button-Inventory" && !mobileInventory);
+
+	private static bool InventoryModKey(string key) => key is "ImproveGame/MasterControl" or "ImproveGame/HugeInventory" or "RecipeBrowser/ToggleRecipeBrowser";
 
 	private static bool DefaultInventoryStickVisibility(string id)
 		=> id is null or "joystick-move" or "joystick-aim";
@@ -339,13 +349,16 @@ internal static partial class MobileJoystickInput
 		if (control.ShowInInventory is bool visible) return visible;
 		if (control.Kind == MobileCustomControlKind.Joystick && control.Launcher == null && control.JoystickRole != MobileJoystickRole.Grapple)
 			return DefaultInventoryStickVisibility(control.Id);
-		return DefaultInventoryButtonVisibility(control.Id, control.Action, MobileInventorySystem.Enabled);
+		return DefaultInventoryButtonVisibility(control.Id, control.Action, MobileInventorySystem.Enabled,
+			control.Kind == MobileCustomControlKind.Button ? control.ModKeybind : null,
+			control.Kind == MobileCustomControlKind.Button ? control.Launcher : null, control.AdditionalModKeybinds);
 	}
 
 	internal static bool ShowOnInventoryOverlay(MobileControlButton button)
 		=> !ControlsHidden && !MobileKeyboardButton.IsDedicated(button)
 			&& (button.Launcher?.Flag("isVisible", true) ?? true)
-			&& (button.ShowInInventory ?? DefaultInventoryButtonVisibility(button.Id, button.Action, MobileInventorySystem.Active));
+			&& (button.ShowInInventory ?? DefaultInventoryButtonVisibility(button.Id, button.Action, MobileInventorySystem.Active,
+				button.ModKeybind, button.Launcher, button.CustomControl?.AdditionalModKeybinds));
 
 	internal static bool IsButtonAvailable(MobileControlButton button)
 	{
@@ -411,6 +424,7 @@ internal static partial class MobileJoystickInput
 
 		if (!EnabledThisFrame) {
 			npcHudContacts.Clear();
+			SuppressReleasedAimMouse = false;
 			pendingAimTap = null;
 			MobileCalamityMechInput.Reset();
 			ResetLauncherControls();
@@ -490,6 +504,17 @@ internal static partial class MobileJoystickInput
 		UpdateFingerAssignments();
 		UpdateAnalogControls(config);
 		AttackJustPressed = AttackHeld && (!previousAttackHeld || attackFingerId != previousAttackFinger);
+		// The last aim finger can disappear before SDL releases its mirrored mouse button.
+		SuppressReleasedAimMouse = MobileTrackpad.EmulatesTouchMouse && !MobileTouchInput.UsingKeyboardMouse
+			&& PlayerInput.MouseInfo.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed
+			&& (SuppressReleasedAimMouse || previousAttackHeld && previousAttackFinger >= 0 && previousAttackFinger != attackFingerId);
+		if (SuppressReleasedAimMouse) {
+			Main.mouseLeft = false;
+			if (!MobileJoystickPlayer.KeyboardUseItemHeld()) {
+				PlayerInput.Triggers.Current.MouseLeft = false;
+				PlayerInput.Triggers.JustPressed.MouseLeft = false;
+			}
+		}
 		UpdateButtonActions();
 		if (!Main.playerInventory && !Main.mapFullscreen) UpdateHotbarSelection(config);
 		ApplyImmediateActions();
@@ -499,7 +524,8 @@ internal static partial class MobileJoystickInput
 			|| MobileTrackpad.Enabled && (AttackHeld || HasExplicitTouchAim))
 			&& !Main.playerInventory && !Main.mapFullscreen && Main.LocalPlayer.talkNPC < 0
 			&& !HasExternalUiTouch && !MobileExternalUiSystem.BlocksInventory(new Vector2(Main.mouseX, Main.mouseY))) {
-			MobileJoystickPlayer.ApplyTouchAim();
+			if (!IsActionDown(MobileControlAction.PreviousHotbarSlot) && !IsActionDown(MobileControlAction.NextHotbarSlot))
+				MobileJoystickPlayer.ApplyTouchAim();
 			// World use is reconciled from its own contact in UpdateInput, after
 			// this control pass. Never preserve the movement finger's mouse hold.
 			Main.mouseLeft = PlayerInput.Triggers.Current.MouseLeft = false;
@@ -528,17 +554,17 @@ internal static partial class MobileJoystickInput
 		return HitsDirectControl(contact, Layout);
 	}
 
-	internal static bool StartsOnDirectControl(TouchLocation touch)
+	internal static bool StartsOnDirectControl(TouchLocation touch, bool pointerControlsOnly = false)
 	{
 		var config = MobileJoystickConfig.Instance;
 		if (!ShouldUseControls(config) || !config.EnableTouchInput || MobileInventorySystem.OwnsContact(touch.Id)
 			|| MobileNpcDialogSystem.OwnsContact(touch.Id) || MobileChatSystem.OwnsContact(touch.Id)) return false;
 		var contact = new MobileTouchContact(touch.Id, ScaleTouchPosition(touch.Position), touch.State);
 		var layout = CreateLayout(config);
-		if (ShowNpcControls && HitsHudControl(contact.Position, layout)) return true;
+		if (ShowNpcControls && HitsHudControl(contact.Position, layout, pointerControlsOnly)) return true;
 		return !MobileInventorySystem.BlocksControl(contact.Position) && !MobileNativeInventorySlots.Contains(contact.Position)
 			&& !MobileChatSystem.BlocksControl(contact.Position) && !MobileNpcDialogSystem.ContainsPoint(contact.Position)
-			&& !MobileExternalUiSystem.BlocksInventory(contact.Position) && HitsDirectControl(contact, layout);
+			&& !MobileExternalUiSystem.BlocksInventory(contact.Position) && HitsDirectControl(contact, layout, pointerControlsOnly);
 	}
 
 	internal static bool NpcHudCovers(Vector2 point) => ShowNpcControls && HitsHudControl(point, CreateLayout(MobileJoystickConfig.Instance));
@@ -546,10 +572,13 @@ internal static partial class MobileJoystickInput
 	internal static bool PanelBlocksHudContact(MobileTouchContact contact) => MobileInventorySystem.OwnsContact(contact.Id)
 		|| MobileNpcDialogSystem.OwnsContact(contact.Id) || (ShowNpcControls ? !npcHudContacts.Contains(contact.Id) : MobileInventorySystem.BlocksControl(contact.Position));
 
-	private static bool HitsHudControl(Vector2 point, MobileControlLayout layout)
+	private static bool HitsHudControl(Vector2 point, MobileControlLayout layout, bool pointerControlsOnly = false)
 	{
-		if (TouchesStick(point, layout)) return true;
+		if (!pointerControlsOnly && TouchesStick(point, layout)) return true;
 		foreach (MobileControlButton button in layout.Buttons) {
+			if (pointerControlsOnly && button.Action is not (MobileControlAction.PreviousHotbarSlot or MobileControlAction.NextHotbarSlot)
+				&& button.Launcher?.Type != "touchpad"
+				&& button.Launcher?.String("keycode") is not ("MOUSE_WHEEL_UP" or "MOUSE_WHEEL_DOWN" or "ACTION_PreviousHotbarSlot" or "ACTION_NextHotbarSlot")) continue;
 			if (IsButtonAvailable(button) && button.Contains(point)) {
 				return true;
 			}
@@ -558,10 +587,10 @@ internal static partial class MobileJoystickInput
 		return false;
 	}
 
-	private static bool HitsDirectControl(MobileTouchContact contact, MobileControlLayout layout)
+	private static bool HitsDirectControl(MobileTouchContact contact, MobileControlLayout layout, bool pointerControlsOnly = false)
 	{
-		if (HitsHudControl(contact.Position, layout)) return true;
-		if (Main.playerInventory || ControlsHidden || MobileTrackpad.Enabled && Main.mapFullscreen) return false;
+		if (HitsHudControl(contact.Position, layout, pointerControlsOnly)) return true;
+		if (pointerControlsOnly || Main.playerInventory || ControlsHidden || MobileTrackpad.Enabled && Main.mapFullscreen) return false;
 		MobileHotbarLayout hotbar = MobileJoystickLayout.CreateHotbarLayout(MobileJoystickConfig.Instance);
 		for (int i = 0; i < 10; i++) {
 			Rectangle slot = hotbar.GetSlot(i);
@@ -667,12 +696,13 @@ internal static partial class MobileJoystickInput
 		if (!mouseLeft) waitForMouseRelease = false;
 		// The launcher maps a real touch to MouseInfo.LeftButton. Do not add it twice,
 		// or let that synthetic hold become a fallback finger after touch-up.
-		if (Contacts.Count > 0 && mouseLeft) waitForMouseRelease = true;
+		if (config.EnableTouchInput && MobileTouchInput.HasRawContacts && mouseLeft) waitForMouseRelease = true;
 		bool fallbackDown = !MobileTrackpad.Enabled && !MobileTouchInput.UsingKeyboardMouse && config.EnableMouseFallback && mouseLeft && !waitForMouseRelease && Contacts.Count == 0;
 		if (fallbackDown || mouseWasDown) {
 			var mouse = PlayerInput.MouseInfo;
 			var state = !fallbackDown ? TouchLocationState.Released : mouseWasDown ? TouchLocationState.Moved : TouchLocationState.Pressed;
-			Contacts.Add(new MobileTouchContact(MouseContactId, new Vector2(mouse.X, mouse.Y), state));
+			Vector2 position = new Vector2(mouse.X, mouse.Y);
+			Contacts.Add(new MobileTouchContact(MouseContactId, position, state));
 		}
 		mouseWasDown = fallbackDown;
 	}
@@ -772,7 +802,7 @@ internal static partial class MobileJoystickInput
 			touchAimPosition = BaseTouchAimPosition;
 			previousAimOrigin = MobileWorldInteraction.ToScreen(Main.LocalPlayer.MountedCenter);
 		}
-		foreach (MobileTouchContact contact in Contacts) {
+		foreach (var contact in Contacts) {
 			if (contact.IsReleased) {
 				continue;
 			}
@@ -804,16 +834,18 @@ internal static partial class MobileJoystickInput
 				AttackKnobOffset = knobDelta;
 				Vector2 dragDelta = contact.Position - previousAttackTouchPosition;
 				if (AimOnlyWorld) {
-					ParkAimOnlyCursor(AimOnlyCursor + dragDelta * config.CursorSensitivity);
+					MoveAimOnlyStickCursor(dragDelta * config.CursorSensitivity);
 					previousAttackTouchPosition = contact.Position;
 					HasAnyControlTouch = true;
 					continue;
 				}
-				touchAimPosition += dragDelta * config.CursorSensitivity;
-				touchAimPosition.X = MathHelper.Clamp(touchAimPosition.X, 0f, PlayerInput.RealScreenWidth - 1f);
-				touchAimPosition.Y = MathHelper.Clamp(touchAimPosition.Y, 0f, PlayerInput.RealScreenHeight - 1f);
+				aimOnlyStickPosition = null;
+				// Clamp the current stick aim, not an accumulated drag that loses distance at the edge.
+				Vector2 origin = MobileWorldInteraction.ToScreen(Main.LocalPlayer.MountedCenter);
+				touchAimPosition = ClampCursor(origin + (contact.Position - AimStick.Center) * config.CursorSensitivity);
+				previousAimOrigin = origin;
 				previousAttackTouchPosition = contact.Position;
-				Vector2 aimDelta = BaseTouchAimPosition - MobileWorldInteraction.ToScreen(Main.LocalPlayer.MountedCenter);
+				Vector2 aimDelta = touchAimPosition - origin;
 				if (aimDelta.LengthSquared() >= 1f) lastStickGrappleDirection = Vector2.Normalize(aimDelta);
 				Grapple.SetTapAim(TapGrappleAim);
 				AttackHeld = true;
@@ -840,6 +872,7 @@ internal static partial class MobileJoystickInput
 
 	private static void ResetTouchAim()
 	{
+		aimOnlyStickPosition = null;
 		MobileInteractionTarget.Reset();
 		touchAimPosition = Vector2.Zero;
 		previousAttackTouchPosition = Vector2.Zero;
@@ -859,7 +892,7 @@ internal static partial class MobileJoystickInput
 				}
 				var committed = radial.Update(contact, out int slot);
 				if (committed == MobileControlAction.ModKeybind && button.RadialModKeybinds?.Count > slot)
-					MobileModKeybinds.Hold(button.RadialModKeybinds[slot]);
+					MobileModKeybinds.Hold(button.RadialModKeybinds[slot], button.CustomControl?.AdditionalKeys(slot));
 				if (committed == MobileControlAction.KeyboardKey && button.RadialKeyboardKeys?.Count > slot)
 					MobileKeyboardBindings.Hold(button.RadialKeyboardKeys[slot]);
 				if (committed.HasValue) CurrentActions.Add(committed.Value);
@@ -900,12 +933,14 @@ internal static partial class MobileJoystickInput
 			}
 
 			foreach (MobileControlButton button in Layout.Buttons) {
-				if (button.Action is MobileControlAction.LauncherControl or MobileControlAction.Interact or MobileControlAction.Grapple or MobileControlAction.QuickPotions or MobileControlAction.Zoom or MobileControlAction.RadialMenu or MobileControlAction.Unbound) continue;
+				if (button.Action is MobileControlAction.LauncherControl or MobileControlAction.Interact or MobileControlAction.QuickPotions or MobileControlAction.Zoom or MobileControlAction.RadialMenu or MobileControlAction.Unbound) continue;
+				if (button.Action == MobileControlAction.Grapple) continue;
 				if (button.Action == MobileControlAction.TogglePointerMode
 					&& (contact.Id < 0 || contact.State != TouchLocationState.Pressed)) continue;
 				// Closing the bag exposes this HUD button beneath the same contact.
 				// A held or moved contact must not immediately open it again.
-				if (button.Action is MobileControlAction.Inventory or MobileControlAction.Chat or MobileControlAction.Map or MobileControlAction.MapStyle or MobileControlAction.PerformanceDisplay
+				if (button.Action is MobileControlAction.Inventory or MobileControlAction.Chat or MobileControlAction.Map or MobileControlAction.MapStyle
+					or MobileControlAction.PerformanceDisplay or MobileControlAction.ToggleGameControls
 					&& contact.State != TouchLocationState.Pressed) continue;
 				if (!IsButtonAvailable(button) || !button.Contains(contact.Position)) {
 					continue;
@@ -914,7 +949,7 @@ internal static partial class MobileJoystickInput
 				CurrentActions.Add(button.Action);
 				// Carry an already-held button into a dialogue opened by this input frame.
 				if (!ShowNpcControls) npcHudContacts.Add(contact.Id);
-				if (button.Action == MobileControlAction.ModKeybind) MobileModKeybinds.Hold(button.ModKeybind);
+				if (button.Action == MobileControlAction.ModKeybind) MobileModKeybinds.Hold(button.ModKeybind, button.CustomControl?.AdditionalModKeybinds);
 				if (button.Action == MobileControlAction.KeyboardKey) MobileKeyboardBindings.Hold(button.KeyboardKey);
 				HasAnyControlTouch = true;
 			}
@@ -994,10 +1029,12 @@ internal static partial class MobileJoystickInput
 	private static void ApplyImmediateActions()
 	{
 		Player player = Main.LocalPlayer;
-		int hotbarStep = (WasActionPressed(MobileControlAction.NextHotbarSlot) ? 1 : 0)
-			- (WasActionPressed(MobileControlAction.PreviousHotbarSlot) ? 1 : 0);
-		if (hotbarStep != 0 && !Main.mapFullscreen && (ShowNpcControls || !Main.playerInventory && !MobileInventorySystem.BlocksWorldUse))
-			player.selectedItem = (player.selectedItem + hotbarStep + 10) % 10;
+		if (IsActionDown(MobileControlAction.PreviousHotbarSlot) || IsActionDown(MobileControlAction.NextHotbarSlot)) {
+			MobileMouseButtons.PositionPointer(MobileTrackpad.Enabled ? MobileTrackpad.ScreenPosition : MobileMouseButtons.LastPointer);
+			int wheel = (WasActionPressed(MobileControlAction.PreviousHotbarSlot) ? 120 : 0)
+				- (WasActionPressed(MobileControlAction.NextHotbarSlot) ? 120 : 0);
+			MobileMouseButtons.Scroll(wheel);
+		}
 		if (WasActionPressed(MobileControlAction.ShowKeyboard)) MobileTextInputSystem.ShowKeyboard();
 		if (WasActionPressed(MobileControlAction.TogglePointerMode)) TogglePointerMode();
 		if (WasActionPressed(MobileControlAction.PerformanceDisplay)) {

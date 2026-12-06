@@ -26,17 +26,20 @@ import app.com.tmlpocket.R
 private data class SettingHit(val section:String,val title:String,val description:String,val keywords:String)
 private val hits = listOf(
     SettingHit("性能与运行","性能模式","省电、均衡、高性能、极致性能（CPU 调度、ADPF 与温控）","performance profile cpu adpf thermal power saving balanced high max fps battery heat"),
+    SettingHit("性能与运行","设备与内存信息","查看机型、内存与模组负载，并提供建议内存配置","device model specs ram memory mods recommended"),
     SettingHit("性能与运行",".NET 内存回收","调整 CoreCLR 垃圾回收频率，缓解低内存设备闪退","gc memory ram oom dotnet managed"),
+    SettingHit("性能与运行",".NET 堆内存上限","自定义 CoreCLR 托管堆内存上限（仅 64 位）","heap limit ram allocator memory xmx dotnet coreclr"),
     SettingHit("性能与运行",".NET 运行时","按实例选择 .NET 10 / .NET 11 运行时","dotnet runtime 10 11"),
     SettingHit("性能与运行","停止限制子进程","Android 开发者选项子进程限制检查","child process phantom developer options"),
     SettingHit("性能与运行","Discord 游戏状态","游玩时在 Discord 显示当前生态、Boss 与联机状态","discord rpc rich presence"),
     SettingHit("性能与运行","启动参数","高级命令行启动参数","launch args arguments"),
-    SettingHit("游戏渲染","渲染模式","OpenGL ES 3、SDL GPU Vulkan 或 MobileGlues 渲染插件","renderer vulkan opengl gles mobileglues plugin"),
+    SettingHit("游戏渲染","渲染模式","OpenGL ES 3、SDL GPU Vulkan 或 MobileGlues 渲染插件","renderer fna3d sdl2 sdl3 vulkan opengl gles mobileglues plugin"),
     SettingHit("游戏渲染","节省纹理内存（实验）","ASTC 纹理压缩以减少显存和内存占用","astc texture compression memory"),
-    SettingHit("游戏渲染","内部渲染分辨率","独立调节渲染分辨率（原始、2400×1080、75%、60%）","resolution 1080p scale"),
+    SettingHit("游戏渲染","内部渲染分辨率","独立调节渲染分辨率（原始、2400×1080、75%、60%、自定义）","resolution 1080p scale custom"),
     SettingHit("游戏渲染","解锁高刷新率","请求屏幕支持的最高刷新率","refresh rate 90hz 120hz 120fps"),
+    SettingHit("游戏渲染","游戏帧率上限","按实例保存，重启游戏后生效。","fps cap frame rate 60 120 unlimited"),
     SettingHit("游戏渲染","纹理备份存到磁盘（实验）","将纹理备份写入磁盘缓存以节省常驻内存","texture originals disk cache"),
-    SettingHit("补丁","补丁管理","管理必要适配、120 FPS 渲染、性能优化套件与导入补丁","patch 120fps perfconfig optimization suite"),
+    SettingHit("补丁","补丁管理","内置适配随启动器更新。","patch perfconfig optimization suite"),
     SettingHit("触控与输入","单指点按映射为鼠标左键","直接触控单指轻点映射为左键点击","tap click touch mouse"),
     SettingHit("触控与输入","键鼠自动隐藏触控","使用实体键盘鼠标时自动隐藏触控并切换桌面快捷栏","kbm keyboard mouse auto hide hotbar"),
     SettingHit("触控与输入","模组快捷键轮盘","4 向模组快捷轮盘（怒气、肾上腺素、冲刺等）","hotkey wheel calamity rage adrenaline dash"),
@@ -53,10 +56,11 @@ private val categories = linkedMapOf("性能与运行" to R.drawable.launcher_ch
     "存储" to R.drawable.launcher_folder,"关于" to R.drawable.launcher_info)
 
 @Composable
-internal fun SettingsWorkspace(ui:LauncherUi, content:@Composable () -> Unit) {
+internal fun SettingsWorkspace(ui:LauncherUi, content:@Composable (Boolean) -> Unit) =
+    BoxWithConstraints(Modifier.fillMaxSize()) {
     var query by rememberSaveable { mutableStateOf("") }
-    val width = LocalConfiguration.current.screenWidthDp
-    val compact = width < 600
+    val width = maxWidth
+    val compact = width < 600.dp
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
     val keyword = query.trim()
@@ -96,7 +100,7 @@ internal fun SettingsWorkspace(ui:LauncherUi, content:@Composable () -> Unit) {
         }
     }
     val pane = @Composable {
-        if(keyword.isEmpty()) key(ui.settingSection) { content() }
+        if(keyword.isEmpty()) key(ui.settingSection) { content(compact) }
         else Column(if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             val results=hits.filter { hit -> listOf(hit.title,hit.description,ui.t(hit.title),ui.t(hit.description),hit.keywords).any { it.contains(keyword,true) } }
             SettingsPanel {
@@ -122,8 +126,8 @@ internal fun SettingsWorkspace(ui:LauncherUi, content:@Composable () -> Unit) {
             rail(Modifier.fillMaxWidth())
             Box(if (sharedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f)) { pane() }
         }
-    } else Row(horizontalArrangement=Arrangement.spacedBy(if(width<=840) 10.dp else 14.dp)) {
-        rail(Modifier.width(if(width<=840) 164.dp else 184.dp));Box(Modifier.weight(1f)){ pane() }
+    } else Row(horizontalArrangement=Arrangement.spacedBy(if(width<=840.dp) 10.dp else 14.dp)) {
+        rail(Modifier.width(if(width<=840.dp) 164.dp else 184.dp));Box(Modifier.weight(1f)){ pane() }
     }
 }
 

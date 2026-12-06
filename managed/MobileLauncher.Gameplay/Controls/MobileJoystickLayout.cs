@@ -308,7 +308,7 @@ internal static class MobileJoystickLayout
 			if (skin != null)
 				layout.Buttons[i] = new(button.Action, button.TextureName, button.Center, button.Radius,
 					skin.Id, button.RadialActions, button.ModKeybind, button.RadialModKeybinds,
-					customTexture: skin.CustomTexture, appearance: skin.Appearance, name: skin.Name, showInInventory: skin.ShowInInventory);
+					customTexture: skin.CustomTexture, appearance: skin.Appearance, name: skin.Name, showInInventory: skin.ShowInInventory, customControl: skin);
 		}
 		var sticks = layout.Sticks.Select(stick => {
 			var skin = skins.Find(c => c.Kind == MobileCustomControlKind.Joystick && c.JoystickRole == stick.Role);
@@ -349,7 +349,7 @@ internal static class MobileJoystickLayout
 				if (control.Launcher.Flag("isVisible", true)) buttons.Add(new MobileControlButton(actionForButton, "", center, radius, control.Id,
 					modKeybind: control.ModKeybind, keyboardKey: control.KeyboardKey,
 					launcher: control.Launcher, dimensions: dimensions, customTexture: control.CustomTexture, name: control.Name,
-					showInInventory: control.ShowInInventory));
+					showInInventory: control.ShowInInventory, customControl: control));
 				continue;
 			}
 			if (control.Kind == MobileCustomControlKind.Joystick) {
@@ -376,7 +376,7 @@ internal static class MobileJoystickLayout
 			buttons.Add(new MobileControlButton(action, textureName, center, buttonRadius, control.Id,
 				control.Kind == MobileCustomControlKind.RadialMenu ? control.RadialActions : null, control.ModKeybind, control.RadialModKeybinds,
 				keyboardKey: control.KeyboardKey, radialKeyboardKeys: control.RadialKeyboardKeys, customTexture: control.CustomTexture,
-				appearance: control.Appearance, name: control.Name, showInInventory: control.ShowInInventory));
+				appearance: control.Appearance, name: control.Name, showInInventory: control.ShowInInventory, customControl: control));
 		}
 
 		if (!buttons.Exists(button => button.Action == MobileControlAction.PerformanceDisplay ||
@@ -425,9 +425,12 @@ internal static class MobileJoystickLayout
 			or "ACTION_Map" or "ACTION_Inventory" or "ACTION_Settings" or "KEYBOARD_ESCAPE";
 	}
 
+	internal static float CustomControlScale(MobileCustomControl control, MobileJoystickConfig config, int width, int height)
+		=> UsesHudScale(control) ? GetHudScale(width, height) : GetControlScale(config, width, height);
+
 	internal static Vector2 GetCustomControlDimensions(MobileCustomControl control, MobileJoystickConfig config, int width, int height)
 	{
-		float scale = UsesHudScale(control) ? GetHudScale(width, height) : GetControlScale(config, width, height);
+		float scale = CustomControlScale(control, config, width, height);
 		if (control.Launcher != null) {
 			// Imported dimensions are fractions of screen height at the historical 1.8 control scale.
 			float reference = GetControlScale(null, width, height);

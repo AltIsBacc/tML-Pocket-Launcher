@@ -21,7 +21,7 @@ internal static class MobileTouchInput
     private static Hook eventHook, updateHook;
     private static readonly object Sync = new();
     private static readonly SingleTouchMouse tapMouse = new();
-    private static bool tapMouseEnabled;
+    private static bool tapMouseEnabled, captureMirroredControls;
     private static readonly Dictionary<int, Vector2> presses = new(), releases = new(), deferredReleases = new();
     private static readonly HashSet<int> invalidEdges = new(), deferredInvalidEdges = new();
     private static readonly Dictionary<int, Vector2> scratchPresses = new(), scratchReleases = new();
@@ -40,6 +40,7 @@ internal static class MobileTouchInput
     private static readonly Dictionary<int, int> contactIds = new();
     private static int nextContactId;
     internal static bool UsingTouch { get; private set; }
+    internal static bool HasRawContacts { get; private set; }
     internal static bool UsingKeyboardMouse { get; private set; }
     private static bool suppressMouseUntilRelease;
     private static int? hudFingerThisSample;
@@ -78,10 +79,10 @@ internal static class MobileTouchInput
         Reset();
     }
 
-    internal static void Reset()
+    internal static void Reset(bool preserveContactIdentities = false)
     {
         lock (Sync) {
-            tapMouseEnabled = false;
+            tapMouseEnabled = captureMirroredControls = false;
             tapMouse.Reset();
             presses.Clear(); releases.Clear(); invalidEdges.Clear();
             Volatile.Write(ref pendingEdges, 0);
@@ -90,7 +91,14 @@ internal static class MobileTouchInput
         deferredInvalidEdges.Clear();
         scratchPresses.Clear(); scratchReleases.Clear(); scratchInvalidEdges.Clear();
         scratchContacts.Clear(); scratchResult.Clear(); scratchPresent.Clear(); scratchStaleIds.Clear();
-        contactIds.Clear(); nextContactId = 0; UsingTouch = true;
+        // The joystick keeps its previous contact sample across focus loss.
+        // Keep held contacts stable and do not recycle their IDs for new presses.
+        if (!preserveContactIdentities) {
+            contactIds.Clear();
+            nextContactId = 0;
+        }
+        HasRawContacts = false;
+        UsingTouch = true;
         SetKeyboardMouseActive(false);
         suppressMouseUntilRelease = false;
         hudFingerThisSample = null;
@@ -111,7 +119,7 @@ internal static class MobileTouchInput
                     (MobileKeyboardButton.Hit(new Vector2(x, y)) ||
                      MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(new Vector2(x, y)) ||
                      MobileJoystickInput.StartsOnDirectControl(new TouchLocation(id, state, position)));
-                tapMouse.Record(id, state, position, reserved);
+                tapMouse.Record(id, state, position, reserved, captureMirroredControls);
             }
             if (state == TouchLocationState.Pressed) {
                 // Keep a bounded buffer even when mobile controls are disabled.
@@ -128,15 +136,16 @@ internal static class MobileTouchInput
         }
     }
 
-    internal static (Vector2 Position, bool Pressed)? SampleTapMouse(bool enabled)
+    internal static (Vector2 Position, bool Pressed)? SampleTapMouse(bool enabled, bool mirrored = false)
     {
         if (!enabled && !tapMouseEnabled) return null;
         lock (Sync) {
             enabled &= eventHook != null;
-            if (enabled != tapMouseEnabled) {
+            if (enabled != tapMouseEnabled || captureMirroredControls != mirrored) {
                 var mouse = Mouse.GetState();
                 tapMouse.Reset(new Vector2(mouse.X, mouse.Y));
                 tapMouseEnabled = enabled;
+                captureMirroredControls = mirrored;
             }
             return tapMouseEnabled ? tapMouse.Sample() : null;
         }
@@ -180,12 +189,22 @@ internal static class MobileTouchInput
             // SDL can reuse the same finger ID immediately after a short tap. Give each
             // real down edge a distinct logical contact even on adjacent state samples.
             contactIds.Remove(press.Key);
-            // A sampled finger can already be outside the source slot after a fast drag.
-            // Route inventory presses from the recorded down edge and releases from their own edge.
-            bool startsOnHud = MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(Normalized(press.Value));
-            var position = !Main.playerInventory && !startsOnHud && !MobileTrackpad.Enabled && scratchContacts.TryGetValue(press.Key, out var touch) && touch.State is TouchLocationState.Pressed or TouchLocationState.Moved
-                ? touch.Position : press.Value;
-            scratchContacts[press.Key] = new(press.Key, TouchLocationState.Pressed, position);
+            if (Main.playerInventory) {
+                scratchContacts[press.Key] = new(press.Key, TouchLocationState.Pressed, press.Value);
+            } else {
+                // Controls need the original hit-test position, and telescope
+                // gestures measure drag slop from that same down edge.
+                bool startsOnHud = MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(Normalized(press.Value));
+                var position = press.Value;
+                if (!startsOnHud && !MobileTrackpad.Enabled && !StargazingTouch.Active
+                    && scratchContacts.TryGetValue(press.Key, out var touch)
+                    && touch.State is TouchLocationState.Pressed or TouchLocationState.Moved
+                    && touch.Position != press.Value
+                    && !MobileJoystickInput.StartsOnDirectControl(new TouchLocation(press.Key, TouchLocationState.Pressed, press.Value))) {
+                    position = touch.Position;
+                }
+                scratchContacts[press.Key] = new(press.Key, TouchLocationState.Pressed, position);
+            }
             if (scratchReleases.TryGetValue(press.Key, out var end)) {
                 deferredReleases[press.Key] = end;
                 if (scratchInvalidEdges.Contains(press.Key)) deferredInvalidEdges.Add(press.Key);
@@ -248,6 +267,7 @@ internal static class MobileTouchInput
 
     private static TouchCollection FinalizeNormalizedContacts()
     {
+        HasRawContacts = scratchPresent.Count > 0;
         if (MobilePerformanceHud.Drag.Finger is int owner && !scratchPresent.Contains(owner)) MobilePerformanceHud.Drag.End();
         if (keyboardFingers.Count > 0) keyboardFingers.IntersectWith(scratchPresent);
         if (contactIds.Count > 0) {
@@ -293,13 +313,13 @@ internal static class MobileTouchInput
     {
         cancelled = !Main.hasFocus;
         if (cancelled) { id = -1; return false; }
-        if (MobileTrackpad.Enabled && !MobileMenuSystem.UsesDirectEditorTouch) {
+        if (MobileTrackpad.Enabled && !MobileMenuSystem.UsesDirectEditorTouch && !MobileTitleEditor.Active) {
             id = -1;
             suppressMouseUntilRelease = false;
             return MobileTrackpad.ReadPointer(ref position);
         }
         TouchCollection touches = GetState();
-        if (touches.Count > 0) suppressMouseUntilRelease = true;
+        if (HasRawContacts) suppressMouseUntilRelease = true;
         bool captured = id >= 0;
         if (!captured) foreach (var touch in touches) {
             if (touch.State is not (TouchLocationState.Pressed or TouchLocationState.Moved)) continue;
@@ -327,13 +347,12 @@ internal static class MobileTouchInput
         }
         // Do not turn the launcher's lingering emulated mouse hold into a
         // second UI press after the touch release has already been consumed.
-        if (touches.Count > 0) return false;
+        if (HasRawContacts) return false;
         var mouse = PlayerInput.MouseInfo;
         if (mouse.LeftButton == ButtonState.Released) suppressMouseUntilRelease = false;
         if (suppressMouseUntilRelease) return false;
-        position = new Vector2(mouse.X, mouse.Y) * PlayerInput.RawMouseScale;
+        position = new Vector2(mouse.X, mouse.Y);
         return mouse.LeftButton == ButtonState.Pressed;
     }
 
-    internal static TouchCollection GetMenuContacts() => MobileTrackpad.Enabled ? MobileTrackpad.EmptyContacts : GetState();
 }

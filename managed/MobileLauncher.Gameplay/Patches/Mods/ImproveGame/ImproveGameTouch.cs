@@ -16,6 +16,11 @@ public sealed partial class MobileExternalUiSystem
     private static int improveFinger = -1;
     private static Vector2 improvePointer;
     private static bool dismissMasterOnRelease, waitForImproveMouseUp;
+    private static void ResetImproveTouchPointer()
+    {
+        improveFinger = -1;
+        dismissMasterOnRelease = waitForImproveMouseUp = false;
+    }
 
     private static void LoadImproveTouch(Assembly assembly)
     {
@@ -54,15 +59,14 @@ public sealed partial class MobileExternalUiSystem
         if (!Main.hasFocus || Main.gameMenu || Main.mapFullscreen || Main.ingameOptionsWindow || Main.inFancyUI
             || MobileChatSystem.IsOpen || MobileTrackpad.Enabled || PlayerInput.UsingGamepad || MobileTouchInput.UsingKeyboardMouse
             || MobileJoystickConfig.Instance is not { EnableMobileControls: true, EnableTouchInput: true }) {
-            improveFinger = -1;
-            dismissMasterOnRelease = waitForImproveMouseUp = false;
+            ResetImproveTouchPointer();
             next(time);
             return;
         }
 
         bool wasDown = improveFinger >= 0;
         bool hasTouch = TryReadImprovePointer(out bool down);
-        if (!hasTouch && (!waitForImproveMouseUp || !Main.mouseLeft)) {
+        if (!hasTouch && (!waitForImproveMouseUp || !MobileTouchInput.UsingTouch || !Main.mouseLeft)) {
             waitForImproveMouseUp = false;
             next(time);
             return;
@@ -80,9 +84,11 @@ public sealed partial class MobileExternalUiSystem
         bool left = Main.mouseLeft;
         try {
             if (button != null) button.OnLeftMouseDown += onFunctionDown;
-            Main.mouseX = (int)improvePointer.X;
-            Main.mouseY = (int)improvePointer.Y;
-            Main.mouseLeft = down;
+            if (hasTouch) {
+                Main.mouseX = (int)improvePointer.X;
+                Main.mouseY = (int)improvePointer.Y;
+            }
+            Main.mouseLeft = hasTouch && down;
             next(time);
         }
         finally {

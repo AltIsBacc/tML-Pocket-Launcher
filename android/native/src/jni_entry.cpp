@@ -65,7 +65,7 @@ void mobile_launcher_detach_current_thread() {
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_app_com_tmlpocket_feature_game_GameActivity_nativeSetHardwareInput(JNIEnv*, jobject, jboolean active) {
+Java_app_com_tmlpocket_feature_game_GameHostActivity_nativeSetHardwareInput(JNIEnv*, jobject, jboolean active) {
     g_hardware_input.store(active == JNI_TRUE, std::memory_order_relaxed);
 }
 

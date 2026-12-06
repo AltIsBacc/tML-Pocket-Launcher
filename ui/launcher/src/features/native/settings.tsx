@@ -7,6 +7,53 @@ import type { NativePreferences } from '../../native/models';
 import { useTranslation } from '../../i18n';
 import { PerformanceProfilePicker, resolvePerformanceProfile } from '../performance-profile';
 
+const HEAVY_MOD_IDS = new Set([
+  'calamitymod',
+  'calamitymodmusic',
+  'thoriummod',
+  'fargowiltassouls',
+  'starsabove',
+  'noxusboss',
+  'catalystmod',
+  'spiritmod',
+  'redemption',
+  'sots',
+  'infernummode',
+]);
+
+function formatMiB(mib: number): string {
+  return mib >= 1024 ? `${(mib / 1024).toFixed(1)} GB` : `${mib} MB`;
+}
+
+function recommendRamSettings(
+  totalRamMiB: number,
+  autoHeapMiB: number,
+  safeMaxHeapMiB: number,
+  is64Bit: boolean,
+  enabledMods: number,
+  heavyModCount: number,
+): { memoryMode: 'default' | 'balanced' | 'aggressive'; heapLimitMiB: number } {
+  let memoryMode: 'default' | 'balanced' | 'aggressive';
+  if (!is64Bit || (totalRamMiB > 0 && totalRamMiB <= 4608)) {
+    memoryMode = heavyModCount > 0 || enabledMods >= 8 ? 'aggressive' : 'balanced';
+  } else if (totalRamMiB > 4608 && totalRamMiB <= 6656) {
+    if (heavyModCount >= 2 || enabledMods >= 15) memoryMode = 'aggressive';
+    else if (heavyModCount >= 1 || enabledMods >= 8) memoryMode = 'balanced';
+    else memoryMode = 'default';
+  } else {
+    memoryMode = heavyModCount >= 3 || enabledMods >= 25 ? 'balanced' : 'default';
+  }
+  let heapLimitMiB = 0;
+  if (is64Bit && totalRamMiB > 6656 && (heavyModCount >= 3 || enabledMods >= 25)) {
+    const target = Math.max(
+      512,
+      Math.min(safeMaxHeapMiB, Math.floor(((totalRamMiB * 65) / 100) / 256) * 256),
+    );
+    heapLimitMiB = target > autoHeapMiB ? target : 0;
+  }
+  return { memoryMode, heapLimitMiB };
+}
+
 export function NativeRuntimeSettings() {
   const { t } = useTranslation();
   const { nativeState, showInfo, notify } = useGameActions();
@@ -24,6 +71,63 @@ export function NativeRuntimeSettings() {
     };
   }, []);
   const preferences = nativeState?.preferences;
+  const deviceInfo = nativeState?.deviceInfo;
+  const is64Bit = deviceInfo?.is64Bit ?? true;
+  const totalRamMiB = deviceInfo?.totalRamMiB ?? nativeState?.deviceTotalRamMiB ?? 0;
+  const availRamMiB = deviceInfo?.availableRamMiB ?? 0;
+  const autoHeapMiB = deviceInfo?.autoHeapLimitMiB ?? 0;
+  const safeMaxHeapMiB = Math.max(512, deviceInfo?.safeMaxHeapLimitMiB ?? 12288);
+  const enabledMods = (nativeState?.mods ?? []).filter((mod) => mod.enabled && !mod.builtin);
+  const detectedHeavyMods = enabledMods.filter((mod) => HEAVY_MOD_IDS.has(mod.id.toLowerCase()));
+  const heavyNames = detectedHeavyMods.slice(0, 3).map((mod) => mod.title || mod.id);
+  const currentMemoryMode = preferences?.managedMemoryMode ?? 'default';
+  const savedHeapMiB = preferences?.managedHeapLimitMiB
+    ? Math.max(512, Math.min(safeMaxHeapMiB, preferences.managedHeapLimitMiB))
+    : 0;
+  const ramRec = recommendRamSettings(
+    totalRamMiB,
+    autoHeapMiB,
+    safeMaxHeapMiB,
+    is64Bit,
+    enabledMods.length,
+    detectedHeavyMods.length,
+  );
+  const ramMatchesRec =
+    currentMemoryMode === ramRec.memoryMode && (!is64Bit || savedHeapMiB === ramRec.heapLimitMiB);
+  const memoryModeLabels: Record<'default' | 'balanced' | 'aggressive', string> = {
+    default: t('跟随性能模式'),
+    balanced: t('均衡'),
+    aggressive: t('更省内存'),
+  };
+  const heapPresets = [1024, 2048, 3072, 4096, 6144, 8192, 10240, 12288].filter(
+    (mib) => mib >= 512 && mib <= safeMaxHeapMiB,
+  );
+  const heapSelectOptions: [string, string][] = [
+    ['0', autoHeapMiB > 0 ? `${t('自动（推荐）')} · ${formatMiB(autoHeapMiB)}` : t('自动（推荐）')],
+    ...heapPresets.map((mib): [string, string] => [String(mib), `${mib / 1024} GB (${mib} MB)`]),
+  ];
+  if (savedHeapMiB > 0 && !heapPresets.includes(savedHeapMiB)) {
+    heapSelectOptions.push([String(savedHeapMiB), `${savedHeapMiB} MB (${formatMiB(savedHeapMiB)})`]);
+  }
+  const deviceLine = deviceInfo
+    ? `${deviceInfo.model}${deviceInfo.androidVersion ? ` · Android ${deviceInfo.androidVersion}` : ''} (${is64Bit ? '64-bit' : '32-bit'})${deviceInfo.soc ? ` · ${deviceInfo.soc}` : ''} (${deviceInfo.cpuCores}C)`
+    : '';
+  const ramLine =
+    totalRamMiB > 0
+      ? t('内存 {total}（可用 {avail}）')
+          .replace('{total}', formatMiB(totalRamMiB))
+          .replace('{avail}', formatMiB(availRamMiB))
+      : '';
+  const modsLine =
+    detectedHeavyMods.length > 0
+      ? t('已启用 {count} 个模组（含 {heavy} 个大型模组：{names}）')
+          .replace('{count}', String(enabledMods.length))
+          .replace('{heavy}', String(detectedHeavyMods.length))
+          .replace('{names}', heavyNames.join('、'))
+      : t('已启用 {count} 个模组').replace('{count}', String(enabledMods.length));
+  const recDetail = t('建议：回收={gc} · 堆上限={heap}')
+    .replace('{gc}', memoryModeLabels[ramRec.memoryMode])
+    .replace('{heap}', ramRec.heapLimitMiB > 0 ? formatMiB(ramRec.heapLimitMiB) : t('自动（推荐）'));
   const profile = resolvePerformanceProfile(
     preferences?.performanceProfile,
     preferences?.cpuScheduling,
@@ -44,13 +148,57 @@ export function NativeRuntimeSettings() {
       <section className="settings-section">
         <div className="panel settings-glass-group">
           <h2>{t('游戏与运行')}</h2>
+          {deviceInfo && (
+            <>
+              <SettingRow
+                title={t('设备与内存信息')}
+                description={[deviceLine, ramLine, modsLine].filter(Boolean).join(' · ')}
+              >
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    const report = [
+                      `Device: ${deviceLine}`,
+                      totalRamMiB > 0 ? `RAM: ${formatMiB(totalRamMiB)} total (${formatMiB(availRamMiB)} free)` : '',
+                      `Mods: ${enabledMods.length} enabled${heavyNames.length > 0 ? ` (heavy: ${heavyNames.join(', ')})` : ''}`,
+                      `GC mode: ${currentMemoryMode} | Heap limit: ${savedHeapMiB > 0 ? `${savedHeapMiB} MiB` : `auto (${autoHeapMiB} MiB)`}`,
+                    ]
+                      .filter(Boolean)
+                      .join('\n');
+                    void navigator.clipboard?.writeText(report).then(() => notify(t('已复制设备信息')));
+                  }}
+                >
+                  {t('复制配置')}
+                </Button>
+              </SettingRow>
+              <SettingRow title={t('内存建议配置')} description={recDetail}>
+                {ramMatchesRec ? (
+                  <Badge tone="green">{t('已是建议配置')}</Badge>
+                ) : (
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      save(
+                        is64Bit
+                          ? { managedMemoryMode: ramRec.memoryMode, managedHeapLimitMiB: ramRec.heapLimitMiB }
+                          : { managedMemoryMode: ramRec.memoryMode },
+                      );
+                      notify(t('已应用建议内存配置'));
+                    }}
+                  >
+                    {t('一键应用')}
+                  </Button>
+                )}
+              </SettingRow>
+            </>
+          )}
           <SettingRow
             title={t('.NET 内存回收')}
             description={t('提高内存回收频率，减少游戏和模组的内存占用。回收更频繁时可能出现短暂停顿。')}
           >
             <Select
               label={t('.NET 内存回收')}
-              value={preferences?.managedMemoryMode ?? 'default'}
+              value={currentMemoryMode}
               options={[
                 ['default', t('跟随性能模式')],
                 ['balanced', t('均衡')],
@@ -60,6 +208,25 @@ export function NativeRuntimeSettings() {
                 save({ managedMemoryMode: value as NativePreferences['managedMemoryMode'] })
               }
             />
+          </SettingRow>
+          <SettingRow
+            title={t('.NET 堆内存上限')}
+            description={
+              totalRamMiB > 0
+                ? `${t('限制 .NET 托管堆最大内存，不含 GPU 纹理与原生内存。下次启动生效。')} ${t('设备内存 {total} · 自动推荐 {auto} · 安全上限 {max}').replace('{total}', formatMiB(totalRamMiB)).replace('{auto}', formatMiB(Math.max(512, autoHeapMiB))).replace('{max}', formatMiB(safeMaxHeapMiB))}`
+                : t('限制 .NET 托管堆最大内存，不含 GPU 纹理与原生内存。下次启动生效。')
+            }
+          >
+            {!is64Bit ? (
+              <Badge>{t('仅 64 位支持')}</Badge>
+            ) : (
+              <Select
+                label={t('.NET 堆内存上限')}
+                value={String(savedHeapMiB)}
+                options={heapSelectOptions}
+                onChange={(value) => save({ managedHeapLimitMiB: Number(value) })}
+              />
+            )}
           </SettingRow>
           <SettingRow
             title={t('启动前校验')}
@@ -180,13 +347,64 @@ export function NativeRenderingSettings() {
     ? selectedRenderer
     : 'native';
   const preferences = nativeState?.preferences;
+  const usesSdl2 = preferences?.supportsSdl2 && preferences.fna3dSdl === 'sdl2';
+  const savedCustomWidth =
+    preferences?.customResolutionWidth &&
+    preferences.customResolutionWidth >= 640 &&
+    preferences.customResolutionWidth <= 3840
+      ? preferences.customResolutionWidth
+      : 1920;
+  const savedCustomHeight =
+    preferences?.customResolutionHeight &&
+    preferences.customResolutionHeight >= 480 &&
+    preferences.customResolutionHeight <= 2160
+      ? preferences.customResolutionHeight
+      : 1080;
+  const [editingCustomResolution, setEditingCustomResolution] = useState(false);
+  const [customWidthInput, setCustomWidthInput] = useState(String(savedCustomWidth));
+  const [customHeightInput, setCustomHeightInput] = useState(String(savedCustomHeight));
+  useEffect(() => {
+    setCustomWidthInput(String(savedCustomWidth));
+    setCustomHeightInput(String(savedCustomHeight));
+  }, [savedCustomWidth, savedCustomHeight]);
+  const showCustomInputs = Boolean(preferences?.customResolutionEnabled) || editingCustomResolution;
+  const parsedCustomWidth = Number.parseInt(customWidthInput.trim(), 10);
+  const parsedCustomHeight = Number.parseInt(customHeightInput.trim(), 10);
+  const customResolutionValid =
+    Number.isInteger(parsedCustomWidth) &&
+    Number.isInteger(parsedCustomHeight) &&
+    parsedCustomWidth >= 640 &&
+    parsedCustomWidth <= 3840 &&
+    parsedCustomHeight >= 480 &&
+    parsedCustomHeight <= 2160 &&
+    parsedCustomWidth >= parsedCustomHeight;
+  const customResolutionPresets: readonly [number, number][] = [
+    [640, 480],
+    [854, 480],
+    [960, 540],
+    [1280, 720],
+    [1600, 900],
+    [1920, 1080],
+  ];
+  const resolutionValue = showCustomInputs
+    ? 'custom'
+    : preferences?.fixed1080p
+      ? 'fixed'
+      : String(preferences?.renderResolutionPercent ?? 100);
   const save = (patch: Partial<NativePreferences>) =>
     void nativeRequest('settings.save', { preferences: patch }).catch((error: Error) => notify(t(error.message)));
   return (
     <section className="settings-section">
       <div className="panel settings-glass-group">
         <h2>{t('游戏渲染')}</h2>
-        <SettingRow title={t('渲染模式')} description={t('选择 SDL2/FNA3D 图形后端。')}>
+        {preferences?.supportsSdl2 && (
+          <SettingRow title="FNA3D" description={t('按实例保存，重启游戏后生效。')}>
+            <Select label="FNA3D" value={preferences.fna3dSdl ?? 'sdl3'}
+              options={[['sdl3', 'SDL3'], ['sdl2', 'SDL2 · OpenGL ES 3']]}
+              onChange={(value) => save({ fna3dSdl: value === 'sdl2' ? 'sdl2' : 'sdl3' })} />
+          </SettingRow>
+        )}
+        {!usesSdl2 && <SettingRow title={t('渲染模式')}>
           <Select
             label={t('渲染器')}
             value={rendererSelection}
@@ -202,22 +420,22 @@ export function NativeRenderingSettings() {
               )
             }
           />
-        </SettingRow>
-        {rendererSelection === 'native' && (
+        </SettingRow>}
+        {!usesSdl2 && rendererSelection === 'native' && (
           <SettingRow title={t('GLES 离屏渲染优化（实验）')} description={t('允许 GPU 跳过读取即将重绘的临时画面。下次启动游戏时生效。')}>
             <Switch label={t('GLES 离屏渲染优化（实验）')} checked={nativeState?.preferences.glesDiscardTargets === true}
               onChange={(glesDiscardTargets) => void nativeRequest('settings.save', { preferences: { glesDiscardTargets } })
                 .catch((error: Error) => notify(t(error.message)))} />
           </SettingRow>
         )}
-        {(rendererSelection === 'native' || rendererSelection === 'vulkan') && (
+        {!usesSdl2 && (rendererSelection === 'native' || rendererSelection === 'vulkan') && (
           <SettingRow title={t('节省纹理内存（实验）')} description={t('支持 ASTC 的设备可压缩游戏和模组纹理。首次启动可能较慢，贴图细节可能略有变化。重启游戏后生效。')}>
             <Switch label={t('节省纹理内存（实验）')} checked={nativeState?.preferences.textureMemorySaving === true}
               onChange={(textureMemorySaving) => void nativeRequest('settings.save', { preferences: { textureMemorySaving } })
                 .catch((error: Error) => notify(t(error.message)))} />
           </SettingRow>
         )}
-        {rendererSelection === 'vulkan' && (
+        {!usesSdl2 && rendererSelection === 'vulkan' && (
           <SettingRow title={t('Vulkan 性能日志')} description={t('每 120 帧记录上传量、跳过的空提交和等待耗时。下次启动游戏时生效。')}>
             <Switch label={t('Vulkan 性能日志')} checked={nativeState?.preferences.vulkanDiagnostics === true}
               onChange={(vulkanDiagnostics) => void nativeRequest('settings.save', { preferences: { vulkanDiagnostics } })
@@ -230,21 +448,98 @@ export function NativeRenderingSettings() {
         >
           <Select
             label={t('内部渲染分辨率')}
-            value={nativeState?.preferences.fixed1080p ? 'fixed' : String(nativeState?.preferences.renderResolutionPercent ?? 100)}
+            value={resolutionValue}
             options={[
               ['100', t('原始分辨率（关闭）')],
               ['fixed', '2400 × 1080'],
               ['75', '75%'],
               ['60', t('60%（受游戏最低分辨率限制）')],
+              ['custom', t('自定义分辨率')],
             ]}
-            onChange={(value) =>
-              void nativeRequest('settings.save', {
-                preferences: value === 'fixed' ? { fixed1080p: true } : { fixed1080p: false, renderResolutionPercent: Number(value) },
-              }).catch((error: Error) => notify(t(error.message)))
-            }
+            onChange={(value) => {
+              if (value === 'custom') {
+                setCustomWidthInput(String(savedCustomWidth));
+                setCustomHeightInput(String(savedCustomHeight));
+                setEditingCustomResolution(true);
+                return;
+              }
+              setEditingCustomResolution(false);
+              save(
+                value === 'fixed'
+                  ? { fixed1080p: true, customResolutionEnabled: false }
+                  : { fixed1080p: false, customResolutionEnabled: false, renderResolutionPercent: Number(value) },
+              );
+            }}
           />
         </SettingRow>
-        <SettingRow title={t('解锁高刷新率')} description={t('下次启动游戏时请求屏幕支持的最高刷新率。配合 120 FPS 补丁使用，实际帧率取决于系统设置和游戏负载。')}>
+        {showCustomInputs && (
+          <SettingRow
+            title={t('自定义分辨率')}
+            description={t('宽度 640–3840，高度 480–2160（横屏，宽度 ≥ 高度）。下次启动生效。')}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <input
+                  type="number"
+                  aria-label={t('宽度')}
+                  min={640}
+                  max={3840}
+                  value={customWidthInput}
+                  onChange={(event) => setCustomWidthInput(event.target.value)}
+                  style={{ width: '88px' }}
+                />
+                <span>×</span>
+                <input
+                  type="number"
+                  aria-label={t('高度')}
+                  min={480}
+                  max={2160}
+                  value={customHeightInput}
+                  onChange={(event) => setCustomHeightInput(event.target.value)}
+                  style={{ width: '88px' }}
+                />
+                <Button
+                  variant="primary"
+                  disabled={!customResolutionValid}
+                  onClick={() => {
+                    if (!customResolutionValid) return;
+                    setEditingCustomResolution(false);
+                    save({
+                      customResolutionEnabled: true,
+                      customResolutionWidth: parsedCustomWidth,
+                      customResolutionHeight: parsedCustomHeight,
+                      fixed1080p: false,
+                    });
+                  }}
+                >
+                  {t('保存')}
+                </Button>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {customResolutionPresets.map(([pw, ph]) => (
+                  <Button
+                    key={`${pw}x${ph}`}
+                    onClick={() => {
+                      setCustomWidthInput(String(pw));
+                      setCustomHeightInput(String(ph));
+                    }}
+                  >
+                    {`${pw}×${ph}`}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </SettingRow>
+        )}
+        <SettingRow title={t('游戏帧率上限')} description={t('按实例保存，重启游戏后生效。')}>
+          <Select
+            label={t('游戏帧率上限')}
+            value={String(preferences?.gameFrameRateCap ?? 60)}
+            options={[['60', '60 FPS'], ['120', '120 FPS'], ['0', t('无限制')]]}
+            onChange={(value) => save({ gameFrameRateCap: Number(value) as NativePreferences['gameFrameRateCap'] })}
+          />
+        </SettingRow>
+        <SettingRow title={t('解锁高刷新率')} description={t('请求屏幕支持的最高刷新率')}>
           <Switch
             label={t('解锁高刷新率')}
             checked={nativeState?.preferences.highRefreshRate !== false}
@@ -253,7 +548,7 @@ export function NativeRenderingSettings() {
           />
         </SettingRow>
       </div>
-      {(rendererSelection === 'native' || rendererSelection === 'vulkan') && (
+      {!usesSdl2 && (rendererSelection === 'native' || rendererSelection === 'vulkan') && (
         <div className="panel settings-glass-group">
           <h2>{t('纹理缓存')}</h2>
           <SettingRow title={t('纹理备份存到磁盘（实验）')} description={t('将原版及模组纹理的无损备份写入临时缓存，减少常驻内存。读取原像素时会产生额外磁盘访问。')}>

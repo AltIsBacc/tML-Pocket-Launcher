@@ -33,11 +33,16 @@ object GameRuntime {
         AndroidBridge.setStartupStatus(
             strings.getString(R.string.launch_ready),
             strings.getString(R.string.launch_prepare),
-            -1,
+            52,
         )
         val runtime = DotnetRuntime.select(preferences.optString("dotnetRuntime"))
         val prepared = AssetBootstrap.prepare(context, arguments, runtime)
         loadAndroidCryptoProvider(prepared.runtimeRoot, runtime)
+        AndroidBridge.setStartupStatus(
+            strings.getString(R.string.launch_ready),
+            strings.getString(R.string.launch_prepare),
+            62,
+        )
         setEnvironment("DOTNET_ROOT", prepared.runtimeRoot)
         setEnvironment("HOME", prepared.userDataDirectory)
         setEnvironment("XDG_DATA_HOME", prepared.userDataDirectory)
@@ -55,11 +60,17 @@ object GameRuntime {
         setEnvironment("TML_SERVER_CRYPTO", File(prepared.runtimeRoot, runtime.cryptoLibrary).absolutePath)
         val patchRepository = PatchRepository(File(context.filesDir, "patches"))
         setEnvironment("TML_MOBILE_PATCHES", patchRepository.enabledBuiltinIds().joinToString(","))
+        setEnvironment("TML_GAME_FRAME_RATE_CAP", preferences.getInt("gameFrameRateCap").toString())
         setEnvironment("TML_ANDROID_GAME_ROOT", prepared.workingDirectory)
         setEnvironment("TML_MOD_DEVELOPMENT_REFS", ModDevelopmentPack(context.filesDir).references.absolutePath)
         setEnvironment("TML_TMODLOADER_ASSEMBLY", prepared.tmlAssembly)
         setEnvironment("TML_ANDROID_CONTENT", prepared.contentDirectory)
         setEnvironment("TML_ANDROID_TERRARIA_ROOT", prepared.terrariaDirectory)
+        val settingsStylePath = when (prepared.terrariaSource.name) {
+            "STEAM", "GOG" -> File(prepared.userDataDirectory, "mobile-settings-style.txt").absolutePath
+            else -> ""
+        }
+        setEnvironment("TML_DESKTOP_SETTINGS_STYLE_PATH", settingsStylePath)
         setEnvironment("TML_MOBILE_CONTROL_ART", prepared.controlArtDirectory)
         setEnvironment("TML_LAYOUT_CONTROL_ART", prepared.layoutArtDirectory)
         setEnvironment("TML_DRAWN_CONTROL_ART", TouchDrawings.load(context).prepareGame(context, prepared.controlArtDirectory).absolutePath)
@@ -87,22 +98,46 @@ object GameRuntime {
         setEnvironment("DOTNET_GCDynamicAdaptationMode", "0")
         setEnvironment("DOTNET_gcServer", "0")
         setEnvironment("DOTNET_gcConcurrent", "1")
-        configureManagedGcLimits(context, gcConserveMemory, performanceProfile)
+        val managedHeapLimitMiB = preferences.optInt("managedHeapLimitMiB", 0)
+        configureManagedGcLimits(context, gcConserveMemory, performanceProfile, managedHeapLimitMiB)
         // Recompiling a hooked method on ARMv7 can leave its Thumb entry invalid.
         val tiering = if (android.os.Process.is64Bit()) "1" else "0"
         setEnvironment("DOTNET_TieredCompilation", tiering)
         setEnvironment("DOTNET_TieredPGO", tiering)
         configureXiaomiStartup(context, forStore = false)
         val renderResolution = preferences.optInt("renderResolutionPercent", 100)
+            .coerceIn(LauncherSettings.MIN_RENDER_RESOLUTION_PERCENT, LauncherSettings.MAX_RENDER_RESOLUTION_PERCENT)
+        val customWidth = preferences.optInt("customResolutionWidth", 0)
+        val customHeight = preferences.optInt("customResolutionHeight", 0)
+        val useCustomResolution =
+            preferences.optBoolean("customResolutionEnabled") &&
+                customWidth in LauncherSettings.MIN_CUSTOM_RESOLUTION_WIDTH..LauncherSettings.MAX_CUSTOM_RESOLUTION_WIDTH &&
+                customHeight in LauncherSettings.MIN_CUSTOM_RESOLUTION_HEIGHT..LauncherSettings.MAX_CUSTOM_RESOLUTION_HEIGHT &&
+                customWidth >= customHeight
+        val fixed1080p = !useCustomResolution && preferences.optBoolean("fixed1080p")
         setEnvironment("TML_RENDER_RESOLUTION_PERCENT", renderResolution.toString())
-        setEnvironment("TML_FIXED_2400_1080", if (preferences.optBoolean("fixed1080p")) "1" else "0")
+        setEnvironment("TML_FIXED_2400_1080", if (fixed1080p) "1" else "0")
+        setEnvironment("TML_CUSTOM_RESOLUTION_WIDTH", if (useCustomResolution) customWidth.toString() else "0")
+        setEnvironment("TML_CUSTOM_RESOLUTION_HEIGHT", if (useCustomResolution) customHeight.toString() else "0")
+        Log.i(
+            TAG,
+            "Render resolution config: ${
+                when {
+                    useCustomResolution -> "custom(${customWidth}x${customHeight})"
+                    fixed1080p -> "fixed(2400x1080)"
+                    renderResolution < 100 -> "scale(${renderResolution}%)"
+                    else -> "native(100%)"
+                }
+            }",
+        )
         setEnvironment("FNA_PLATFORM_BACKEND", "SDL2")
         setEnvironment("FNA3D_OPENGL_FORCE_ES3", "1")
         setEnvironment("FNA3D_FORCE_DRIVER", "OpenGL")
         setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
-        applyRendererSelection(context, preferences)
+        val nativeSdl2 = context is app.com.tmlpocket.feature.game.Sdl2GameActivity
+        if (!nativeSdl2) applyRendererSelection(context, preferences)
         val rendererPlugin = preferences.optString("rendererPlugin", "native")
-        val textureMemorySaving = preferences.optBoolean("textureMemorySaving") &&
+        val textureMemorySaving = !nativeSdl2 && preferences.optBoolean("textureMemorySaving") &&
             (rendererPlugin == "native" || rendererPlugin == "vulkan")
         setEnvironment("TML_TEXTURE_MEMORY_SAVING", if (textureMemorySaving) "1" else "0")
         setEnvironment("TML_ASTC_ORIGINALS_ON_DISK", if (textureMemorySaving && preferences.optBoolean("textureOriginalsOnDisk", true)) "1" else "0")
@@ -122,7 +157,7 @@ object GameRuntime {
         AndroidBridge.setStartupStatus(
             strings.getString(R.string.launch_entering),
             strings.getString(R.string.launch_waiting_frame),
-            -1,
+            70,
         )
         val result =
             NativeCoreClr.nativeLaunch(
@@ -137,12 +172,37 @@ object GameRuntime {
         }
     }
 
+    internal fun autoManagedHeapLimitMiB(totalMemBytes: Long): Int {
+        if (totalMemBytes <= 0L) return 0
+        val mib = 1024L * 1024L
+        val gib = 1024L * mib
+        // Marketed 4 GB / 6 GB phones report ~3.5-3.85 GiB / ~5.4-5.85 GiB in MemTotal.
+        val fourGbClass = 3328L * mib
+        val bytes = if (totalMemBytes >= fourGbClass) {
+            minOf(totalMemBytes * 55L / 100L, totalMemBytes - 2L * gib, 6L * gib).coerceAtLeast(1536L * mib)
+        } else {
+            (totalMemBytes * 50L / 100L).coerceAtLeast(512L * mib)
+        }
+        return (bytes / mib).toInt()
+    }
+
+    internal fun safeMaxManagedHeapLimitMiB(totalMemBytes: Long): Int {
+        if (totalMemBytes <= 0L) return LauncherSettings.MAX_MANAGED_HEAP_LIMIT_MIB
+        val totalMiB = (totalMemBytes / (1024L * 1024L)).toInt()
+        return minOf(
+            totalMiB - 1024,
+            totalMiB * 80 / 100,
+            LauncherSettings.MAX_MANAGED_HEAP_LIMIT_MIB,
+        ).coerceAtLeast(LauncherSettings.MIN_MANAGED_HEAP_LIMIT_MIB)
+    }
+
     // Android's Linux page-cache/zram accounting makes CoreCLR read ~95% system memory pressure
     // even with gigabytes available, shrinking Gen0 to ~500 KB and forcing panic Gen2 GCs.
     private fun configureManagedGcLimits(
         context: Context,
         gcConserveMemory: String,
         performanceProfile: String,
+        requestedHeapLimitMiB: Int,
     ) {
         val activityManager = context.getSystemService(ActivityManager::class.java) ?: return
         val memInfo = ActivityManager.MemoryInfo()
@@ -151,15 +211,17 @@ object GameRuntime {
         if (totalMem <= 0L) return
 
         val mib = 1024L * 1024L
-        val gib = 1024L * mib
-        // Marketed 4 GB / 6 GB phones report ~3.5-3.85 GiB / ~5.4-5.85 GiB in MemTotal.
         val fourGbClass = 3328L * mib
         val sixGbClass = 5120L * mib
-        val hardLimitBytes = if (totalMem >= fourGbClass) {
-            minOf(totalMem * 55L / 100L, totalMem - 2L * gib, 6L * gib).coerceAtLeast(1536L * mib)
+        val autoMiB = autoManagedHeapLimitMiB(totalMem)
+        val safeMaxMiB = safeMaxManagedHeapLimitMiB(totalMem)
+        val effectiveMiB = if (requestedHeapLimitMiB > 0) {
+            requestedHeapLimitMiB.coerceIn(LauncherSettings.MIN_MANAGED_HEAP_LIMIT_MIB, safeMaxMiB)
         } else {
-            (totalMem * 50L / 100L).coerceAtLeast(512L * mib)
+            autoMiB
         }
+        val hardLimitSource = if (requestedHeapLimitMiB > 0) "custom(${effectiveMiB}MiB)" else "auto(${effectiveMiB}MiB)"
+        val hardLimitBytes = effectiveMiB.toLong() * mib
         // CoreCLR does not support an explicit GC heap hard limit in a 32-bit process.
         val hardLimit = if (android.os.Process.is64Bit()) {
             val hex = hardLimitBytes.toString(16)
@@ -196,7 +258,7 @@ object GameRuntime {
                 setEnvironment("DOTNET_GCgen0size", gen0)
             }
         }
-        Log.i(TAG, "CoreCLR GC limits: profile=$performanceProfile conserve=$gcConserveMemory hardLimit=$hardLimit highMemPct=$highMemHex gen0Size=$gen0Hex")
+        Log.i(TAG, "CoreCLR GC limits: profile=$performanceProfile conserve=$gcConserveMemory hardLimit=$hardLimit ($hardLimitSource) highMemPct=$highMemHex gen0Size=$gen0Hex")
     }
 
     internal fun loadAndroidCryptoProvider(runtimeRoot: String, runtime: DotnetRuntime) {

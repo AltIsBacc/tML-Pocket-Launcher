@@ -48,17 +48,24 @@ export interface NativePreferences extends Partial<Preferences> {
   wifiOnly?: boolean;
   launchArguments?: string[];
   rendererPlugin?: string;
+  fna3dSdl?: 'sdl2' | 'sdl3';
+  supportsSdl2?: boolean;
   dotnetRuntime?: '10' | '11';
   cpuScheduling?: 'system' | 'performance';
   performanceProfile?: PerformanceProfile;
   renderResolutionPercent?: number;
   fixed1080p?: boolean;
+  customResolutionEnabled?: boolean;
+  customResolutionWidth?: number;
+  customResolutionHeight?: number;
   highRefreshRate?: boolean;
+  gameFrameRateCap?: 0 | 60 | 120;
   vulkanDiagnostics?: boolean;
   glesDiscardTargets?: boolean;
   textureMemorySaving?: boolean;
   textureOriginalsOnDisk?: boolean;
   managedMemoryMode?: 'default' | 'balanced' | 'aggressive';
+  managedHeapLimitMiB?: number;
   discordPresence?: boolean;
 }
 export interface NativeRenderer {
@@ -125,6 +132,18 @@ export interface NativeSnapshot {
   packs: NativePack[];
   patches: NativePatch[];
   renderers?: NativeRenderer[];
+  deviceInfo?: {
+    model: string;
+    soc: string;
+    cpuCores: number;
+    androidVersion: string;
+    sdkInt: number;
+    is64Bit: boolean;
+    totalRamMiB: number;
+    availableRamMiB: number;
+    autoHeapLimitMiB: number;
+    safeMaxHeapLimitMiB: number;
+  };
   deviceTotalRamMiB?: number;
   preferences: NativePreferences;
   appVersion: string;
