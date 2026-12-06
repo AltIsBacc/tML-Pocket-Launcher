@@ -26,7 +26,9 @@ import app.com.tmlpocket.R
 private data class SettingHit(val section:String,val title:String,val description:String,val keywords:String)
 private val hits = listOf(
     SettingHit("性能与运行","性能模式","省电、均衡、高性能、极致性能（CPU 调度、ADPF 与温控）","performance profile cpu adpf thermal power saving balanced high max fps battery heat"),
+    SettingHit("性能与运行","设备与内存信息","查看机型、内存与模组负载，并提供建议内存配置","device model specs ram memory mods recommended"),
     SettingHit("性能与运行",".NET 内存回收","调整 CoreCLR 垃圾回收频率，缓解低内存设备闪退","gc memory ram oom dotnet managed"),
+    SettingHit("性能与运行",".NET 堆内存上限","自定义 CoreCLR 托管堆内存上限（仅 64 位）","heap limit ram allocator memory xmx dotnet coreclr"),
     SettingHit("性能与运行",".NET 运行时","按实例选择 .NET 10 / .NET 11 运行时","dotnet runtime 10 11"),
     SettingHit("性能与运行","停止限制子进程","Android 开发者选项子进程限制检查","child process phantom developer options"),
     SettingHit("性能与运行","Discord 游戏状态","游玩时在 Discord 显示当前生态、Boss 与联机状态","discord rpc rich presence"),
