@@ -141,7 +141,9 @@ public sealed class MobileTextInputSystem : MobileSystem
         original();
     }
 
-    private static void OpenSession(Rectangle bounds)
+    private const int ManualImeRequest = 3;
+
+    private static void OpenSession(Rectangle bounds, bool manualRequest = false)
     {
         retryOnFieldSignal = false;
         if (bounds.Width > 0) TextInputEXT.SetInputRectangle(bounds);
@@ -153,7 +155,7 @@ public sealed class MobileTextInputSystem : MobileSystem
         }
         finally { managingFna = false; }
         // SDL can collect text while GameActivity still requires an explicit show request.
-        started = SetImeVisible(2) >= 0;
+        started = SetImeVisible(manualRequest ? ManualImeRequest : 2) >= 0;
     }
 
     internal static void Focus(object field, Rectangle bounds = default)
@@ -187,7 +189,7 @@ public sealed class MobileTextInputSystem : MobileSystem
 
         manualKeyboard = true;
         PlayerInput.WritingText = true;
-        OpenSession(default);
+        OpenSession(default, manualRequest: true);
     }
 
     private static bool HasNativeTextField => Main.drawingPlayerChat || Main.editSign || Main.editChest
@@ -222,7 +224,8 @@ public sealed class MobileTextInputSystem : MobileSystem
     {
         if (Main.dedServ) return;
         inputFrame++;
-        if (TakeKeyboardRequest() != 0 && Main.hasFocus) ShowKeyboard();
+        // Do not consume the request while the Game Tools dialog is giving focus back.
+        if (Main.hasFocus && TakeKeyboardRequest() != 0) ShowKeyboard();
         manualKeyboard = manualKeyboard && Platform.Get<IImeService>().IsEnabled;
         bool autoKeyboard = MobileJoystickConfig.Instance?.EnableMobileControls == true && AutoImeEnabled;
         if (!autoKeyboard && !manualKeyboard) { owner = null; readByField = false; Stop(); return; }
