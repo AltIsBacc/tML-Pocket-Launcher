@@ -113,8 +113,11 @@ private val settingDescriptions = mapOf(
     "游戏帧率上限" to "按实例保存，重启游戏后生效。",
     "解锁高刷新率" to "请求屏幕支持的最高刷新率",
     ".NET 内存回收" to "提高内存回收频率，减少游戏和模组的内存占用。回收更频繁时可能出现短暂停顿。",
-    "Discord 游戏状态" to "游玩时通过本机 Discord 应用显示正在游玩的模组状态。下次启动游戏时生效。",
     ".NET 堆内存上限" to "限制 .NET 托管堆最大内存，不含 GPU 纹理与原生内存。下次启动生效。",
+    "ADPF 性能提示" to "向系统电源管理器报告帧耗时与游戏状态。部分新机型若出现帧率随时间衰减，可关闭此项以恢复系统默认调度。下次启动生效。",
+    "Swappy 帧步调控制" to "使用 Android Game SDK 控制垂直同步与呈现节奏。若帧率异常偏低或卡顿，可关闭此项以直出渲染。下次启动生效。",
+    "快速加载模组（实验）" to "启动时跳过全量模组预编译（JITModsAsync），改为游玩时按需编译，可显著缩短大型模组包的加载时间并降低启动发热。首次触发部分模组特效可能有短暂微卡顿；排查模组崩溃时请关闭。下次启动生效。",
+    "Discord 游戏状态" to "游玩时通过本机 Discord 应用显示正在游玩的模组状态。下次启动游戏时生效。",
     "纹理备份存到磁盘（实验）" to "将原版及模组纹理的无损备份写入临时缓存，减少常驻内存。读取原像素时会产生额外磁盘访问。",
     "文本输入" to "游戏内使用 Android 系统键盘。",
     "游戏与用户数据" to "资源、存档与模组分开保存。",
@@ -629,6 +632,7 @@ private fun RuntimeSettings(ui: LauncherUi) {
     val deviceInfo = ui.state.optJSONObject("deviceInfo")
     val model = deviceInfo?.optString("model").orEmpty().ifBlank { "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim() }
     val soc = deviceInfo?.optString("soc").orEmpty()
+    val gpu = deviceInfo?.optString("gpu").orEmpty()
     val cpuCores = deviceInfo?.optInt("cpuCores", Runtime.getRuntime().availableProcessors()) ?: Runtime.getRuntime().availableProcessors()
     val androidVersion = deviceInfo?.optString("androidVersion").orEmpty().ifBlank { android.os.Build.VERSION.RELEASE.orEmpty() }
     val is64Bit = deviceInfo?.optBoolean("is64Bit", android.os.Process.is64Bit()) ?: android.os.Process.is64Bit()
@@ -651,6 +655,7 @@ private fun RuntimeSettings(ui: LauncherUi) {
         append(model)
         if (androidVersion.isNotEmpty()) append(" · Android $androidVersion ($archLabel)") else append(" ($archLabel)")
         if (soc.isNotEmpty()) append(" · $soc (${cpuCores}C)") else append(" · ${cpuCores}C")
+        if (gpu.isNotEmpty()) append(" · $gpu")
     }
     val ramLine = if (totalRamMiB > 0) {
         ui.t("内存 {total}（可用 {avail}）")
@@ -673,12 +678,24 @@ private fun RuntimeSettings(ui: LauncherUi) {
     var editArgs by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("unknown") }
     LaunchedEffect(ui.state) { status = runCatching { ui.request("system.childProcessLimit").toString() }.getOrDefault("unknown") }
+    EngineEffectsSettings(ui)
+    Spacer(Modifier.height(12.dp))
     PerformanceSettings(ui)
     Spacer(Modifier.height(12.dp))
     SettingsPanel {
         SettingsHeading(ui.t("游戏与运行"))
         SettingsRow(ui, "设备与内存信息", deviceSummary) {
             LauncherButton(onClick = {
+                val mobilePerfOn = ui.state.optJSONArray("patches").objects()
+                    .any { it.optString("id") == "mobile-perf" && it.optBoolean("enabled") }
+                val recTier = deviceInfo?.optString("recommendedEngineTier").orEmpty().ifBlank { "mid" }
+                val effectsTier = ui.state.optJSONObject("engineEffects")?.optString("tier").orEmpty().ifBlank { recTier }
+                val resText = when {
+                    p.optBoolean("customResolutionEnabled") ->
+                        "${p.optInt("customResolutionWidth")}x${p.optInt("customResolutionHeight")}"
+                    p.optBoolean("fixed1080p") -> "2400x1080"
+                    else -> "${p.optInt("renderResolutionPercent", 100)}%"
+                }
                 val fpsCap = p.optInt("gameFrameRateCap", 60)
                 val fpsCapText = if (fpsCap == 0) "unlimited" else "${fpsCap} FPS"
                 val sdlBackend = if (LauncherSettings.usesSdl2(p)) "sdl2" else "sdl3"
@@ -687,10 +704,11 @@ private fun RuntimeSettings(ui: LauncherUi) {
                 val report = buildString {
                     appendLine("Device: $deviceLine")
                     if (totalRamMiB > 0) appendLine("RAM: ${formatMiB(totalRamMiB)} total (${formatMiB(availRamMiB)} free)")
-                    appendLine("Profile: ${p.optString("performanceProfile", "balanced")} | FPS Cap: $fpsCapText")
-                    appendLine("Renderer: $rendererName$vkDriverSuffix [$sdlBackend]")
-                    appendLine("Mods: ${enabledMods.size} enabled" + if (heavyNames.isNotEmpty()) " (heavy: ${heavyNames.joinToString(", ")})" else "")
+                    appendLine("Profile: ${p.optString("performanceProfile", "balanced")} | FPS Cap: $fpsCapText | ADPF: ${if (p.optBoolean("adpfEnabled", true)) "on" else "off"} | Swappy: ${if (p.optBoolean("swappyEnabled", true)) "on" else "off"} | FastLoad: ${if (p.optBoolean("fastModLoad", false)) "on" else "off"}")
+                    appendLine("Renderer: $rendererName$vkDriverSuffix [$sdlBackend] | Res: $resText | ASTC: ${if (p.optBoolean("textureMemorySaving", false)) "on" else "off"} | HighHz: ${if (p.optBoolean("highRefreshRate", false)) "on" else "off"}")
+                    appendLine("Game Effects: ${if (mobilePerfOn) "on ($effectsTier)" else "off"} (recommended: $recTier)")
                     appendLine("GC mode: $currentMemoryMode | Heap limit: ${if (savedHeapMiB > 0) "${savedHeapMiB} MiB" else "auto (${autoHeapMiB} MiB)"}")
+                    appendLine("Mods: ${enabledMods.size} enabled" + if (heavyNames.isNotEmpty()) " (heavy: ${heavyNames.joinToString(", ")})" else "")
                 }.trim()
                 val clipboard = context.getSystemService(ClipboardManager::class.java)
                 clipboard?.setPrimaryClip(ClipData.newPlainText("device-specs", report))
@@ -721,6 +739,9 @@ private fun RuntimeSettings(ui: LauncherUi) {
             safeMaxHeapMiB = safeMaxHeapMiB,
             savedHeapMiB = savedHeapMiB,
         )
+        SettingToggle(ui,"adpfEnabled","ADPF 性能提示",true)
+        SettingToggle(ui,"swappyEnabled","Swappy 帧步调控制",true)
+        SettingToggle(ui,"fastModLoad","快速加载模组（实验）",false)
         SettingsRow(ui,"启动前校验") { SettingsBadge(ui.t("始终启用")) }
         if (supported.length() == 1) SettingsRow(ui,".NET 运行时") { Text(".NET " + supported.getString(0)) }
         else if (supported.length() > 1) {

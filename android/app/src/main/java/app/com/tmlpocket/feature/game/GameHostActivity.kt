@@ -319,6 +319,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         updateStartupStatus(strings.getString(R.string.launch_prepare), 45)
         AndroidBridge.attach(this)
         bridgeAttached = true
+        AndroidBridge.setAdpfEnabled(preferences.optBoolean("adpfEnabled", true))
         getSystemService(InputManager::class.java).registerInputDeviceListener(this, null)
         AndroidBridge.setStartupLoading(true)
         DiscordPresence.start(this, intent.getStringExtra("tmlVersion"))
