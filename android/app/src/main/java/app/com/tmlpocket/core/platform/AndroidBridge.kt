@@ -436,6 +436,19 @@ object AndroidBridge {
     }
 
     @JvmStatic
+    fun notifyUserExit(): Int {
+        val activity = currentActivity() as? GameActivity
+        if (activity == null) {
+            android.util.Log.w(STATUS_TAG, "notifyUserExit ignored: no GameActivity")
+            return -1
+        }
+        android.util.Log.i(STATUS_TAG, "notifyUserExit")
+        // Write the marker synchronously on the calling game thread before native teardown runs.
+        activity.recordUserExit()
+        return 0
+    }
+
+    @JvmStatic
     fun getClipboardText(): String? {
         val activity = currentActivity() ?: return null
         val manager =

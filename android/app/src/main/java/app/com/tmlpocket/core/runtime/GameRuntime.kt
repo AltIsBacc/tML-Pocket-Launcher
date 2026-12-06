@@ -33,11 +33,16 @@ object GameRuntime {
         AndroidBridge.setStartupStatus(
             strings.getString(R.string.launch_ready),
             strings.getString(R.string.launch_prepare),
-            -1,
+            52,
         )
         val runtime = DotnetRuntime.select(preferences.optString("dotnetRuntime"))
         val prepared = AssetBootstrap.prepare(context, arguments, runtime)
         loadAndroidCryptoProvider(prepared.runtimeRoot, runtime)
+        AndroidBridge.setStartupStatus(
+            strings.getString(R.string.launch_ready),
+            strings.getString(R.string.launch_prepare),
+            62,
+        )
         setEnvironment("DOTNET_ROOT", prepared.runtimeRoot)
         setEnvironment("HOME", prepared.userDataDirectory)
         setEnvironment("XDG_DATA_HOME", prepared.userDataDirectory)
@@ -144,7 +149,7 @@ object GameRuntime {
         AndroidBridge.setStartupStatus(
             strings.getString(R.string.launch_entering),
             strings.getString(R.string.launch_waiting_frame),
-            -1,
+            70,
         )
         val result =
             NativeCoreClr.nativeLaunch(
