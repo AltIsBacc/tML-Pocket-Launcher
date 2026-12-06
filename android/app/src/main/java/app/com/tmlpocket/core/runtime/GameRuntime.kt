@@ -10,6 +10,7 @@ import app.com.tmlpocket.R
 import app.com.tmlpocket.BuildConfig
 import app.com.tmlpocket.core.platform.AndroidBridge
 import app.com.tmlpocket.core.platform.NativeCoreClr
+import app.com.tmlpocket.feature.launcher.EngineEffectsConfig
 import app.com.tmlpocket.feature.launcher.LauncherSettings
 import app.com.tmlpocket.feature.mods.ModDevelopmentPack
 import app.com.tmlpocket.feature.patches.PatchRepository
@@ -66,7 +67,20 @@ object GameRuntime {
         setEnvironment("TML_SERVER_HOST", prepared.assemblyPath)
         setEnvironment("TML_SERVER_CRYPTO", File(prepared.runtimeRoot, runtime.cryptoLibrary).absolutePath)
         val patchRepository = PatchRepository(File(context.filesDir, "patches"))
-        setEnvironment("TML_MOBILE_PATCHES", patchRepository.enabledBuiltinIds().joinToString(","))
+        val enabledBuiltinPatches = patchRepository.enabledBuiltinIds()
+        if ("mobile-perf" in enabledBuiltinPatches) {
+            val memInfo = ActivityManager.MemoryInfo()
+            runCatching { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memInfo) }
+            val recommendedTier = EngineEffectsConfig.recommendTier(
+                soc = EngineEffectsConfig.currentSocName(),
+                gpu = EngineEffectsConfig.readCachedGpuRenderer(context),
+                cpuCores = Runtime.getRuntime().availableProcessors(),
+                totalRamMiB = memInfo.totalMem.coerceAtLeast(0L) / (1024L * 1024L),
+                is64Bit = android.os.Process.is64Bit(),
+            )
+            EngineEffectsConfig.ensureDefaultOnLaunch(File(prepared.userDataDirectory), recommendedTier)
+        }
+        setEnvironment("TML_MOBILE_PATCHES", enabledBuiltinPatches.joinToString(","))
         setEnvironment("TML_GAME_FRAME_RATE_CAP", preferences.getInt("gameFrameRateCap").toString())
         setEnvironment("TML_ANDROID_GAME_ROOT", prepared.workingDirectory)
         setEnvironment("TML_MOD_DEVELOPMENT_REFS", ModDevelopmentPack(context.filesDir).references.absolutePath)
@@ -86,9 +100,15 @@ object GameRuntime {
             .takeIf { it in LauncherSettings.PERFORMANCE_PROFILES }
             ?: if (preferences.optString("cpuScheduling") == "performance") "high" else "balanced"
         val cpuScheduling = if (performanceProfile == "high" || performanceProfile == "max") "performance" else "system"
+        val adpfEnabled = preferences.optBoolean("adpfEnabled", true)
+        val swappyEnabled = preferences.optBoolean("swappyEnabled", true)
         setEnvironment("TML_PERFORMANCE_PROFILE", performanceProfile)
         setEnvironment("TML_CPU_SCHEDULING", cpuScheduling)
+        setEnvironment("TML_PERF_ADPF", if (adpfEnabled) "1" else "0")
+        setEnvironment("TML_PERF_SWAPPY", if (swappyEnabled) "1" else "0")
+        setEnvironment("TML_FAST_MOD_LOAD", if (preferences.optBoolean("fastModLoad", false)) "1" else "0")
         AndroidBridge.setPerformanceProfile(performanceProfile)
+        AndroidBridge.setAdpfEnabled(adpfEnabled)
         val managedMemoryMode = preferences.optString("managedMemoryMode", "default")
         val gcConserveMemory = when (managedMemoryMode) {
             "balanced" -> "5"
@@ -186,7 +206,7 @@ object GameRuntime {
         // Marketed 4 GB / 6 GB phones report ~3.5-3.85 GiB / ~5.4-5.85 GiB in MemTotal.
         val fourGbClass = 3328L * mib
         val totalCapMiB = if (totalMemBytes >= fourGbClass) {
-            (minOf(totalMemBytes * 55L / 100L, totalMemBytes - 2L * gib, 6L * gib).coerceAtLeast(1536L * mib) / mib).toInt()
+            (minOf(totalMemBytes * 60L / 100L, totalMemBytes - 2L * gib, 12L * gib).coerceAtLeast(1536L * mib) / mib).toInt()
         } else {
             ((totalMemBytes * 50L / 100L).coerceAtLeast(512L * mib) / mib).toInt()
         }
