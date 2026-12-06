@@ -55,7 +55,7 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 		if (index == 10) return LauncherControlPackSettings.Create(() => SelectCategory(10));
 		if (index == 8)
 			return MobileSettingsCatalog.ModConfigs(config => config.Open(onClose: () => { Main.menuMode = 0; active = true; SelectCategory(8); ResetInput(true); }));
-		List<MobileSetting> result = MobileSettingsCatalog.Create(index, () => { returningFromKeybinds = true; Close(); Main.menuMode = 26; }, () => SelectCategory(8), () => SelectCategory(9), action => pendingDisplayChange = action, includeInterfaceLayoutEditor: false);
+		List<MobileSetting> result = MobileSettingsCatalog.Create(index, OpenKeybindings, () => SelectCategory(8), () => SelectCategory(9), action => pendingDisplayChange = action, includeInterfaceLayoutEditor: false);
 		// The touch editor is an in-world overlay and cannot run from the title screen.
 		if (index == 5) result.RemoveAt(0);
 		if (index == 1) result.Insert(0, new MobileSetting {
@@ -63,6 +63,15 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 			Activate = () => { SaveChanges(); Close(); MobileTitleEditor.Open(); }
 		});
 		return result;
+	}
+
+	private static void OpenKeybindings()
+	{
+		SaveChanges();
+		returningFromKeybinds = true;
+		Close();
+		Main.menuMode = 888;
+		Main.MenuUI.SetState(Main.ManageControlsMenu);
 	}
 
 	private static Action pendingDisplayChange;
@@ -100,14 +109,15 @@ internal sealed class MobileTitleSettingsSystem : MobileSystem
 
 	public override void PostUpdateInput()
 	{
-		if (returningFromKeybinds && Main.gameMenu && Main.menuMode == 11) {
+		// UIManageControls returns to the native controls settings menu (1127).
+		if (returningFromKeybinds && Main.gameMenu && Main.menuMode is 1127 or 11) {
 			returningFromKeybinds = false;
 			Main.menuMode = 0;
 			active = true;
 			SelectCategory(category);
 			ResetInput(true);
 		}
-		else if (returningFromKeybinds && (!Main.gameMenu || (Main.menuMode != 26 && Main.menuMode != 11))) returningFromKeybinds = false;
+		else if (returningFromKeybinds && (!Main.gameMenu || Main.menuMode != 888 || Main.MenuUI.CurrentState != Main.ManageControlsMenu)) returningFromKeybinds = false;
 		if (!Active) {
 			if (active && (!Main.gameMenu || Main.menuMode != 0)) Close();
 			return;

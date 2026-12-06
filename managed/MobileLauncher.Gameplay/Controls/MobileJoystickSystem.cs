@@ -69,6 +69,7 @@ public partial class MobileJoystickSystem : MobileSystem
 
 	public override void PostUpdateInput()
 	{
+		MobileMouseButtons.EndPhysicalInput();
 		if (!Main.hasFocus) MobileTouchInput.Reset(preserveContactIdentities: true);
 		MobileJoystickInput.Update();
 		if (MobileInventorySystem.Enabled)
@@ -80,6 +81,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		MobileMouseButtons.Apply(MobileJoystickInput.IsActionDown(MobileControlAction.MouseMiddle),
 			MobileJoystickInput.IsActionDown(MobileControlAction.MouseLeftAndRight));
 		MobileModKeybinds.Apply();
+		if (MobileJoystickInput.EnabledThisFrame) MobileMouseButtons.RememberPointer();
 	}
 
 	private static void EnsureSmartCursorMiningInput(On_Player.orig_ItemCheck orig, Player player)
@@ -229,9 +231,9 @@ public partial class MobileJoystickSystem : MobileSystem
 			bool active = telescope ? StargazingTouch.MoveStick == stick : (moving ? MobileJoystickInput.IsMoveStickActive(stick) : MobileJoystickInput.IsAimStickActive(stick));
 			Vector2 offset = !active ? Vector2.Zero : telescope ? StargazingTouch.Movement : moving ? MobileJoystickInput.JoystickVector : MobileJoystickInput.AttackKnobOffset;
 			if (CustomControlTextures.Draw(spriteBatch, stick.CustomTexture, stick.Center + offset * stick.Radius * .46f,
-				new Vector2(stick.Radius * 2), active ? Color.White : color)) continue;
+				new Vector2(stick.Radius * 2), LauncherControlArtwork.TextureTint(stick.Appearance, active ? Color.White : color))) continue;
 			if (stick.Appearance != null) {
-				LauncherControlArtwork.DrawStyledStick(spriteBatch, stick.Appearance, stick.Center, stick.Radius, offset, color, active);
+				LauncherControlArtwork.DrawStyledStick(spriteBatch, stick.Appearance, stick.Center, stick.Radius, offset, color, active, stick.Role, stick.TextureName);
 				continue;
 			}
 			NativeControlTheme.Stick(spriteBatch, stick.Role, stick.Center, stick.Radius, offset, color, active, textureName: stick.TextureName);
@@ -240,8 +242,16 @@ public partial class MobileJoystickSystem : MobileSystem
         }
 
 		if (telescope) return;
-		foreach (MobileControlButton button in layout.Buttons) {
+		foreach (MobileControlButton layoutButton in layout.Buttons) {
+			var button = layoutButton;
 			if (inventoryOverlay ? !MobileJoystickInput.ShowOnInventoryOverlay(button) : !MobileJoystickInput.IsButtonAvailable(button)) continue;
+			var grapple = MobileJoystickInput.ActiveGrapple;
+			bool aimingHook = button.Action == MobileControlAction.Grapple && grapple.Active
+				&& grapple.Button.Id == button.Id && grapple.Button.Center == button.Center;
+			if (aimingHook) {
+				DrawTexture(spriteBatch, "PhoneGrapplePad", button.Center, button.Radius * 2.6f, new Color(26, 40, 48) * (color.A / 255f));
+				button = button with { Center = button.Center + grapple.KnobOffset * button.Radius };
+			}
 			if (LauncherControlArtwork.DrawModButton(spriteBatch, button, color, MobileModKeybinds.IsHeld(button.ModKeybind))) continue;
 			if (button.Launcher != null) { LauncherControlArtwork.Draw(spriteBatch, button, color); continue; }
 			if (!inventoryOverlay && button.Id == null && button.Action is MobileControlAction.Inventory or MobileControlAction.Settings) {
@@ -251,11 +261,13 @@ public partial class MobileJoystickSystem : MobileSystem
 			bool active = button.Action switch {
 				MobileControlAction.ModKeybind => MobileModKeybinds.IsHeld(button.ModKeybind),
 				MobileControlAction.KeyboardKey => MobileKeyboardBindings.IsHeld(button.KeyboardKey),
+				MobileControlAction.Grapple => aimingHook,
 				MobileControlAction.PerformanceDisplay => MobilePerformanceHud.Visible,
 				_ => MobileJoystickInput.IsActionDown(button.Action)
 			};
+			if (LauncherControlArtwork.DrawGameButton(spriteBatch, button, color, active)) continue;
 			if (!MobileControlArtwork.ShowLockedTarget(button.Action) && CustomControlTextures.Draw(spriteBatch,
-				button.CustomTexture, button.Center, new Vector2(button.Radius * 2), active ? Color.White : color)) continue;
+				button.CustomTexture, button.Center, new Vector2(button.Radius * 2), LauncherControlArtwork.TextureTint(button.Appearance, active ? Color.White : color))) continue;
 			if (button.Appearance != null) {
 				LauncherControlArtwork.DrawStyledButton(spriteBatch, button, color, active, live: true);
 				continue;
@@ -265,18 +277,6 @@ public partial class MobileJoystickSystem : MobileSystem
 				DrawTexture(spriteBatch, button.TextureName, button.Center, button.Radius * 2f, active ? Color.White : color);
 				MobileKeyboardBindings.DrawLabel(spriteBatch, button.KeyboardKey, button.Center, button.Radius * 1.65f,
 					.65f * layout.Scale, active ? Color.White : color);
-				continue;
-			}
-			if (button.Action == MobileControlAction.Grapple) {
-				var grapple = MobileJoystickInput.ActiveGrapple;
-				bool held = grapple.Active && (button.Id != null ? grapple.Button.Id == button.Id : grapple.Button.Center == button.Center);
-				Vector2 center = button.Center;
-				if (held) {
-					DrawTexture(spriteBatch, "PhoneGrapplePad", center, button.Radius * 2.6f, new Color(26, 40, 48) * (color.A / 255f));
-					center += grapple.KnobOffset * button.Radius;
-				}
-				MobileControlArtwork.DrawButton(spriteBatch, button.Action, center, button.Radius, held ? Color.White : color,
-					held, textureName: button.TextureName);
 				continue;
 			}
 			if (button.Action == MobileControlAction.Interact && MobileJoystickInput.InteractHeld
@@ -437,9 +437,14 @@ public partial class MobileJoystickSystem : MobileSystem
 		}
 
 		float textScale = (text == MobileJoystickInput.AimModeLabel ? 3f : 1.5f) * MathHelper.Clamp(layout.Scale * 0.5f, .78f, 1.02f) * MobileUiMetrics.FontScale;
-		float measuredWidth = FontAssets.MouseText.Value.MeasureString(text).X;
-		if (measuredWidth > 0f) textScale = Math.Min(textScale, PlayerInput.RealScreenWidth * .92f / measuredWidth);
-		Vector2 position = new(PlayerInput.RealScreenWidth * 0.5f, PlayerInput.RealScreenHeight * 0.705f);
+		var config = MobileJoystickConfig.Instance;
+		Vector2 screen = new(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
+		Vector2 size = FontAssets.MouseText.Value.MeasureString(text);
+		if (screen.X <= 0 || screen.Y <= 0 || size.X <= 0 || size.Y <= 0) return;
+		textScale = Math.Min(textScale * config.StatusTextScale, Math.Min(screen.X * .92f / size.X, screen.Y * .92f / size.Y));
+		Vector2 halfSize = size * (textScale * .5f);
+		Vector2 anchor = new(.5f + config.StatusTextOffsetX, .705f + config.StatusTextOffsetY);
+		Vector2 position = Vector2.Clamp(screen * anchor, halfSize, screen - halfSize);
 		Utils.DrawBorderString(spriteBatch, text, position, Color.White * MobileJoystickInput.StatusTextOpacity, textScale, 0.5f, 0.5f);
 	}
 

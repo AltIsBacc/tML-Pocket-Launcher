@@ -164,6 +164,9 @@ internal static class MobileSettingsCatalog
 				Slider("StickDeadzone", () => c.JoystickDeadzone, v => c.JoystickDeadzone = v, .05f, .55f, true);
 				Slider("CursorSensitivity", () => c.CursorSensitivity, v => c.CursorSensitivity = v, .25f, 3f, true);
 				Slider("CursorOpacity", () => c.CursorOpacity, v => c.CursorOpacity = v, .4f, 1f, true);
+				Slider("StatusTextOffsetX", () => c.StatusTextOffsetX, v => c.StatusTextOffsetX = v, -.5f, .5f, true);
+				Slider("StatusTextOffsetY", () => c.StatusTextOffsetY, v => c.StatusTextOffsetY = v, -.705f, .295f, true);
+				Slider("StatusTextScale", () => c.StatusTextScale, v => c.StatusTextScale = v, .5f, 2f, true);
 				Slider("ReticleSize", () => c.AimReticleSize, v => c.AimReticleSize = MathF.Round(v / 2f) * 2f, 12, 80, true, false);
 				Slider("CrosshairSize", () => c.AimCrosshairSize, v => c.AimCrosshairSize = MathF.Round(v / 2f) * 2f, 12, 80, true, false);
 				Slider("AimDistance", () => c.AimDistance, v => c.AimDistance = (int)v, 160, 720, true, false);

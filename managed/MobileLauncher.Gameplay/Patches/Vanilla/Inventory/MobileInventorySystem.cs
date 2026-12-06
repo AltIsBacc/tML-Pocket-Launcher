@@ -27,7 +27,7 @@ public partial class MobileInventorySystem : MobileSystem
 	private ulong inputVersion, drawnVersion;
 	private Item repeatingOutput;
 	private Rectangle transactionBounds;
-	private ulong nextTransactionTick;
+	private ulong transactionStartTick, nextTransactionTick;
 	private MobileInventoryLayout layout;
 	private readonly Dictionary<string, Texture2D> textures = new();
 	private readonly Item[] trashSlot = { new Item() };
@@ -194,14 +194,11 @@ public partial class MobileInventorySystem : MobileSystem
 		}
 		bool previous = pointerDown;
 		bool previousTouch = touchInput;
-		MouseState mouse = Mouse.GetState();
+		MouseState mouse = PlayerInput.MouseInfo;
 		if (touchId < 0) pointer = new(mouse.X, mouse.Y);
 		bool trackpadEnabled = MobileTrackpad.Enabled;
 		if (!trackpadEnabled && mouse.LeftButton == ButtonState.Released) pointerNeedsRelease = false;
-		bool hasTouch = false;
-		foreach (var contact in MobileJoystickInput.ActiveContacts) {
-			if (contact.Id >= 0) { hasTouch = true; break; }
-		}
+		bool hasTouch = !trackpadEnabled && MobileJoystickConfig.Instance.EnableTouchInput && MobileTouchInput.HasRawContacts;
 		// SDL's mouse follows one finger, which may still be holding a joystick.
 		// Real contacts own their press/release edges; do not mix in that mouse.
 		if (!trackpadEnabled && hasTouch) pointerNeedsRelease = true;
@@ -530,6 +527,7 @@ public partial class MobileInventorySystem : MobileSystem
 			bool canRepeat = pointerDown && !pointerReleased && output.maxStack > 1 && (!crafting || !output.CanHavePrefixes());
 			repeatingOutput = canRepeat ? output : null;
 			transactionBounds = bounds;
+			transactionStartTick = inputVersion;
 			nextTransactionTick = inputVersion + 20;
 			ConsumeNativeClick();
 		}
@@ -539,7 +537,8 @@ public partial class MobileInventorySystem : MobileSystem
 				return false;
 			}
 			if (inputVersion < nextTransactionTick) return false;
-			nextTransactionTick = inputVersion + (ulong)Math.Max(1, Main.stackDelay);
+			int delay = crafting ? Math.Max(1, Main.stackDelay) : ShopRepeatDelay(inputVersion - transactionStartTick);
+			nextTransactionTick = inputVersion + (ulong)delay;
 		}
 		used = true;
 		return true;

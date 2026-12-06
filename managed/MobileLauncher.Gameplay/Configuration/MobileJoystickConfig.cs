@@ -140,6 +140,11 @@ public class MobileJoystickConfig
 
 	public float AimCrosshairSize { get; set; } = 36f;
 
+	// Offsets are fractions of the viewport relative to the default status text anchor.
+	public float StatusTextOffsetX { get; set; }
+	public float StatusTextOffsetY { get; set; }
+	public float StatusTextScale { get; set; } = 1f;
+
 	internal void Apply()
 	{
 		AppContext.SetSwitch("MobileLauncher.ShowMouseCursor", ShowMouseCursor || MobileTouchInput.UsingKeyboardMouse);
@@ -149,6 +154,9 @@ public class MobileJoystickConfig
 		CursorOpacity = Math.Clamp(CursorOpacity, .4f, 1f);
 		AimReticleSize = Math.Clamp(AimReticleSize, 12f, 80f);
 		AimCrosshairSize = Math.Clamp(AimCrosshairSize, 12f, 80f);
+		StatusTextOffsetX = float.IsFinite(StatusTextOffsetX) ? Math.Clamp(StatusTextOffsetX, -.5f, .5f) : 0f;
+		StatusTextOffsetY = float.IsFinite(StatusTextOffsetY) ? Math.Clamp(StatusTextOffsetY, -.705f, .295f) : 0f;
+		StatusTextScale = float.IsFinite(StatusTextScale) ? Math.Clamp(StatusTextScale, .5f, 2f) : 1f;
 		EnableMobileControls = true;
 		UseMobileInventory = true;
 		UseMobileMinimap = true;

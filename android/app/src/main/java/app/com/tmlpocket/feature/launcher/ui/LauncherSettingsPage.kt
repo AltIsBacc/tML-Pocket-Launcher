@@ -81,12 +81,13 @@ private val settingDescriptions = mapOf(
     "模组开发环境" to "约 6.9 MiB，所有实例共用。在游戏内的「创意工坊 → 开发模组」创建或编译项目。用手机编辑器修改当前实例 ModSources 下的源码。",
     "CPU 调度" to "按实例保存，下次启动游戏时生效。无法识别性能核时沿用系统调度。",
     "启动参数" to "每行一个参数，在下一次启动生效。",
-    "渲染模式" to "选择 SDL2/FNA3D 图形后端。",
+    "FNA3D" to "按实例保存，重启游戏后生效。",
     "GLES 离屏渲染优化（实验）" to "允许 GPU 跳过读取即将重绘的临时画面。下次启动游戏时生效。",
     "节省纹理内存（实验）" to "支持 ASTC 的设备可压缩游戏和模组纹理。首次启动可能较慢，贴图细节可能略有变化。重启游戏后生效。",
     "Vulkan 性能日志" to "每 120 帧记录上传量、跳过的空提交和等待耗时。下次启动游戏时生效。",
     "内部渲染分辨率" to "降低分辨率可减轻绘制负担，画面会变软，视野也可能缩小。下次启动生效。",
-    "解锁高刷新率" to "下次启动游戏时请求屏幕支持的最高刷新率。配合 120 FPS 补丁使用，实际帧率取决于系统设置和游戏负载。",
+    "游戏帧率上限" to "按实例保存，重启游戏后生效。",
+    "解锁高刷新率" to "请求屏幕支持的最高刷新率",
     ".NET 内存回收" to "提高内存回收频率，减少游戏和模组的内存占用。回收更频繁时可能出现短暂停顿。",
     "纹理备份存到磁盘（实验）" to "将原版及模组纹理的无损备份写入临时缓存，减少常驻内存。读取原像素时会产生额外磁盘访问。",
     "文本输入" to "游戏内使用 Android 系统键盘。",
@@ -282,10 +283,15 @@ private fun RendererSettings(ui: LauncherUi) {
     var draftHeight by rememberSaveable { mutableStateOf(savedCustomH.toString()) }
     SettingsPanel {
         SettingsHeading(ui.t("游戏渲染"))
-        Choice(ui,"渲染模式",renderer,renderers) { ui.save("rendererPlugin",it) }
-        if (renderer == "native") SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
-        if (renderer in setOf("native","vulkan")) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
-        if (renderer == "vulkan") SettingToggle(ui,"vulkanDiagnostics","Vulkan 性能日志")
+        if (LauncherSettings.supportsSdl2) {
+            Choice(ui,"FNA3D",p.optString("fna3dSdl","sdl3"),linkedMapOf("sdl3" to "SDL3","sdl2" to "SDL2 · OpenGL ES 3")) {
+                ui.save("fna3dSdl",it)
+            }
+        }
+        if (!LauncherSettings.usesSdl2(p)) Choice(ui,"渲染模式",renderer,renderers) { ui.save("rendererPlugin",it) }
+        if (!LauncherSettings.usesSdl2(p) && renderer == "native") SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
+        if (!LauncherSettings.usesSdl2(p) && renderer in setOf("native","vulkan")) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
+        if (!LauncherSettings.usesSdl2(p) && renderer == "vulkan") SettingToggle(ui,"vulkanDiagnostics","Vulkan 性能日志")
         Choice(ui,"内部渲染分辨率",resolutionMode,
             linkedMapOf("100" to "原始分辨率（关闭）","fixed" to "2400 × 1080","75" to "75%","60" to "60%（受游戏最低分辨率限制）","custom" to "自定义分辨率")) {
             if (it == "custom") {
@@ -306,6 +312,10 @@ private fun RendererSettings(ui: LauncherUi) {
                     editCustomResolution = true
                 }) { Text(ui.t("编辑分辨率")) }
             }
+        }
+        Choice(ui, "游戏帧率上限", p.optString("gameFrameRateCap", "60"),
+            linkedMapOf("60" to "60 FPS", "120" to "120 FPS", "0" to "无限制")) {
+            ui.save("gameFrameRateCap", it.toInt())
         }
         SettingToggle(ui,"highRefreshRate","解锁高刷新率",true)
     }
@@ -400,7 +410,7 @@ private fun RendererSettings(ui: LauncherUi) {
             },
         )
     }
-    if (renderer in setOf("native","vulkan")) SettingsPanel {
+    if (!LauncherSettings.usesSdl2(p) && renderer in setOf("native","vulkan")) SettingsPanel {
         SettingsHeading(ui.t("纹理缓存"))
         SettingToggle(ui,"textureOriginalsOnDisk","纹理备份存到磁盘（实验）",true)
         Text(ui.t("按实例保存，重启游戏后生效。"),Modifier.padding(12.dp),style = MaterialTheme.typography.labelMedium)
@@ -466,11 +476,13 @@ private fun DiagnosticLogs(ui: LauncherUi) {
     var logs by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(refresh) { ui.run { logs = (ui.request("logs") as JSONObject).optString("text") } }
-    TextButton(onClick = { refresh++ }) { Text(ui.t("刷新")) }
-    for ((id,title) in listOf("gameDiagnostics.share" to "导出游戏日志","crashReport.shareLatest" to "分享最近一次崩溃诊断包","crashReport.shareLauncher" to "导出启动器日志")) {
-        TextButton(onClick = { ui.action(id) }) { Text(ui.t(title)) }
+    LogConsole(logs.ifEmpty { ui.t("正在读取…") })
+    LibraryActions {
+        TextButton(onClick = { refresh++ }) { Text(ui.t("刷新")) }
+        for ((id,title) in listOf("gameDiagnostics.share" to "导出游戏日志","crashReport.shareLatest" to "分享最近一次崩溃诊断包","crashReport.shareLauncher" to "导出启动器日志")) {
+            TextButton(onClick = { ui.action(id) }) { Text(ui.t(title)) }
+        }
     }
-    androidx.compose.foundation.text.selection.SelectionContainer { Text(logs) }
 }
 
 @Composable

@@ -63,7 +63,7 @@ class ControlPropertiesActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().padding(14.dp)) {
                         Text(ui.t("更多属性"), style = MaterialTheme.typography.titleMedium)
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ControlProperties(ui, control, bounds, aspect) { control = it }
+                            ControlProperties(ui, control, bounds, aspect, snapshot.optJSONArray("modKeys").storeStrings()) { control = it }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { finish() }) { Text(ui.t("取消")) }
