@@ -453,7 +453,15 @@ public partial class MobileInventorySystem : MobileSystem
 					if (!locked && touchInput && pointerPressed && !Main.mouseItem.IsAir) {
 						ClickCursorSlot(slot, pointer);
 					}
-					else if (!locked || Main.mouseItem.IsAir) ItemSlot.Handle(items, context, index);
+					else if (!locked || Main.mouseItem.IsAir) {
+						// A complete tap can arrive before this draw. Replay its press only for this slot.
+						bool left = Main.mouseLeft;
+						try {
+							if (pointerPressed && pointerReleased) Main.mouseLeft = true;
+							ItemSlot.Handle(items, context, index);
+						}
+						finally { Main.mouseLeft = left; }
+					}
 					else ItemSlot.MouseHover(items, Math.Abs(context), index);
 				}
 				else {

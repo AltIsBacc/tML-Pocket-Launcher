@@ -97,8 +97,10 @@ internal static class MobileTrackpad
             return null;
         }
         if (!active) {
-            // A finger held across a mode/focus change must lift before it can click.
-            foreach (var touch in touches) directControls[touch.Id] = false;
+            // A held finger must lift before it can click, but a fresh press can start a direct control.
+            foreach (var touch in touches)
+                directControls[touch.Id] = touch.State == TouchLocationState.Pressed
+                    && MobileJoystickInput.StartsOnDirectControl(touch);
             active = true;
         }
 
