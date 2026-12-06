@@ -118,7 +118,7 @@ public partial class MobileMenuSystem : MobileSystem
 	private static readonly string SettingsStylePath = Environment.GetEnvironmentVariable("TML_DESKTOP_SETTINGS_STYLE_PATH");
 	private static bool CanChooseSettingsStyle => !string.IsNullOrEmpty(SettingsStylePath);
 	private static bool? preferOriginalSettings;
-	internal static bool PreferOriginalSettings => CanChooseSettingsStyle && (preferOriginalSettings ??= ReadSettingsStyle()).GetValueOrDefault();
+	internal static bool PreferOriginalSettings => CanChooseSettingsStyle && (preferOriginalSettings ??= ReadSettingsStyle());
 	private int PauseButtonCount => pauseActions.Length + (CanChooseSettingsStyle ? 1 : 0);
 	private static string T(string key) => MobileSettingsCatalog.Text(key);
 
