@@ -1,6 +1,5 @@
 package app.com.tmlpocket.feature.game
 
-import android.content.Context
 import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
@@ -12,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,7 +48,8 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
     private val settings = LauncherSettings(activity)
     private val strings = settings.localizedContext()
     private val appearance = settings.read()
-    private val preferences = activity.getSharedPreferences("game-tools", Context.MODE_PRIVATE)
+    private val preferences = activity.gameToolsPreferences
+    private var autoShowKeyboard by mutableStateOf(activity.isAutoShowGameKeyboardEnabled)
     private var horizontal = preferences.getFloat("x", 1f)
     private var vertical = preferences.getFloat("y", .25f)
     private var edge by
@@ -279,6 +280,25 @@ internal class GameToolsOverlay(private val activity: GameActivity) : FrameLayou
                                 Modifier.weight(1f),
                             )
                             Switch(simulateMouse, onCheckedChange = null)
+                        }
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .toggleable(
+                                    value = autoShowKeyboard,
+                                    role = Role.Switch,
+                                    onValueChange = { enabled ->
+                                        autoShowKeyboard = enabled
+                                        activity.setAutoShowGameKeyboardEnabled(enabled)
+                                    },
+                                )
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                strings.getString(R.string.game_tools_auto_show_keyboard),
+                                Modifier.weight(1f),
+                            )
+                            Switch(autoShowKeyboard, onCheckedChange = null)
                         }
                         MenuAction(R.string.game_tools_keyboard) {
                             AndroidBridge.postKeyboardRequest()

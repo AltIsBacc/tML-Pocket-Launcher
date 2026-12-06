@@ -97,10 +97,10 @@ internal static class MobileTrackpad
             return null;
         }
         if (!active) {
-            // A held finger must lift before it can click, but a fresh press can start a direct control.
+            // Suppress carried-over contacts, but hit-test fresh presses normally.
             foreach (var touch in touches)
-                directControls[touch.Id] = touch.State == TouchLocationState.Pressed
-                    && MobileJoystickInput.StartsOnDirectControl(touch);
+                if (touch.State != TouchLocationState.Pressed)
+                    directControls[touch.Id] = false;
             active = true;
         }
 
@@ -114,6 +114,7 @@ internal static class MobileTrackpad
         Vector2 bounds = Bounds;
         long now = Environment.TickCount64;
         int previousFinger = fingerId;
+        TouchLocation? nextPress = null;
         foreach (var touch in touches) {
             bool down = touch.State is TouchLocationState.Pressed or TouchLocationState.Moved;
             if (!directControls.TryGetValue(touch.Id, out bool direct) && down) {
@@ -121,14 +122,10 @@ internal static class MobileTrackpad
                     || MobileJoystickInput.AimOnlyWorld && !MobileExternalUiSystem.BlocksInventory(MobileJoystickInput.ScaleTouchPosition(touch.Position))
                     && !MobileChatSystem.BlocksControl(MobileJoystickInput.ScaleTouchPosition(touch.Position));
                 directControls[touch.Id] = direct;
-                if (!direct && previousFinger == NoContact && fingerId == NoContact) {
-                    fingerId = touch.Id;
-                    lastFinger = fingerStart = touch.Position;
-                    startedAt = now;
-                    moved = false;
-                    // A quick second touch after a click holds the mouse button for dragging.
-                    dragging = now - lastTapAt <= DoubleTapMilliseconds;
-                    lastTapAt = -DoubleTapMilliseconds - 1;
+                if (!direct) {
+                    if (previousFinger == NoContact && fingerId == NoContact) BeginGesture(touch, now);
+                    else if (previousFinger != NoContact && touch.State == TouchLocationState.Pressed)
+                        nextPress ??= touch;
                 }
             }
             if (direct) controlSamples.Add(touch);
@@ -158,12 +155,28 @@ internal static class MobileTrackpad
             }
         }
         else fingerId = NoContact;
+
+        // Finish the previous gesture before claiming a fresh press from this sample.
+        if (pinchContacts.Count < 2 && fingerId == NoContact && nextPress is { } next)
+            BeginGesture(next, now);
+
         expiredContacts.Clear();
         foreach (int id in directControls.Keys)
             if (!ContainsContact(touches, id)) expiredContacts.Add(id);
         foreach (int id in expiredContacts) directControls.Remove(id);
         ControlContacts = controlSamples.Count == 0 ? EmptyContacts : new TouchCollection(controlSamples.ToArray());
         return (cursor * (bounds - Vector2.One), pressed);
+    }
+
+    private static void BeginGesture(TouchLocation touch, long now)
+    {
+        fingerId = touch.Id;
+        lastFinger = fingerStart = touch.Position;
+        startedAt = now;
+        moved = false;
+        // A quick second touch after a click holds the mouse button for dragging.
+        dragging = now - lastTapAt <= DoubleTapMilliseconds;
+        lastTapAt = -DoubleTapMilliseconds - 1;
     }
 
     private static bool ContainsContact(TouchCollection touches, int id)
