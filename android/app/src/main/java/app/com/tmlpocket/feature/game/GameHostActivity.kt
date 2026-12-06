@@ -507,6 +507,9 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         if (bridgeAttached) AndroidBridge.setStartupLoading(false)
         updateGameWindowVisibility()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setTranslucent(false)
+        if (highRefreshRateEnabled != false && GameRuntime.isHyperOs()) {
+            window.decorView.post { requestHighRefresh() }
+        }
         window.decorView.post { launchProgress?.send(RESULT_FIRST_FRAME, null) }
     }
 
@@ -645,11 +648,15 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
                 window.attributes = params
             }
             val surface = sdlSurface()?.holder?.surface ?: return
+            val compatibility = if (GameRuntime.isHyperOs())
+                android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+            else
+                android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
             if (surface.isValid && Build.VERSION.SDK_INT >= 31)
-                surface.setFrameRate(best.refreshRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS)
+                surface.setFrameRate(best.refreshRate, compatibility, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS)
             else if (surface.isValid && Build.VERSION.SDK_INT >= 30)
-                surface.setFrameRate(best.refreshRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-            Log.i(TAG, "Game display requested=${best.refreshRate} Hz (cap=$frameCap) observed=${display.refreshRate} Hz")
+                surface.setFrameRate(best.refreshRate, compatibility)
+            Log.i(TAG, "Game display requested=${best.refreshRate} Hz (cap=$frameCap, hyperOs=${GameRuntime.isHyperOs()}) observed=${display.refreshRate} Hz")
         }.onFailure { Log.w(TAG, "Game refresh rate request failed", it) }
     }
 

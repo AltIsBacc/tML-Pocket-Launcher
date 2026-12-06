@@ -232,7 +232,7 @@ android {
         }
     }
 
-    if (!arm32) sourceSets["main"].assets.srcDir("src/arm64/assets")
+    if (!arm32) sourceSets["main"].assets.directories.add("src/arm64/assets")
 
     packaging {
         dex {

@@ -13,6 +13,7 @@ import android.util.Log;
 
 import java.util.Arrays;
 
+@SuppressWarnings("deprecation")
 public class SDLAudioManager {
     protected static final String TAG = "SDLAudio";
 

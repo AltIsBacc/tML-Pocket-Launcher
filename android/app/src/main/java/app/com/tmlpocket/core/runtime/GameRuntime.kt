@@ -112,6 +112,11 @@ object GameRuntime {
         setEnvironment("DOTNET_TieredCompilation", tiering)
         setEnvironment("DOTNET_TieredPGO", tiering)
         configureXiaomiStartup(context, forStore = false)
+        val hyperOs = isHyperOs()
+        setEnvironment("TML_HYPEROS_VULKAN_MAILBOX", if (hyperOs) "1" else "0")
+        if (hyperOs) {
+            Log.i(TAG, "HyperOS detected (model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT}); enabled Vulkan MAILBOX fallback for uncapped mode")
+        }
         val renderResolution = preferences.optInt("renderResolutionPercent", 100)
             .coerceIn(LauncherSettings.MIN_RENDER_RESOLUTION_PERCENT, LauncherSettings.MAX_RENDER_RESOLUTION_PERCENT)
         val customWidth = preferences.optInt("customResolutionWidth", 0)
@@ -296,6 +301,22 @@ object GameRuntime {
     private val xiaomiBrands = setOf("xiaomi", "redmi", "poco")
     private fun isXiaomi() = Build.MANUFACTURER.trim().lowercase() in xiaomiBrands ||
         Build.BRAND.trim().lowercase() in xiaomiBrands
+
+    internal fun isHyperOs(): Boolean {
+        if (!isXiaomi()) return false
+        if (readSystemProperty("ro.mi.os.version.name").isNotEmpty()) return true
+        if (readSystemProperty("ro.mi.os.version.code").isNotEmpty()) return true
+        return Build.VERSION.INCREMENTAL.startsWith("OS", ignoreCase = true) ||
+            Build.DISPLAY.contains("OS1.", ignoreCase = true) ||
+            Build.DISPLAY.contains("OS2.", ignoreCase = true) ||
+            Build.DISPLAY.contains("OS3.", ignoreCase = true)
+    }
+
+    private fun readSystemProperty(key: String): String = runCatching {
+        val clazz = Class.forName("android.os.SystemProperties")
+        val get = clazz.getMethod("get", String::class.java, String::class.java)
+        (get.invoke(null, key, "") as? String)?.trim().orEmpty()
+    }.getOrDefault("")
 
     private fun compatPrefs(context: Context, forStore: Boolean) =
         context.getSharedPreferences(if (forStore) "coreclr-store-compat" else "coreclr-game-compat", Context.MODE_PRIVATE)
