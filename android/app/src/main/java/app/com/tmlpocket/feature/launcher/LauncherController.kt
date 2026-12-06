@@ -128,13 +128,16 @@ internal class LauncherController(private val context: Context) {
     private fun currentPreferences(): JSONObject =
         cachedPreferences ?: settings.read().also { cachedPreferences = it }
 
-    private fun deviceInfoJson(): JSONObject {
+    private fun readMemoryInfo(): ActivityManager.MemoryInfo {
         val info = ActivityManager.MemoryInfo()
-        val totalBytes = runCatching {
-            val am = context.getSystemService(ActivityManager::class.java) ?: return@runCatching 0L
-            am.getMemoryInfo(info)
-            info.totalMem
-        }.getOrDefault(0L)
+        runCatching {
+            context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(info)
+        }
+        return info
+    }
+
+    private fun deviceInfoJson(memInfo: ActivityManager.MemoryInfo = readMemoryInfo()): JSONObject {
+        val totalBytes = memInfo.totalMem.coerceAtLeast(0L)
         val manufacturer = Build.MANUFACTURER.orEmpty().trim()
         val rawModel = Build.MODEL.orEmpty().trim()
         val model = when {
@@ -157,9 +160,27 @@ internal class LauncherController(private val context: Context) {
             .put("sdkInt", Build.VERSION.SDK_INT)
             .put("is64Bit", android.os.Process.is64Bit())
             .put("totalRamMiB", totalBytes / (1024L * 1024L))
-            .put("availableRamMiB", info.availMem / (1024L * 1024L))
-            .put("autoHeapLimitMiB", GameRuntime.autoManagedHeapLimitMiB(totalBytes))
+            .put("availableRamMiB", memInfo.availMem / (1024L * 1024L))
+            .put("autoHeapLimitMiB", GameRuntime.autoManagedHeapLimitMiB(totalBytes, memInfo.availMem))
             .put("safeMaxHeapLimitMiB", GameRuntime.safeMaxManagedHeapLimitMiB(totalBytes))
+    }
+
+    fun systemMemoryJson(memInfo: ActivityManager.MemoryInfo = readMemoryInfo()): JSONObject {
+        val totalBytes = memInfo.totalMem.coerceAtLeast(0L)
+        val mib = 1024L * 1024L
+        val totalMiB = (totalBytes / mib).toInt().coerceAtLeast(1024)
+        val availableMiB = (memInfo.availMem / mib).toInt().coerceIn(0, totalMiB)
+        val usedMiB = (totalMiB - availableMiB).coerceAtLeast(0)
+        val defaultLimitMiB = GameRuntime.autoManagedHeapLimitMiB(totalBytes, memInfo.availMem)
+            .coerceIn(LauncherSettings.MIN_MANAGED_HEAP_LIMIT_MIB, LauncherSettings.MAX_MANAGED_HEAP_LIMIT_MIB)
+        val maxLimitMiB = GameRuntime.safeMaxManagedHeapLimitMiB(totalBytes)
+            .coerceAtLeast(LauncherSettings.MIN_MANAGED_HEAP_LIMIT_MIB)
+        return JSONObject()
+            .put("totalMiB", totalMiB)
+            .put("availableMiB", availableMiB)
+            .put("usedMiB", usedMiB)
+            .put("defaultLimitMiB", defaultLimitMiB)
+            .put("maxLimitMiB", maxLimitMiB)
     }
 
     fun snapshot(): JSONObject {
@@ -167,6 +188,7 @@ internal class LauncherController(private val context: Context) {
         for (key in data.keys()) result.put(key, data.get(key))
         val preferences = currentPreferences()
         val runtime = data.optJSONObject("runtimeAvailability")?.optBoolean(preferences.optString("dotnetRuntime")) == true
+        val memInfo = readMemoryInfo()
         return result
             .put("runtime", runtime)
             .put("ready", data.optBoolean("ready") && runtime)
@@ -188,7 +210,8 @@ internal class LauncherController(private val context: Context) {
             .put("renderers", rendererOptionsJson())
             .put("deviceTotalRamMiB", deviceTotalRamMiB)
             .put("discordPresenceAvailable", app.com.tmlpocket.BuildConfig.DISCORD_APP_ID != 0L)
-            .put("deviceInfo", deviceInfoJson())
+            .put("deviceInfo", deviceInfoJson(memInfo))
+            .put("systemMemory", systemMemoryJson(memInfo))
             .put("protocol", 1)
     }
 
