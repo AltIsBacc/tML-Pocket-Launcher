@@ -58,6 +58,16 @@ public sealed class MobileChatSystem : MobileSystem
 		&& !Terraria.GameInput.PlayerInput.UsingGamepad && Main.myPlayer >= 0 && Main.myPlayer < Main.maxPlayers;
 	private static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
+	private bool HasRecentHistory(double now)
+	{
+		return messages.Count > 0 && now - messages[0].Time <= 10;
+	}
+
+	private static Rectangle ClipHistory(Rectangle history)
+	{
+		return Rectangle.Intersect(history, Main.instance.GraphicsDevice.Viewport.Bounds);
+	}
+
 	public override void Load()
 	{
 		if (Main.dedServ) return;
@@ -229,14 +239,14 @@ public sealed class MobileChatSystem : MobileSystem
 		// Reserve the occupied rows, not the entire history panel. Include the text outline.
 		Rectangle history = chatLayout.History;
 		int top = Math.Max(history.Top, (int)MathF.Floor(history.Bottom - rows * chatLayout.HistoryLineHeight) - 2);
-		bounds = Rectangle.Intersect(new Rectangle(history.X, top, history.Width, history.Bottom - top), screen);
+		bounds = ClipHistory(Rectangle.Intersect(new Rectangle(history.X, top, history.Width, history.Bottom - top), screen));
 		return bounds.Width > 0 && bounds.Height > 0;
 	}
 
 	private void DrawChat(On_Main.orig_DrawPlayerChat orig, Main self)
 	{
 		if (!DrawsMobileChat) { orig(self); return; }
-		bool hasVisibleHistory = open || (messages.Count > 0 && Now - messages[0].Time <= 10);
+		bool hasVisibleHistory = open || HasRecentHistory(Now);
 		if (!open && !emotes && !hasVisibleHistory && !Main.drawingPlayerChat) return;
 		layout = new(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
 		Begin();
@@ -311,7 +321,7 @@ public sealed class MobileChatSystem : MobileSystem
 		offset = Math.Clamp(offset, 0, Math.Max(0, lines.Count - visible));
 		Rectangle savedScissor = Main.instance.GraphicsDevice.ScissorRectangle;
 		Main.spriteBatch.End();
-		Main.instance.GraphicsDevice.ScissorRectangle = Rectangle.Intersect(layout.History, Main.instance.GraphicsDevice.Viewport.Bounds);
+		Main.instance.GraphicsDevice.ScissorRectangle = ClipHistory(layout.History);
 		historyClip ??= new RasterizerState { ScissorTestEnable = true, CullMode = CullMode.None };
 		Main.spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, DepthStencilState.None, historyClip);
 		try {
