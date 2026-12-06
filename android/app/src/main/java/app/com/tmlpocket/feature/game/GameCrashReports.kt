@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.Context
 import android.net.Uri
 import app.com.tmlpocket.feature.installation.GameStorage
+import app.com.tmlpocket.feature.launcher.LauncherSettings
 import android.os.Build
 import android.os.Process
 import android.util.AtomicFile
@@ -56,11 +57,23 @@ internal object GameCrashReports {
         stopCapture()
         val session = UUID.randomUUID().toString()
         val folder = directory(context, session).apply { mkdirs() }
-        write(File(folder, "session.json"), JSONObject()
+        val sessionJson = JSONObject()
             .put("started", System.currentTimeMillis()).put("version", version)
             .put("launcher", "${app.com.tmlpocket.BuildConfig.VERSION_NAME} (${app.com.tmlpocket.BuildConfig.VERSION_CODE})")
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            .put("renderer", renderer).toString())
+            .put("renderer", renderer)
+        runCatching {
+            val prefs = LauncherSettings(context).read()
+            sessionJson.put(
+                "settings",
+                JSONObject()
+                    .put("performanceProfile", prefs.optString("performanceProfile", "balanced"))
+                    .put("gameFrameRateCap", prefs.optInt("gameFrameRateCap", 60))
+                    .put("fna3dSdl", if (LauncherSettings.usesSdl2(prefs)) "sdl2" else "sdl3")
+                    .put("vulkanDriver", prefs.optString("vulkanDriver", "system")),
+            )
+        }
+        write(File(folder, "session.json"), sessionJson.toString())
         write(File(root(context), "current"), session)
         // Bound retained data. Never touch game worlds, players or other log directories.
         root(context).listFiles()?.filter { it.isDirectory && it.name != session }

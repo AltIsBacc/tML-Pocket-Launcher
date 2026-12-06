@@ -679,9 +679,16 @@ private fun RuntimeSettings(ui: LauncherUi) {
         SettingsHeading(ui.t("游戏与运行"))
         SettingsRow(ui, "设备与内存信息", deviceSummary) {
             LauncherButton(onClick = {
+                val fpsCap = p.optInt("gameFrameRateCap", 60)
+                val fpsCapText = if (fpsCap == 0) "unlimited" else "${fpsCap} FPS"
+                val sdlBackend = if (LauncherSettings.usesSdl2(p)) "sdl2" else "sdl3"
+                val rendererName = p.optString("rendererPlugin", "native")
+                val vkDriverSuffix = if (!LauncherSettings.usesSdl2(p) && rendererName == "vulkan") " (${p.optString("vulkanDriver", "system")})" else ""
                 val report = buildString {
                     appendLine("Device: $deviceLine")
                     if (totalRamMiB > 0) appendLine("RAM: ${formatMiB(totalRamMiB)} total (${formatMiB(availRamMiB)} free)")
+                    appendLine("Profile: ${p.optString("performanceProfile", "balanced")} | FPS Cap: $fpsCapText")
+                    appendLine("Renderer: $rendererName$vkDriverSuffix [$sdlBackend]")
                     appendLine("Mods: ${enabledMods.size} enabled" + if (heavyNames.isNotEmpty()) " (heavy: ${heavyNames.joinToString(", ")})" else "")
                     appendLine("GC mode: $currentMemoryMode | Heap limit: ${if (savedHeapMiB > 0) "${savedHeapMiB} MiB" else "auto (${autoHeapMiB} MiB)"}")
                 }.trim()
@@ -768,6 +775,7 @@ private fun RendererSettings(ui: LauncherUi) {
     val renderers = rendererOptions.associate { it.getString("identity") to it.getString("displayName") }
         .ifEmpty { mapOf("native" to "系统原生 OpenGL ES 3","vulkan" to "SDL GPU · Vulkan") }
     val renderer = p.optString("rendererPlugin","native").takeIf { it in renderers } ?: "native"
+    val isAngle = rendererOptions.any { it.optString("identity") == renderer && it.optString("backend") == "angle" }
     val customEnabled = p.optBoolean("customResolutionEnabled")
     val savedCustomW = p.optInt("customResolutionWidth", 1920)
         .takeIf { it in LauncherSettings.MIN_CUSTOM_RESOLUTION_WIDTH..LauncherSettings.MAX_CUSTOM_RESOLUTION_WIDTH } ?: 1920
@@ -789,8 +797,8 @@ private fun RendererSettings(ui: LauncherUi) {
             }
         }
         if (!LauncherSettings.usesSdl2(p)) Choice(ui,"渲染模式",renderer,renderers) { ui.save("rendererPlugin",it) }
-        if (!LauncherSettings.usesSdl2(p) && renderer == "native") SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
-        if (!LauncherSettings.usesSdl2(p) && renderer in setOf("native","vulkan")) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
+        if (!LauncherSettings.usesSdl2(p) && (renderer == "native" || isAngle)) SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
+        if (!LauncherSettings.usesSdl2(p) && (renderer in setOf("native","vulkan") || isAngle)) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
         val dxvk = rendererOptions.any { it.optString("identity") == renderer && it.optString("backend") == "dxvk" }
         if (!LauncherSettings.usesSdl2(p) && (renderer == "vulkan" || dxvk)) {
             val compatible by produceState(false) {
@@ -798,7 +806,9 @@ private fun RendererSettings(ui: LauncherUi) {
             }
             val drivers = linkedMapOf("system" to "系统驱动（默认）")
             if (compatible) drivers["turnip"] = "Turnip（实验性，仅兼容 Adreno）"
+            val currentContext = LocalContext.current
             Choice(ui, "Vulkan 驱动", p.optString("vulkanDriver", "system").takeIf { it in drivers } ?: "system", drivers) {
+                TurnipDriver.clearCrashFallback(currentContext)
                 ui.save("vulkanDriver", it)
             }
             if (renderer == "vulkan") SettingToggle(ui,"vulkanDiagnostics","Vulkan 性能日志")
@@ -921,7 +931,7 @@ private fun RendererSettings(ui: LauncherUi) {
             },
         )
     }
-    if (!LauncherSettings.usesSdl2(p) && renderer in setOf("native","vulkan")) SettingsPanel {
+    if (!LauncherSettings.usesSdl2(p) && (renderer in setOf("native","vulkan") || isAngle)) SettingsPanel {
         SettingsHeading(ui.t("纹理缓存"))
         SettingToggle(ui,"textureOriginalsOnDisk","纹理备份存到磁盘（实验）",true)
         Text(ui.t("按实例保存，重启游戏后生效。"),Modifier.padding(12.dp),style = MaterialTheme.typography.labelMedium)

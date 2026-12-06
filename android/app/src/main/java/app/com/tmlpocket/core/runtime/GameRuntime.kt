@@ -142,10 +142,8 @@ object GameRuntime {
         setEnvironment("FNA3D_FORCE_DRIVER", "OpenGL")
         setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
         val nativeSdl2 = context is app.com.tmlpocket.feature.game.Sdl2GameActivity
-        if (!nativeSdl2) applyRendererSelection(context, preferences)
-        val rendererPlugin = preferences.optString("rendererPlugin", "native")
-        val textureMemorySaving = !nativeSdl2 && preferences.optBoolean("textureMemorySaving") &&
-            (rendererPlugin == "native" || rendererPlugin == "vulkan")
+        val supportsAstc = if (!nativeSdl2) applyRendererSelection(context, preferences) else false
+        val textureMemorySaving = !nativeSdl2 && supportsAstc && preferences.optBoolean("textureMemorySaving")
         setEnvironment("TML_TEXTURE_MEMORY_SAVING", if (textureMemorySaving) "1" else "0")
         setEnvironment("TML_ASTC_ORIGINALS_ON_DISK", if (textureMemorySaving && preferences.optBoolean("textureOriginalsOnDisk", true)) "1" else "0")
         if (textureMemorySaving) {
@@ -323,11 +321,11 @@ object GameRuntime {
         Log.i(TAG, "Xiaomi CoreCLR startup profile enabled (store=$forStore, model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT}, managed thread stack=1 MiB)")
     }
 
-    private fun applyRendererSelection(context: Context, preferences: org.json.JSONObject) {
+    private fun applyRendererSelection(context: Context, preferences: org.json.JSONObject): Boolean {
         val identity = preferences.optString("rendererPlugin", "native")
         if (identity == "native") {
             setEnvironment("TML_GLES_DISCARD_TARGETS", if (preferences.optBoolean("glesDiscardTargets")) "1" else "0")
-            return
+            return true
         }
         if (identity == RendererSelection.VULKAN) {
             if (preferences.optString("vulkanDriver", "system") == "turnip") {
@@ -342,7 +340,7 @@ object GameRuntime {
             setEnvironment("TML_VULKAN_GLES_FALLBACK", "1")
             setEnvironment("TML_VULKAN_DIAGNOSTICS", if (preferences.optBoolean("vulkanDiagnostics")) "1" else "0")
             Log.i(TAG, "Requesting SDL_GPU Vulkan with driver capability checks and GLES fallback")
-            return
+            return true
         }
         try {
             val repository = RendererPluginRepository(
@@ -352,6 +350,9 @@ object GameRuntime {
                 RendererPluginRepository.processAbis(),
             )
             val staged = repository.stage(identity)
+            if (staged.backend == RendererBackend.ANGLE) {
+                setEnvironment("TML_GLES_DISCARD_TARGETS", if (preferences.optBoolean("glesDiscardTargets")) "1" else "0")
+            }
             if (staged.backend == RendererBackend.DXVK) {
                 // Load in SONAME dependency order from the verified staging directory.
                 for (library in staged.backend.requiredLibraries) {
@@ -369,6 +370,7 @@ object GameRuntime {
                 setEnvironment(name, value)
             }
             Log.i(TAG, "Using renderer plugin $identity from ${staged.libraryDirectory.absolutePath}")
+            return staged.backend == RendererBackend.ANGLE
         } catch (failure: Throwable) {
             Log.e(TAG, "Renderer plugin $identity unavailable; using native OpenGL ES 3", failure)
             AndroidBridge.setStartupStatus(
@@ -376,6 +378,7 @@ object GameRuntime {
                 "所选渲染器不可用，已回退到 OpenGL ES 3：${failure.message ?: "未知错误"}",
                 -1,
             )
+            return true
         }
     }
 }
