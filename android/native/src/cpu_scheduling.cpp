@@ -7,7 +7,6 @@
 #include <array>
 #include <cerrno>
 #include <climits>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -40,12 +39,14 @@ void mobile_launcher::configure_game_thread_scheduling() {
         (profile && (std::strcmp(profile, "high") == 0 || std::strcmp(profile, "max") == 0)) ||
         (!profile && legacy_mode && std::strcmp(legacy_mode, "performance") == 0);
     if (!pin_performance) return;
-    const bool boost_max = profile && std::strcmp(profile, "max") == 0;
-    const int target_nice = boost_max ? -4 : -2;
-    if (setpriority(PRIO_PROCESS, 0, target_nice) == 0) {
-        __android_log_print(ANDROID_LOG_INFO, "tMLPocketCoreClr", "CPU scheduling: game thread %d priority boosted (nice=%d)", gettid(), target_nice);
-    } else if (boost_max) {
-        __android_log_print(ANDROID_LOG_INFO, "tMLPocketCoreClr", "CPU scheduling: game thread priority boost unavailable (%s)", std::strerror(errno));
+    const bool boost_priority = profile && std::strcmp(profile, "max") == 0;
+
+    if (boost_priority) {
+        if (setpriority(PRIO_PROCESS, 0, -4) == 0) {
+            __android_log_print(ANDROID_LOG_INFO, "tMLPocketCoreClr", "CPU scheduling: game thread %d priority boosted (nice=-4)", gettid());
+        } else {
+            __android_log_print(ANDROID_LOG_INFO, "tMLPocketCoreClr", "CPU scheduling: game thread priority boost unavailable (%s)", std::strerror(errno));
+        }
     }
 
     cpu_set_t allowed;
@@ -56,51 +57,33 @@ void mobile_launcher::configure_game_thread_scheduling() {
     }
 
     std::array<int, CPU_SETSIZE> scores{};
-    bool used_capacity = read_core_scores(allowed, "cpu_capacity", scores);
-    if (!used_capacity && !read_core_scores(allowed, "cpufreq/cpuinfo_max_freq", scores)) {
+    if (!read_core_scores(allowed, "cpu_capacity", scores) &&
+        !read_core_scores(allowed, "cpufreq/cpuinfo_max_freq", scores)) {
         log_info("CPU scheduling: no complete core topology; keeping system scheduling");
         return;
     }
     int lowest = INT_MAX;
     int highest = 0;
-    int allowed_count = 0;
     for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
         if (!CPU_ISSET(cpu, &allowed)) continue;
-        ++allowed_count;
         if (scores[cpu] < lowest) lowest = scores[cpu];
         if (scores[cpu] > highest) highest = scores[cpu];
     }
-    if (highest <= 0 || lowest == highest) {
-        log_info("CPU scheduling: allowed cores have equal capacity; keeping system scheduling");
+    // All-big SoCs (e.g. Snapdragon 8 Elite, Dimensity 9300/9400) have no slow LITTLE cluster;
+    // pinning above lowest would trap the game thread on just 1-2 prime cores and worsen heat/throttling.
+    if (highest > 0 && static_cast<long long>(lowest) * 100LL >= static_cast<long long>(highest) * 55LL) {
+        log_info("CPU scheduling: all-big topology detected; keeping system scheduling");
         return;
     }
-    // Only exclude genuine LITTLE/efficiency cores (capacity < 55% of prime, or max freq < 70% of prime).
-    // All-big SoCs (e.g. Snapdragon 8 Elite: 6x cap 792 + 2x cap 1024) must keep all cores available so
-    // the game thread, .NET GC, and worker threads do not starve on 2 prime cores and overheat.
-    const int64_t threshold_pct = used_capacity ? 55 : 70;
-    if (static_cast<int64_t>(lowest) * 100 >= static_cast<int64_t>(highest) * threshold_pct) {
-        __android_log_print(
-            ANDROID_LOG_INFO,
-            "tMLPocketCoreClr",
-            "CPU scheduling: all-big topology detected (%s min=%d max=%d across %d cores); keeping system EAS scheduling",
-            used_capacity ? "cpu_capacity" : "cpuinfo_max_freq",
-            lowest,
-            highest,
-            allowed_count);
-        return;
-    }
-    // Include both big and prime cores on big.LITTLE / three-cluster devices.
+    // Include both big and prime cores on three-cluster devices.
     cpu_set_t performance;
     CPU_ZERO(&performance);
     for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
-        if (CPU_ISSET(cpu, &allowed) &&
-            static_cast<int64_t>(scores[cpu]) * 100 >= static_cast<int64_t>(highest) * threshold_pct) {
-            CPU_SET(cpu, &performance);
-        }
+        if (CPU_ISSET(cpu, &allowed) && scores[cpu] > lowest) CPU_SET(cpu, &performance);
     }
     const int count = CPU_COUNT(&performance);
-    if (count == 0 || count == allowed_count) {
-        log_info("CPU scheduling: no distinct LITTLE cluster to exclude; keeping system scheduling");
+    if (count == 0) {
+        log_info("CPU scheduling: allowed cores have equal capacity; keeping system scheduling");
         return;
     }
     if (sched_setaffinity(0, sizeof(performance), &performance) != 0) {

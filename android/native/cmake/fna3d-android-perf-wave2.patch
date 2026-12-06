@@ -1,3 +1,345 @@
+--- a/MojoShader/mojoshader_opengl.c
++++ b/MojoShader/mojoshader_opengl.c
+@@ -59,6 +59,33 @@
+ #endif
+ 
+ // FIXME: ARB_gl_spirv in glext.h? -flibit
++#ifdef __ANDROID__
++#include <errno.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <sys/stat.h>
++#endif
++
++#ifndef GL_PROGRAM_BINARY_LENGTH
++#define GL_PROGRAM_BINARY_LENGTH 0x8741
++#endif
++#ifndef GL_NUM_PROGRAM_BINARY_FORMATS
++#define GL_NUM_PROGRAM_BINARY_FORMATS 0x87FE
++#endif
++#ifndef GL_PROGRAM_BINARY_RETRIEVABLE_HINT
++#define GL_PROGRAM_BINARY_RETRIEVABLE_HINT 0x8257
++#endif
++
++typedef void (APIENTRYP TML_PFNGLGETPROGRAMBINARYPROC) (
++    GLuint program, GLsizei bufSize, GLsizei *length, GLenum *binaryFormat, void *binary
++);
++typedef void (APIENTRYP TML_PFNGLPROGRAMBINARYPROC) (
++    GLuint program, GLenum binaryFormat, const void *binary, GLsizei length
++);
++typedef void (APIENTRYP TML_PFNGLPROGRAMPARAMETERIPROC) (
++    GLuint program, GLenum pname, GLint value
++);
++
+ #ifndef GL_ARB_gl_spirv
+ #define GL_ARB_gl_spirv 1
+ #define GL_SHADER_BINARY_FORMAT_SPIR_V_ARB 0x9551
+@@ -296,6 +323,13 @@
+     PFNGLVERTEXATTRIBDIVISORARBPROC glVertexAttribDivisorARB;
+     PFNGLSHADERBINARYPROC glShaderBinary;
+     PFNGLSPECIALIZESHADERARBPROC glSpecializeShaderARB;
++    TML_PFNGLGETPROGRAMBINARYPROC glGetProgramBinary;
++    TML_PFNGLPROGRAMBINARYPROC glProgramBinary;
++    TML_PFNGLPROGRAMPARAMETERIPROC glProgramParameteri;
++    int program_cache_checked;
++    int program_cache_enabled;
++    uint64 program_cache_driver_hash;
++    char program_cache_dir[512];
+ 
+     // interface for profile-specific things.
+     int (*profileMaxUniforms)(MOJOSHADER_shaderType shader_type);
+@@ -780,6 +814,243 @@
+ } // impl_GLSL_GetAttribLocation
+ 
+ 
++#ifdef __ANDROID__
++#define TML_GLBIN_MAGIC 0x31424C47u /* "GLB1" */
++#define TML_GLBIN_MAX_BYTES (4u * 1024u * 1024u)
++
++typedef struct TmlGlBinHeader
++{
++    uint32 magic;
++    uint32 binaryFormat;
++    uint32 binaryLength;
++    uint32 payloadHash;
++    uint64 driverHash;
++} TmlGlBinHeader;
++
++static uint64 tml_fnv1a_64_update(uint64 hash, const void *data, size_t len)
++{
++    const uint8 *p = (const uint8 *) data;
++    size_t i;
++    for (i = 0; i < len; i++)
++    {
++        hash ^= (uint64) p[i];
++        hash *= 1099511628211ULL;
++    }
++    return hash;
++}
++
++static uint32 tml_fnv1a_32(const void *data, size_t len)
++{
++    const uint8 *p = (const uint8 *) data;
++    uint32 hash = 2166136261u;
++    size_t i;
++    for (i = 0; i < len; i++)
++    {
++        hash ^= (uint32) p[i];
++        hash *= 16777619u;
++    }
++    return hash;
++}
++
++static void tml_init_gl_program_cache(void)
++{
++    const char *envToggle;
++    const char *cacheRoot;
++    GLint numFormats = 0;
++    const char *vendor;
++    const char *renderer;
++    const char *version;
++    uint64 driverHash;
++    int n;
++
++    if (ctx->program_cache_checked)
++        return;
++    ctx->program_cache_checked = 1;
++    ctx->program_cache_enabled = 0;
++
++    if (!ctx->have_opengl_es3 ||
++        ctx->glGetProgramBinary == NULL ||
++        ctx->glProgramBinary == NULL ||
++        ctx->glProgramParameteri == NULL)
++        return;
++
++    envToggle = getenv("TML_PERF_GL_PROGRAM_CACHE");
++    if (envToggle != NULL && strcmp(envToggle, "0") == 0)
++        return;
++
++    cacheRoot = getenv("TML_ANDROID_CACHE");
++    if (cacheRoot == NULL || cacheRoot[0] == '\0')
++        return;
++
++    ctx->glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &numFormats);
++    if (numFormats <= 0)
++        return;
++
++    n = snprintf(ctx->program_cache_dir, sizeof (ctx->program_cache_dir), "%s/gl-program-cache", cacheRoot);
++    if (n <= 0 || (size_t) n >= sizeof (ctx->program_cache_dir))
++        return;
++    if (mkdir(ctx->program_cache_dir, 0700) != 0 && errno != EEXIST)
++        return;
++
++    vendor = (const char *) ctx->glGetString(GL_VENDOR);
++    renderer = (const char *) ctx->glGetString(GL_RENDERER);
++    version = (const char *) ctx->glGetString(GL_VERSION);
++    driverHash = 14695981039346656037ULL;
++    if (vendor) driverHash = tml_fnv1a_64_update(driverHash, vendor, strlen(vendor) + 1);
++    if (renderer) driverHash = tml_fnv1a_64_update(driverHash, renderer, strlen(renderer) + 1);
++    if (version) driverHash = tml_fnv1a_64_update(driverHash, version, strlen(version) + 1);
++    driverHash = tml_fnv1a_64_update(driverHash, ctx->profile, strlen(ctx->profile) + 1);
++
++    ctx->program_cache_driver_hash = driverHash;
++    ctx->program_cache_enabled = 1;
++}
++
++static int tml_build_program_cache_path(
++    MOJOSHADER_glShader *vshader,
++    MOJOSHADER_glShader *pshader,
++    char *outPath,
++    size_t outSize
++) {
++    uint64 h1 = 14695981039346656037ULL ^ ctx->program_cache_driver_hash;
++    uint64 h2 = 1099511628211ULL ^ (ctx->program_cache_driver_hash >> 17);
++    int n;
++
++    if (vshader != NULL && vshader->parseData != NULL && vshader->parseData->output != NULL)
++    {
++        h1 = tml_fnv1a_64_update(h1, "V", 1);
++        h1 = tml_fnv1a_64_update(h1, vshader->parseData->output, vshader->parseData->output_len);
++        h2 = tml_fnv1a_64_update(h2, vshader->parseData->output, vshader->parseData->output_len);
++    }
++    if (pshader != NULL && pshader->parseData != NULL && pshader->parseData->output != NULL)
++    {
++        h1 = tml_fnv1a_64_update(h1, "P", 1);
++        h1 = tml_fnv1a_64_update(h1, pshader->parseData->output, pshader->parseData->output_len);
++        h2 = tml_fnv1a_64_update(h2, "P", 1);
++        h2 = tml_fnv1a_64_update(h2, pshader->parseData->output, pshader->parseData->output_len);
++    }
++
++    n = snprintf(
++        outPath,
++        outSize,
++        "%s/%016llx-%016llx.glbin",
++        ctx->program_cache_dir,
++        (unsigned long long) h1,
++        (unsigned long long) h2
++    );
++    return (n > 0 && (size_t) n < outSize);
++}
++
++static int tml_try_load_program_binary(GLuint program, const char *path)
++{
++    FILE *fp = fopen(path, "rb");
++    TmlGlBinHeader header;
++    void *data = NULL;
++    GLint ok = 0;
++
++    if (fp == NULL)
++        return 0;
++
++    if (fread(&header, sizeof (header), 1, fp) != 1 ||
++        header.magic != TML_GLBIN_MAGIC ||
++        header.driverHash != ctx->program_cache_driver_hash ||
++        header.binaryLength == 0 ||
++        header.binaryLength > TML_GLBIN_MAX_BYTES)
++    {
++        fclose(fp);
++        remove(path);
++        return 0;
++    }
++
++    data = Malloc(header.binaryLength);
++    if (data == NULL)
++    {
++        fclose(fp);
++        return 0;
++    }
++
++    if (fread(data, 1, header.binaryLength, fp) != header.binaryLength ||
++        fgetc(fp) != EOF ||
++        tml_fnv1a_32(data, header.binaryLength) != header.payloadHash)
++    {
++        fclose(fp);
++        Free(data);
++        remove(path);
++        return 0;
++    }
++    fclose(fp);
++
++    ctx->glGetError();
++    ctx->glProgramBinary(program, (GLenum) header.binaryFormat, data, (GLsizei) header.binaryLength);
++    Free(data);
++
++    ctx->glGetProgramiv(program, GL_LINK_STATUS, &ok);
++    if (!ok)
++    {
++        ctx->glGetError();
++        remove(path);
++        return 0;
++    }
++    return 1;
++}
++
++static void tml_save_program_binary(GLuint program, const char *path)
++{
++    GLint binLen = 0;
++    GLsizei actualLen = 0;
++    GLenum format = 0;
++    void *data = NULL;
++    char tmpPath[640];
++    TmlGlBinHeader header;
++    FILE *fp;
++    int n;
++
++    ctx->glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &binLen);
++    if (binLen <= 0 || (uint32) binLen > TML_GLBIN_MAX_BYTES)
++        return;
++
++    data = Malloc((size_t) binLen);
++    if (data == NULL)
++        return;
++
++    ctx->glGetProgramBinary(program, (GLsizei) binLen, &actualLen, &format, data);
++    if (actualLen <= 0 || actualLen > binLen)
++    {
++        Free(data);
++        return;
++    }
++
++    n = snprintf(tmpPath, sizeof (tmpPath), "%s.tmp", path);
++    if (n <= 0 || (size_t) n >= sizeof (tmpPath))
++    {
++        Free(data);
++        return;
++    }
++
++    header.magic = TML_GLBIN_MAGIC;
++    header.binaryFormat = (uint32) format;
++    header.binaryLength = (uint32) actualLen;
++    header.payloadHash = tml_fnv1a_32(data, (size_t) actualLen);
++    header.driverHash = ctx->program_cache_driver_hash;
++
++    fp = fopen(tmpPath, "wb");
++    if (fp != NULL)
++    {
++        int writeOk = (fwrite(&header, sizeof (header), 1, fp) == 1) &&
++                      (fwrite(data, 1, (size_t) actualLen, fp) == (size_t) actualLen);
++        if (fclose(fp) == 0 && writeOk)
++        {
++            if (rename(tmpPath, path) != 0)
++                remove(tmpPath);
++        }
++        else
++        {
++            remove(tmpPath);
++        }
++    }
++    Free(data);
++}
++#endif
++
+ static GLuint impl_GLSL_LinkProgram(MOJOSHADER_glShader *vshader,
+                                     MOJOSHADER_glShader *pshader)
+ {
+@@ -788,6 +1059,22 @@
+     if (ctx->have_opengl_2)
+     {
+         const GLuint program = ctx->glCreateProgram();
++#ifdef __ANDROID__
++        char cachePath[600];
++        int useProgramCache = 0;
++
++        tml_init_gl_program_cache();
++        if (ctx->program_cache_enabled &&
++            tml_build_program_cache_path(vshader, pshader, cachePath, sizeof (cachePath)))
++        {
++            useProgramCache = 1;
++            if (tml_try_load_program_binary(program, cachePath))
++            {
++                return program;
++            }
++            ctx->glProgramParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
++        }
++#endif
+ 
+         if (vshader != NULL) ctx->glAttachShader(program, vshader->handle);
+         if (pshader != NULL) ctx->glAttachShader(program, pshader->handle);
+@@ -803,6 +1090,13 @@
+             ctx->glDeleteProgram(program);
+             return 0;
+         } // if
++
++#ifdef __ANDROID__
++        if (useProgramCache)
++        {
++            tml_save_program_binary(program, cachePath);
++        }
++#endif
+ 
+         return program;
+     } // if
+@@ -1288,6 +1582,10 @@
+     DO_LOOKUP(GL_ARB_instanced_arrays, PFNGLVERTEXATTRIBDIVISORARBPROC, glVertexAttribDivisorARB);
+     DO_LOOKUP(GL_ARB_ES2_compatibility, PFNGLSHADERBINARYPROC, glShaderBinary);
+     DO_LOOKUP(GL_ARB_gl_spirv, PFNGLSPECIALIZESHADERARBPROC, glSpecializeShaderARB);
++
++    ctx->glGetProgramBinary = lookup ? (TML_PFNGLGETPROGRAMBINARYPROC) lookup("glGetProgramBinary", d) : NULL;
++    ctx->glProgramBinary = lookup ? (TML_PFNGLPROGRAMBINARYPROC) lookup("glProgramBinary", d) : NULL;
++    ctx->glProgramParameteri = lookup ? (TML_PFNGLPROGRAMPARAMETERIPROC) lookup("glProgramParameteri", d) : NULL;
+ 
+     #undef DO_LOOKUP
+ } // lookup_entry_points
 --- a/src/FNA3D_Driver_OpenGL.c
 +++ b/src/FNA3D_Driver_OpenGL.c
 @@ -308,6 +308,13 @@
@@ -43,18 +385,10 @@
  	}
  	MOJOSHADER_deleteEffect(glEffect);
  	SDL_free(effect);
-@@ -5728,9 +5741,169 @@
- 	FNA3D_Effect *effect,
- 	MOJOSHADER_effectTechnique *technique
- ) {
--	/* FIXME: Why doesn't this function do anything? */
-+	OpenGLRenderer *glRenderer = (OpenGLRenderer*) renderer;
+@@ -5731,6 +5744,161 @@
+ 	/* FIXME: Why doesn't this function do anything? */
  	OpenGLEffect *fnaEffect = (OpenGLEffect*) effect;
  	MOJOSHADER_effectSetTechnique(fnaEffect->effect, technique);
-+	if (fnaEffect->effect == glRenderer->currentEffect)
-+	{
-+		glRenderer->lastAppliedEffectValid = 0;
-+	}
 +}
 +
 +typedef enum OPENGL_ParamSnapshotResult
@@ -141,8 +475,7 @@
 +			val = &effect->params[p].value;
 +			if (val->type.parameter_class == MOJOSHADER_SYMCLASS_OBJECT)
 +			{
-+				*snapshotSize = 0;
-+				return OPENGL_PARAM_SNAPSHOT_UNTRACKABLE;
++				continue;
 +			}
 +			bytes = val->value_count * 4u;
 +			if (bytes == 0)
@@ -214,7 +547,7 @@
  }
  
  static void OPENGL_ApplyEffect(
-@@ -5751,21 +5924,58 @@
+@@ -5751,21 +5919,58 @@
  		renderer->perfTotalApplyEffectCalls += 1;
  	}
  
@@ -274,7 +607,7 @@
  		return;
  	}
  	else if (renderer->currentEffect != NULL)
-@@ -5773,6 +5983,7 @@
+@@ -5773,6 +5978,7 @@
  		MOJOSHADER_effectEndPass(renderer->currentEffect);
  		MOJOSHADER_effectEnd(renderer->currentEffect);
  	}
@@ -282,7 +615,7 @@
  	MOJOSHADER_effectBegin(
  		effectData,
  		&whatever,
-@@ -5783,6 +5994,7 @@
+@@ -5783,6 +5989,7 @@
  	renderer->currentEffect = effectData;
  	renderer->currentTechnique = technique;
  	renderer->currentPass = pass;
@@ -290,7 +623,7 @@
  }
  
  static void OPENGL_BeginPassRestore(
-@@ -5802,6 +6014,7 @@
+@@ -5802,6 +6009,7 @@
  	);
  	MOJOSHADER_effectBeginPass(effectData, 0);
  	renderer->effectApplied = 1;
@@ -298,7 +631,7 @@
  }
  
  static void OPENGL_EndPassRestore(
-@@ -5814,6 +6027,7 @@
+@@ -5814,6 +6022,7 @@
  	MOJOSHADER_effectEndPass(effectData);
  	MOJOSHADER_effectEnd(effectData);
  	renderer->effectApplied = 1;
@@ -308,10 +641,11 @@
  /* Queries */
 --- a/src/FNA3D_Driver_SDL.c
 +++ b/src/FNA3D_Driver_SDL.c
-@@ -34,15 +34,8 @@
+@@ -33,16 +33,9 @@
+ #include "astc_texture.h"
  
  #define MAX_FRAMES_IN_FLIGHT 3
- #define MAX_UPLOAD_CYCLE_COUNT 4
+-#define MAX_UPLOAD_CYCLE_COUNT 4
 -
 -/* Transfer buffer size - 可通过环境变量调整
 - * 移动设备建议: 8 MiB (内存受限)
@@ -321,74 +655,13 @@
 -#else
 -#define TRANSFER_BUFFER_SIZE 16777216 /* 16 MiB */
 -#endif
++#define MAX_UPLOAD_CYCLE_COUNT 2
 +#define TEXTURE_TRANSFER_BUFFER_SIZE 4194304 /* 4 MiB */
-+#define BUFFER_TRANSFER_BUFFER_SIZE 4194304 /* 4 MiB */
++#define BUFFER_TRANSFER_BUFFER_SIZE 2097152 /* 2 MiB */
  
  static inline SDL_GPUSampleCount XNAToSDL_SampleCount(int32_t sampleCount)
  {
-@@ -962,6 +955,10 @@
- 			renderer->nextRenderPassColorAttachments[i]->boundAsRenderTarget || colorAttachmentInfos[i].load_op == SDL_GPU_LOADOP_LOAD ?
- 				false :
- 				true; /* cycle if we can, it's fast! */
-+		if (colorAttachmentInfos[i].cycle)
-+		{
-+			SDL_SetAtomicInt(&renderer->pendingTextureCycleRebind, 1);
-+		}
- 
- 		if (renderer->nextRenderPassColorResolves[i] != NULL)
- 		{
-@@ -1323,6 +1320,42 @@
- 
- 	SDL_LockMutex(renderer->copyPassMutex);
- 	if (acquired && swapchainTexture != NULL) {
-+		bool canDirectCopy = (
-+			sourceRectangle == NULL &&
-+			destinationRectangle == NULL &&
-+			renderer->fauxBackbufferColorTexture->createInfo.width == width &&
-+			renderer->fauxBackbufferColorTexture->createInfo.height == height &&
-+			renderer->fauxBackbufferColorTexture->createInfo.format ==
-+				SDL_GetGPUSwapchainTextureFormat(renderer->device, (SDL_Window*) overrideWindowHandle)
-+		);
-+		if (canDirectCopy)
-+		{
-+			SDL_GPUCopyPass *presentCopyPass = SDL_BeginGPUCopyPass(renderer->renderCommandBuffer);
-+			if (presentCopyPass != NULL)
-+			{
-+				SDL_GPUTextureLocation srcLoc;
-+				SDL_GPUTextureLocation dstLoc;
-+				SDL_zero(srcLoc);
-+				SDL_zero(dstLoc);
-+				srcLoc.texture = renderer->fauxBackbufferColorTexture->texture;
-+				dstLoc.texture = swapchainTexture;
-+				SDL_CopyGPUTextureToTexture(
-+					presentCopyPass,
-+					&srcLoc,
-+					&dstLoc,
-+					width,
-+					height,
-+					1,
-+					false
-+				);
-+				SDL_EndGPUCopyPass(presentCopyPass);
-+			}
-+			else
-+			{
-+				canDirectCopy = false;
-+			}
-+		}
-+		if (!canDirectCopy) {
- 		blitInfo.source.texture = renderer->fauxBackbufferColorTexture->texture;
- 		blitInfo.source.mip_level = 0;
- 		blitInfo.source.layer_or_depth_plane = 0;
-@@ -1374,6 +1407,7 @@
- 			renderer->renderCommandBuffer,
- 			&blitInfo
- 		);
-+		}
- 	}
- 
- 	if (renderer->diagnostics)
-@@ -1795,6 +1829,7 @@
+@@ -1795,6 +1788,7 @@
  	GraphicsPipelineHash hash;
  	FNA3D_BlendState blendStateForHash;
  	FNA3D_DepthStencilState depthStencilStateForHash;
@@ -396,7 +669,7 @@
  	SDL_GPUGraphicsPipeline *pipeline;
  	SDL_GPUGraphicsPipelineCreateInfo createInfo;
  	SDL_GPUColorTargetDescription colorAttachmentDescriptions[MAX_RENDERTARGET_BINDINGS];
-@@ -1858,9 +1893,13 @@
+@@ -1858,9 +1852,13 @@
  		hash.depthStencilFormat = renderer->nextRenderPassDepthStencilAttachment->createInfo.format;
  	}
  
@@ -412,7 +685,7 @@
  	);
  
  	pipeline = GraphicsPipelineHashTable_Fetch(
-@@ -2944,10 +2983,11 @@
+@@ -2944,10 +2942,11 @@
  		depthStencilFormat
  	);
  
@@ -425,7 +698,7 @@
  		realDepthBias != renderer->fnaRasterizerState.depthBias ||
  		rasterizerState->slopeScaleDepthBias != renderer->fnaRasterizerState.slopeScaleDepthBias
  	) {
-@@ -3873,7 +3913,7 @@
+@@ -3873,7 +3872,7 @@
  	);
  	transferOffset = renderer->textureUploadBufferOffset;
  
@@ -434,7 +707,7 @@
  	{
  		/* Upload is too big, create a temporary transfer buffer */
  		transferBufferCreateInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-@@ -3888,7 +3928,7 @@
+@@ -3888,7 +3887,7 @@
  		transferOffset = 0;
  	}
  	else if (
@@ -443,7 +716,7 @@
  	) {
  		if (renderer->textureUploadCycleCount < MAX_UPLOAD_CYCLE_COUNT)
  		{
-@@ -4482,7 +4522,7 @@
+@@ -4482,7 +4481,7 @@
  	bool usingTemporaryTransferBuffer = false;
  	uint8_t *dst;
  
@@ -452,7 +725,7 @@
  	{
  		/* Upload is too big, create a temporary transfer buffer */
  		transferBufferCreateInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-@@ -4515,7 +4555,7 @@
+@@ -4515,7 +4514,7 @@
  	else
  	{
  		if (
@@ -461,51 +734,7 @@
  		) {
  			if (renderer->bufferUploadCycleCount < MAX_UPLOAD_CYCLE_COUNT)
  			{
-@@ -5186,8 +5226,14 @@
- 	FNA3D_Effect *effect,
- 	MOJOSHADER_effectTechnique *technique
- ) {
-+	SDLGPU_Renderer *renderer = (SDLGPU_Renderer*) driverData;
- 	SDLGPU_Effect *gpuEffect = (SDLGPU_Effect*) effect;
- 	MOJOSHADER_effectSetTechnique(gpuEffect->effect, technique);
-+	if (gpuEffect->effect == renderer->currentEffect)
-+	{
-+		renderer->lastAppliedEffectValid = 0;
-+		renderer->dirtyUniformStages = 0x3;
-+	}
- }
- 
- typedef enum SDLGPU_ParamSnapshotResult
-@@ -5228,7 +5274,7 @@
- 		val = &effect->params[p].value;
- 		if (val->type.parameter_class == MOJOSHADER_SYMCLASS_OBJECT)
- 		{
--			continue;
-+			return false;
- 		}
- 		bytes = val->value_count * 4u;
- 		if (bytes > 0 && val->values == NULL)
-@@ -5255,7 +5301,7 @@
- 		val = &effect->params[p].value;
- 		if (val->type.parameter_class == MOJOSHADER_SYMCLASS_OBJECT)
- 		{
--			continue;
-+			return false;
- 		}
- 		bytes = val->value_count * 4u;
- 		if (bytes > 0 && val->values == NULL)
-@@ -5899,6 +5945,10 @@
- 		}
- 	}
- 
-+	/* Use triple-buffered in-flight frame pacing (3 instead of SDL3 default 2) so CPU
-+	 * frame recording overlaps GPU execution cleanly at 120 Hz without fence stalls. */
-+	SDL_SetGPUAllowedFramesInFlight(renderer->device, MAX_FRAMES_IN_FLIGHT);
-+
- 	if (!SDLGPU_INTERNAL_ClaimWindow(
- 		renderer,
- 		(SDL_Window*) presentationParameters->deviceWindowHandle
-@@ -5938,7 +5988,7 @@
+@@ -5938,7 +5937,7 @@
  	}
  
  	transferBufferCreateInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
@@ -514,7 +743,7 @@
  	transferBufferCreateInfo.props = 0;
  	renderer->textureUploadBufferOffset = 0;
  	renderer->textureUploadBuffer = SDL_CreateGPUTransferBuffer(
-@@ -5953,7 +6003,7 @@
+@@ -5953,7 +5952,7 @@
  	}
  
  	transferBufferCreateInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;

@@ -7,7 +7,7 @@
     <NeedsGameFrameRateCapPatch Condition="!$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/PatchSession.cs').Contains('TML_GAME_FRAME_RATE_CAP'))">true</NeedsGameFrameRateCapPatch>
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MobileLauncher.Patches' and '$(NeedsGameFrameRateCapPatch)' == 'true'">
-    <FrameCapSource Include="FrameRate/Patcher.cs;PatchSession.cs;Performance/AdpfPatch.cs;Performance/GcTuningPatch.cs;Performance/LightingBudgetPatch.cs;Performance/ParallelAndLockPatch.cs;Performance/SpriteBatchFastPathPatch.cs" />
+    <FrameCapSource Include="FrameRate/Patcher.cs;PatchSession.cs;Performance/AdpfPatch.cs;Performance/GcTuningPatch.cs" />
     <Compile Remove="@(FrameCapSource)" />
     <Compile Include="@(FrameCapSource->'$(FrameCapSourceDirectory)%(Identity)')" />
     <Compile Include="$(MSBuildThisFileDirectory)ModLoadFastPathPatch.cs" Link="Performance/ModLoadFastPathPatch.cs" />

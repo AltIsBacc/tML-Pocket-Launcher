@@ -46,7 +46,7 @@ index 9d32600..38b675a 100644
                  new Hook(Method(typeof(ModContent), "Load", typeof(CancellationToken)), (LoadHook)OnModContentLoad),
                  new Hook(Method(typeof(WorldGen), "worldGenCallback", typeof(object)), (ThreadCallbackHook)OnWorldGenCallback),
                  new Hook(Method(typeof(WorldGen), "playWorldCallBack", typeof(object)), (ThreadCallbackHook)OnPlayWorldCallback),
-@@ -143,6 +144,17 @@ public static class AdpfPatch
+@@ -136,6 +137,14 @@ public static class AdpfPatch
              return;
          }
  
@@ -55,15 +55,12 @@ index 9d32600..38b675a 100644
 +        if (Volatile.Read(ref _loadingDepth) > 0 || ModLoadFastPathPatch.IsLoadingOrSplash)
 +        {
 +            _framesSinceReport = 0;
-+            _windowMaxWorkNanos = 0;
-+            _missedDeadlineInWindow = false;
-+            _lastPresentTimestamp = 0;
 +            return;
 +        }
 +
-         long now = Stopwatch.GetTimestamp();
-         long elapsedTicks = now - start;
+         long elapsedTicks = Stopwatch.GetTimestamp() - start;
          if (elapsedTicks <= 0)
+         {
 diff --git a/Performance/GcTuningPatch.cs b/Performance/GcTuningPatch.cs
 index b174e0f..e1fd177 100644
 --- a/Performance/GcTuningPatch.cs
@@ -162,201 +159,3 @@ index b174e0f..e1fd177 100644
              Console.WriteLine($"[MobilePerfGC] Triggered blocking compacting Gen2+LOH collect ({reason}); latency={GCSettings.LatencyMode}.");
              return;
          }
-diff --git a/Performance/LightingBudgetPatch.cs b/Performance/LightingBudgetPatch.cs
-index 1a24af0..7f72c3c 100644
---- a/Performance/LightingBudgetPatch.cs
-+++ b/Performance/LightingBudgetPatch.cs
-@@ -25,6 +25,7 @@ public static class LightingBudgetPatch
-     private static bool _thermalAutoStepDown;
-     private static Func<AndroidThermalPressure>? _getThermalPressure;
-     private static AndroidThermalPressure _lastLoggedThermalPressure = AndroidThermalPressure.Normal;
-+    private static bool _highFpsSupportActive;
- 
-     private static long _simTickCounter;
-     private static long _lastLightSimTick;
-@@ -49,6 +50,7 @@ public static class LightingBudgetPatch
-         _thermalAutoStepDown = config.ThermalAutoStepDown;
-         _getThermalPressure = getThermalPressure;
-         _lastLoggedThermalPressure = AndroidThermalPressure.Normal;
-+        _highFpsSupportActive = DetectHighFpsSupportMod();
-         _simTickCounter = 0;
-         _lastLightSimTick = 0;
-         _skippedCalls = 0;
-@@ -71,7 +73,8 @@ public static class LightingBudgetPatch
- 
-             Console.WriteLine(
-                 $"[MobilePerfLighting] Active: lightingBudget={config.LightingUpdateBudget}, " +
--                $"thermalStep={(config.ThermalAutoStepDown ? "on" : "off")}.");
-+                $"thermalStep={(config.ThermalAutoStepDown ? "on" : "off")}, " +
-+                $"highFpsCompat={(_highFpsSupportActive ? "on" : "off")}.");
-             return created;
-         }
-         catch
-@@ -164,10 +167,19 @@ public static class LightingBudgetPatch
-         {
-             _lastLoggedThermalPressure = pressure;
-             int loggedBudget = ComputeEffectiveLightingBudget(_configuredLightingBudget, true, pressure);
-+            if (_highFpsSupportActive && loggedBudget > PerfConfig.MinLightingCadence)
-+            {
-+                loggedBudget = PerfConfig.MinLightingCadence;
-+            }
-             Console.WriteLine($"[MobilePerfLighting] Thermal pressure={pressure}; effectiveLightingBudget={loggedBudget}.");
-         }
- 
-         int effectiveBudget = ComputeEffectiveLightingBudget(_configuredLightingBudget, _thermalAutoStepDown, pressure);
-+        if (_highFpsSupportActive && effectiveBudget > PerfConfig.MinLightingCadence)
-+        {
-+            // HighFPSSupport clears per-frame lights on every real simulation tick; skipping a real tick causes tree/torch light flicker.
-+            effectiveBudget = PerfConfig.MinLightingCadence;
-+        }
-         bool cameraJumped = _hasLastLightState && HasCameraJumped(Main.screenPosition, _lastLightScreenPos, Main.offScreenRange);
-         bool modeChanged = _hasLastLightState && Lighting.Mode != _lastLightMode;
- 
-@@ -210,6 +222,19 @@ public static class LightingBudgetPatch
-         _hasLastLightState = false;
-         _lastLightScreenPos = Vector2.Zero;
-         _lastLightMode = default;
-+        _highFpsSupportActive = false;
-+    }
-+
-+    private static bool DetectHighFpsSupportMod()
-+    {
-+        try
-+        {
-+            return Terraria.ModLoader.ModLoader.HasMod("HighFPSSupport");
-+        }
-+        catch
-+        {
-+            return false;
-+        }
-     }
- 
-     private sealed class StateResetDisposable : IDisposable
-diff --git a/Performance/ParallelAndLockPatch.cs b/Performance/ParallelAndLockPatch.cs
-index 59231aa..18043c8 100644
---- a/Performance/ParallelAndLockPatch.cs
-+++ b/Performance/ParallelAndLockPatch.cs
-@@ -50,7 +50,10 @@ public static class ParallelAndLockPatch
- {
-     // Keep per-frame lighting/metaball/particle loops inline on the prime core to avoid LITTLE-core barrier stalls.
-     internal const int MinItemsPerWorker = 4096;
-+    internal const int AllBigMinItemsPerWorker = 48;
-     internal const int MaxBigLittleWorkers = 3;
-+    internal const int MaxAllBigWorkers = 4;
-+    private static readonly bool IsAllBigSoc = DetectAllBigTopology();
-     internal const int DefaultVanillaProjFluff = 480;
-     internal const int OffscreenVisualDrawMargin = 400;
-     internal const float SpecialDustDrawMargin = 1050f;
-@@ -550,7 +553,7 @@ public static class ParallelAndLockPatch
-             created.Add(new StateResetDisposable());
-             Console.WriteLine(
-                 $"[MobilePerfParallelLock] Active: parallelTune={(needParallel ? "on" : "off")} " +
--                $"(maxWorkers={ComputeTunedWorkerCount(MinItemsPerWorker * MaxBigLittleWorkers, Environment.ProcessorCount, false)}, minItems={MinItemsPerWorker}), " +
-+                $"(maxWorkers={ComputeTunedWorkerCount(MinItemsPerWorker * MaxAllBigWorkers, Environment.ProcessorCount, false)}, minItems={(IsAllBigSoc ? AllBigMinItemsPerWorker : MinItemsPerWorker)}, allBig={(IsAllBigSoc ? "yes" : "no")}), " +
-                 $"assetCache={(needAssetCache ? "on" : "off")}, " +
-                 $"visualDrawCull={(needVisualCull ? $"on(hooks={visualHooks},margin={OffscreenVisualDrawMargin}px)" : "off")}.");
-             return created;
-@@ -585,11 +588,13 @@ public static class ParallelAndLockPatch
-             return 1;
-         }
- 
-+        int workerCap = IsAllBigSoc ? MaxAllBigWorkers : MaxBigLittleWorkers;
-+        int minItemsPerWorker = IsAllBigSoc ? AllBigMinItemsPerWorker : MinItemsPerWorker;
-         int maxByCores = processorCount >= 6
--            ? MaxBigLittleWorkers
-+            ? workerCap
-             : processorCount >= 4 ? 2 : 1;
- 
--        int maxByWork = range / MinItemsPerWorker;
-+        int maxByWork = range / minItemsPerWorker;
-         if (maxByWork <= 1)
-         {
-             return 1;
-@@ -598,6 +603,47 @@ public static class ParallelAndLockPatch
-         return Math.Min(maxByCores, Math.Min(maxByWork, range));
-     }
- 
-+    private static bool DetectAllBigTopology()
-+    {
-+        try
-+        {
-+            if (!OperatingSystem.IsLinux())
-+            {
-+                return false;
-+            }
-+
-+            int minCapacity = int.MaxValue;
-+            int maxCapacity = 0;
-+            int count = 0;
-+            for (int cpu = 0; cpu < 32; cpu++)
-+            {
-+                string path = $"/sys/devices/system/cpu/cpu{cpu}/cpu_capacity";
-+                if (!System.IO.File.Exists(path))
-+                {
-+                    if (count > 0) break;
-+                    return false;
-+                }
-+
-+                string text = System.IO.File.ReadAllText(path).Trim();
-+                if (!int.TryParse(text, out int cap) || cap <= 0)
-+                {
-+                    return false;
-+                }
-+
-+                count++;
-+                if (cap < minCapacity) minCapacity = cap;
-+                if (cap > maxCapacity) maxCapacity = cap;
-+            }
-+
-+            // All-big SoCs (e.g. Snapdragon 8 Elite: 792/1024 = 77%) have no LITTLE cores to stall barriers.
-+            return count >= 4 && maxCapacity > 0 && (long)minCapacity * 100L >= (long)maxCapacity * 55L;
-+        }
-+        catch
-+        {
-+            return false;
-+        }
-+    }
-+
-     internal static void ExecuteTunedParallelFor(
-         int fromInclusive,
-         int toExclusive,
-@@ -624,7 +670,7 @@ public static class ParallelAndLockPatch
-         int remainder = range % workerCount;
-         int queuedCount = workerCount - 1;
- 
--        ParallelBatch batch = Interlocked.Exchange(ref _pooledBatch, null) ?? new ParallelBatch(MaxBigLittleWorkers - 1);
-+        ParallelBatch batch = Interlocked.Exchange(ref _pooledBatch, null) ?? new ParallelBatch(Math.Max(MaxBigLittleWorkers, MaxAllBigWorkers) - 1);
-         batch.Reset(queuedCount);
- 
-         int cursor = toExclusive;
-diff --git a/Performance/SpriteBatchFastPathPatch.cs b/Performance/SpriteBatchFastPathPatch.cs
-index ff0af8e..0d71586 100644
---- a/Performance/SpriteBatchFastPathPatch.cs
-+++ b/Performance/SpriteBatchFastPathPatch.cs
-@@ -79,6 +79,8 @@ public static class SpriteBatchFastPathPatch
-     private sealed class SpriteEffectCacheEntry
-     {
-         public bool HasMatrix;
-+        public int ViewportX;
-+        public int ViewportY;
-         public int ViewportWidth;
-         public int ViewportHeight;
-         public Matrix TransformMatrix;
-@@ -331,6 +333,8 @@ public static class SpriteBatchFastPathPatch
-         SpriteEffectCacheEntry cache = GetOrCreateCacheEntry(self);
- 
-         bool matrixUnchanged = cache.HasMatrix &&
-+            cache.ViewportX == viewport.X &&
-+            cache.ViewportY == viewport.Y &&
-             cache.ViewportWidth == viewport.Width &&
-             cache.ViewportHeight == viewport.Height &&
-             MatrixBitEqual(in cache.TransformMatrix, in transform);
-@@ -347,6 +351,8 @@ public static class SpriteBatchFastPathPatch
-         // Clear active tracking until spriteEffectPass.Apply() -> OnInternalApplyEffect completes.
-         InvalidateActiveEffectIfSame(spriteEffect);
-         cache.HasMatrix = true;
-+        cache.ViewportX = viewport.X;
-+        cache.ViewportY = viewport.Y;
-         cache.ViewportWidth = viewport.Width;
-         cache.ViewportHeight = viewport.Height;
-         cache.TransformMatrix = transform;
