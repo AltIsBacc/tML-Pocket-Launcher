@@ -36,6 +36,8 @@ public partial class MobileMenuSystem : MobileSystem
 	private bool session, returningFromFancy, forceClose, modDirty, settingsDirty;
 	private bool wasDown, down, pressed, released, consumed, waitForRelease;
 	private Vector2 pointer, pressPosition, previousPointer;
+	private Vector2 clickPressPosition, clickReleasePosition;
+	private bool clickWasScrolling;
 	private int touchId = -1;
 	private float scroll;
 	private bool scrolling;
@@ -455,7 +457,13 @@ public partial class MobileMenuSystem : MobileSystem
 		if (cancelled) { ResetInput(); down = false; return; }
 		bool justPressed = down && !wasDown;
 		pressed |= justPressed;
-		released |= !down && wasDown;
+		// A later press can arrive before DrawMenu consumes this release.
+		if (!down && wasDown && !released) {
+			released = true;
+			clickPressPosition = pressPosition;
+			clickReleasePosition = pointer;
+			clickWasScrolling = scrolling;
+		}
 		wasDown = down;
 		if (waitForRelease) {
 			if (!down) waitForRelease = false;
@@ -466,7 +474,8 @@ public partial class MobileMenuSystem : MobileSystem
 
 	private bool Hit(Rectangle r)
 	{
-		if (editorInputBlocked || consumed || !released || scrolling || slider != null || !r.Contains(pointer.ToPoint()) || !r.Contains(pressPosition.ToPoint())) return false;
+		if (editorInputBlocked || consumed || !released || clickWasScrolling || slider != null
+			|| !r.Contains(clickReleasePosition.ToPoint()) || !r.Contains(clickPressPosition.ToPoint())) return false;
 		consumed = true;
 		ClickSound();
 		return true;
@@ -602,7 +611,7 @@ public partial class MobileMenuSystem : MobileSystem
 		if (Hit(hotbarTab) || MobileInventorySystem.CanEditMobileInventory && Hit(inventoryTab)) {
 			pauseEditorView = false;
 			interfaceEditor.ExternalView = false;
-			interfaceEditor.InventoryView = inventoryTab.Contains(pressPosition.ToPoint());
+			interfaceEditor.InventoryView = inventoryTab.Contains(clickPressPosition.ToPoint());
 			interfaceEditor.Selected = interfaceEditor.SceneRegions.FirstOrDefault();
 			if (interfaceEditor.InventoryView) {
 				inventoryGroupMode = true;
@@ -1096,7 +1105,7 @@ public partial class MobileMenuSystem : MobileSystem
 				consumed = editorInputBlocked = true;
 				if (released || !down) propertyMoving = false;
 			}
-			if (panel.Contains(pressPosition.ToPoint())) editorInputBlocked = true;
+			if (panel.Contains((released ? clickPressPosition : pressPosition).ToPoint())) editorInputBlocked = true;
 		} else propertyMoving = false;
 		LayoutTouchToolbar(width, height, editingCustom, editorInputBlocked);
 		layout = new MobileMenuLayout(normalLayout, toolbarPixels);

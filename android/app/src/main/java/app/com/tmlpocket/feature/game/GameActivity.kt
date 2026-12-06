@@ -77,6 +77,16 @@ class GameActivity : SDLActivity() {
     @Volatile private var userRequestedExit = false
     private var bridgeAttached = false
     private var activityResumed = false
+    internal val gameToolsPreferences by lazy { getSharedPreferences("game-tools", Context.MODE_PRIVATE) }
+    private var autoShowGameKeyboard = true
+    internal val isAutoShowGameKeyboardEnabled: Boolean get() = autoShowGameKeyboard
+
+    internal fun setAutoShowGameKeyboardEnabled(enabled: Boolean) {
+        autoShowGameKeyboard = enabled
+        gameToolsPreferences.edit().putBoolean("autoShowKeyboard", enabled).apply()
+        if (!enabled) requestGameIme(0)
+    }
+
     // UI-thread state. A managed Disable can be an acknowledgement of a user dismissal.
     private enum class GameIme { IDLE, REQUESTED, DISMISSED }
     private var gameIme = GameIme.IDLE
@@ -147,6 +157,7 @@ class GameActivity : SDLActivity() {
             })
             requestHighRefresh()
         }
+        autoShowGameKeyboard = gameToolsPreferences.getBoolean("autoShowKeyboard", true)
         toolsOverlay = GameToolsOverlay(this).also { addContentView(it, ViewGroup.LayoutParams(-1, -1)) }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val density = resources.displayMetrics.density
@@ -345,8 +356,11 @@ class GameActivity : SDLActivity() {
             }
             return
         }
-        // 1 is PlatformIme.Enable; 2 starts a new gameplay session or explicitly reopens one.
-        if (!canUseGameIme() || gameIme == GameIme.REQUESTED || (gameIme == GameIme.DISMISSED && request != 2)) return
+        // 1 enables platform input, 2 starts an automatic session, and 3 is a manual show.
+        val manual = request == IME_REQUEST_MANUAL
+        if (!manual && !autoShowGameKeyboard) return
+        if (!canUseGameIme() || gameIme == GameIme.REQUESTED ||
+            (gameIme == GameIme.DISMISSED && request != 2 && !manual)) return
         gameIme = GameIme.REQUESTED
         Log.i(IME_TAG, "Game IME show requested ($request)")
         if (!SDLActivity.showTextInput(android.text.InputType.TYPE_CLASS_TEXT, 0, 0, 1, 1)) gameIme = GameIme.IDLE
@@ -792,5 +806,6 @@ class GameActivity : SDLActivity() {
         const val RESULT_FIRST_FRAME = 1
         private const val TAG = "tMLPocketCoreClr"
         private const val IME_TAG = "tMLPocketIme"
+        private const val IME_REQUEST_MANUAL = 3
     }
 }
