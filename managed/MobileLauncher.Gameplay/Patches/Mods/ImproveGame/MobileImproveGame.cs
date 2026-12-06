@@ -79,6 +79,8 @@ public sealed partial class MobileExternalUiSystem
 		return null;
 	}
 
+	internal static UIElement FisherSlotAt(Vector2 position) => FisherSlotAt(position, out _);
+
 	private static void UnloadImproveGame()
 	{
 		improveTouchHook?.Dispose();

@@ -651,7 +651,8 @@ internal static partial class MobileJoystickInput
 		if (fallbackDown || mouseWasDown) {
 			var mouse = PlayerInput.MouseInfo;
 			var state = !fallbackDown ? TouchLocationState.Released : mouseWasDown ? TouchLocationState.Moved : TouchLocationState.Pressed;
-			Contacts.Add(new MobileTouchContact(MouseContactId, new Vector2(mouse.X, mouse.Y), state));
+			Vector2 position = new Vector2(mouse.X, mouse.Y) * PlayerInput.RawMouseScale;
+			Contacts.Add(new MobileTouchContact(MouseContactId, position, state));
 		}
 		mouseWasDown = fallbackDown;
 	}
