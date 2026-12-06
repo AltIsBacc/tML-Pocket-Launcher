@@ -6,9 +6,10 @@
     <MobilePerfTuningPatch>$(MSBuildThisFileDirectory)mobile-perf-tuning.patch</MobilePerfTuningPatch>
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MobileLauncher.Patches'">
-    <FrameCapSource Include="FrameRate/Patcher.cs;PatchSession.cs;Performance/AdpfPatch.cs;Performance/LightingBudgetPatch.cs;Performance/ParallelAndLockPatch.cs;Performance/SpriteBatchFastPathPatch.cs" />
+    <FrameCapSource Include="FrameRate/Patcher.cs;PatchSession.cs;Performance/AdpfPatch.cs;Performance/GcTuningPatch.cs;Performance/LightingBudgetPatch.cs;Performance/ParallelAndLockPatch.cs;Performance/SpriteBatchFastPathPatch.cs" />
     <Compile Remove="@(FrameCapSource)" />
     <Compile Include="@(FrameCapSource->'$(FrameCapSourceDirectory)%(Identity)')" />
+    <Compile Include="$(MSBuildThisFileDirectory)ModLoadFastPathPatch.cs" Link="Performance/ModLoadFastPathPatch.cs" />
   </ItemGroup>
   <Target Name="ApplyGameFrameRateCapPatch" BeforeTargets="CoreCompile"
           Condition="'$(MSBuildProjectName)' == 'MobileLauncher.Patches'"

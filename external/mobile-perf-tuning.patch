@@ -1,6 +1,172 @@
+diff --git a/FrameRate/Patcher.cs b/FrameRate/Patcher.cs
+index 6a12fa4..6bcc0cb 100644
+--- a/FrameRate/Patcher.cs
++++ b/FrameRate/Patcher.cs
+@@ -79,8 +79,8 @@ public static class Patcher
+ 
+     internal static void PaceStockFrames(IAndroidBridge androidBridge)
+     {
+-        // Preserve stock game timing during loading, in the default 60 FPS mode, and if the IL guard fails.
+-        if (timingHook == null && IsForeground)
++        // Do not sleep on loading or splash frames so main-thread asset transfers stay unblocked.
++        if (timingHook == null && IsForeground && !Performance.ModLoadFastPathPatch.IsLoadingOrSplash)
+             stockPacer.WaitForNextFrame(androidBridge.IsFramePacingActive);
+         else
+             stockPacer.Reset();
+diff --git a/PatchSession.cs b/PatchSession.cs
+index 85cb6b7..3496089 100644
+--- a/PatchSession.cs
++++ b/PatchSession.cs
+@@ -29,6 +29,8 @@ public sealed class PatchSession : IDisposable
+             Compatibility.ItemStackFontFallback.Install(session.hooks);
+             FrameStatistics.Publish();
+             session.InstallRendering(bridge);
++            if (Performance.ModLoadFastPathPatch.Initialize() != 0)
++                Console.WriteLine("[MobilePatches] Mod load fast-path initialization failed; continuing with default mod loading.");
+             var enabled = (Environment.GetEnvironmentVariable("TML_MOBILE_PATCHES") ?? "")
+                 .Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+             // The frame timing lifecycle must wrap hosting's lifecycle during reloads.
+@@ -105,6 +107,7 @@ public sealed class PatchSession : IDisposable
+         Performance.AdpfPatch.Shutdown();
+         Performance.PerfPatchManager.Shutdown();
+         Performance.GcTuningPatch.Shutdown();
++        Performance.ModLoadFastPathPatch.Shutdown();
+         FrameRate.Patcher.Shutdown();
+         Hosting.Patcher.Shutdown();
+         for (int index = hooks.Count - 1; index >= 0; index--) hooks[index].Dispose();
+diff --git a/Performance/AdpfPatch.cs b/Performance/AdpfPatch.cs
+index 9d32600..38b675a 100644
+--- a/Performance/AdpfPatch.cs
++++ b/Performance/AdpfPatch.cs
+@@ -67,6 +67,7 @@ public static class AdpfPatch
+         {
+             var createdHooks = new List<IDisposable>
+             {
++                new Hook(Method(typeof(ModLoader), "Load", typeof(CancellationToken)), (LoadHook)OnModContentLoad),
+                 new Hook(Method(typeof(ModContent), "Load", typeof(CancellationToken)), (LoadHook)OnModContentLoad),
+                 new Hook(Method(typeof(WorldGen), "worldGenCallback", typeof(object)), (ThreadCallbackHook)OnWorldGenCallback),
+                 new Hook(Method(typeof(WorldGen), "playWorldCallBack", typeof(object)), (ThreadCallbackHook)OnPlayWorldCallback),
+@@ -143,6 +144,17 @@ public static class AdpfPatch
+             return;
+         }
+ 
++        // During loading/splash, main-thread UI frames are tiny while background workers run JIT/IO;
++        // reporting ~1 ms durations to PowerHAL downclocks CPU cores during mod load.
++        if (Volatile.Read(ref _loadingDepth) > 0 || ModLoadFastPathPatch.IsLoadingOrSplash)
++        {
++            _framesSinceReport = 0;
++            _windowMaxWorkNanos = 0;
++            _missedDeadlineInWindow = false;
++            _lastPresentTimestamp = 0;
++            return;
++        }
++
+         long now = Stopwatch.GetTimestamp();
+         long elapsedTicks = now - start;
+         if (elapsedTicks <= 0)
+diff --git a/Performance/GcTuningPatch.cs b/Performance/GcTuningPatch.cs
+index b174e0f..e1fd177 100644
+--- a/Performance/GcTuningPatch.cs
++++ b/Performance/GcTuningPatch.cs
+@@ -118,19 +118,29 @@ internal static class GcTuningPatch
+ 
+     private static void OnModContentLoad(LoadOrig orig, CancellationToken token)
+     {
+-        RestoreInteractive("mod-load");
+-        orig(token);
++        EnterBatchLatency("mod-load");
++        try
++        {
++            orig(token);
++        }
++        finally
++        {
++            RestoreInteractive("mod-load");
++        }
++
+         if (!Main.dedServ)
+         {
+-            RequestSafeBoundaryCollect("mod-load", force: true, compact: true);
++            bool needCompact = ShouldCompactAfterModLoad();
++            RequestSafeBoundaryCollect("mod-load", force: true, compact: needCompact);
+         }
+     }
+ 
+     private static bool OnModLoaderUnload(UnloadOrig orig)
+     {
++        bool hadLoadedMods = (ModLoader.Mods?.Length ?? 0) > 1;
+         RestoreInteractive("mod-unload");
+         bool result = orig();
+-        if (!Main.dedServ)
++        if (!Main.dedServ && hadLoadedMods)
+         {
+             RequestSafeBoundaryCollect("mod-unload", force: true, compact: true);
+         }
+@@ -231,6 +241,46 @@ internal static class GcTuningPatch
+         }
+     }
+ 
++    private static void EnterBatchLatency(string reason)
++    {
++        lock (SyncLock)
++        {
++            _inActiveGameplay = false;
++            if (!_latencyModeSupported || GCSettings.LatencyMode == GCLatencyMode.Batch)
++            {
++                return;
++            }
++
++            try
++            {
++                GCSettings.LatencyMode = GCLatencyMode.Batch;
++            }
++            catch (InvalidOperationException ex)
++            {
++                _latencyModeSupported = false;
++                Console.WriteLine($"[MobilePerfGC] Batch latency mode unsupported ({reason}): {ex.Message}");
++            }
++        }
++    }
++
++    private static bool ShouldCompactAfterModLoad()
++    {
++        string? conserve = Environment.GetEnvironmentVariable("DOTNET_GCConserveMemory");
++        if (!string.IsNullOrEmpty(conserve) && !string.Equals(conserve, "0", StringComparison.Ordinal))
++        {
++            return true;
++        }
++
++        GCMemoryInfo info = GC.GetGCMemoryInfo();
++        if (info.HeapSizeBytes >= EmergencyHeapFloorBytes)
++        {
++            return true;
++        }
++
++        return info.TotalAvailableMemoryBytes > 0 &&
++            info.HeapSizeBytes >= (info.TotalAvailableMemoryBytes / 100L) * 70L;
++    }
++
+     private static void RestoreInteractive(string reason)
+     {
+         lock (SyncLock)
+@@ -299,11 +349,9 @@ internal static class GcTuningPatch
+ 
+         if (compact)
+         {
+-            // Loading-screen boundaries can safely pay a blocking LOH compaction to reclaim mod RSS.
++            // Single compacting Gen2+LOH pass at loading boundaries; avoids double stop-the-world stalls.
+             GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+             GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+-            GC.WaitForPendingFinalizers();
+-            GC.Collect(2, GCCollectionMode.Optimized, blocking: true);
+             Console.WriteLine($"[MobilePerfGC] Triggered blocking compacting Gen2+LOH collect ({reason}); latency={GCSettings.LatencyMode}.");
+             return;
+         }
+diff --git a/Performance/LightingBudgetPatch.cs b/Performance/LightingBudgetPatch.cs
+index 1a24af0..7f72c3c 100644
 --- a/Performance/LightingBudgetPatch.cs
 +++ b/Performance/LightingBudgetPatch.cs
-@@ -25,6 +25,7 @@
+@@ -25,6 +25,7 @@ public static class LightingBudgetPatch
      private static bool _thermalAutoStepDown;
      private static Func<AndroidThermalPressure>? _getThermalPressure;
      private static AndroidThermalPressure _lastLoggedThermalPressure = AndroidThermalPressure.Normal;
@@ -8,7 +174,7 @@
  
      private static long _simTickCounter;
      private static long _lastLightSimTick;
-@@ -49,6 +50,7 @@
+@@ -49,6 +50,7 @@ public static class LightingBudgetPatch
          _thermalAutoStepDown = config.ThermalAutoStepDown;
          _getThermalPressure = getThermalPressure;
          _lastLoggedThermalPressure = AndroidThermalPressure.Normal;
@@ -16,7 +182,7 @@
          _simTickCounter = 0;
          _lastLightSimTick = 0;
          _skippedCalls = 0;
-@@ -71,7 +73,8 @@
+@@ -71,7 +73,8 @@ public static class LightingBudgetPatch
  
              Console.WriteLine(
                  $"[MobilePerfLighting] Active: lightingBudget={config.LightingUpdateBudget}, " +
@@ -26,7 +192,7 @@
              return created;
          }
          catch
-@@ -164,10 +167,19 @@
+@@ -164,10 +167,19 @@ public static class LightingBudgetPatch
          {
              _lastLoggedThermalPressure = pressure;
              int loggedBudget = ComputeEffectiveLightingBudget(_configuredLightingBudget, true, pressure);
@@ -46,7 +212,7 @@
          bool cameraJumped = _hasLastLightState && HasCameraJumped(Main.screenPosition, _lastLightScreenPos, Main.offScreenRange);
          bool modeChanged = _hasLastLightState && Lighting.Mode != _lastLightMode;
  
-@@ -210,6 +222,19 @@
+@@ -210,6 +222,19 @@ public static class LightingBudgetPatch
          _hasLastLightState = false;
          _lastLightScreenPos = Vector2.Zero;
          _lastLightMode = default;
@@ -66,9 +232,11 @@
      }
  
      private sealed class StateResetDisposable : IDisposable
+diff --git a/Performance/ParallelAndLockPatch.cs b/Performance/ParallelAndLockPatch.cs
+index 59231aa..18043c8 100644
 --- a/Performance/ParallelAndLockPatch.cs
 +++ b/Performance/ParallelAndLockPatch.cs
-@@ -50,7 +50,10 @@
+@@ -50,7 +50,10 @@ public static class ParallelAndLockPatch
  {
      // Keep per-frame lighting/metaball/particle loops inline on the prime core to avoid LITTLE-core barrier stalls.
      internal const int MinItemsPerWorker = 4096;
@@ -79,7 +247,7 @@
      internal const int DefaultVanillaProjFluff = 480;
      internal const int OffscreenVisualDrawMargin = 400;
      internal const float SpecialDustDrawMargin = 1050f;
-@@ -550,7 +553,7 @@
+@@ -550,7 +553,7 @@ public static class ParallelAndLockPatch
              created.Add(new StateResetDisposable());
              Console.WriteLine(
                  $"[MobilePerfParallelLock] Active: parallelTune={(needParallel ? "on" : "off")} " +
@@ -88,7 +256,7 @@
                  $"assetCache={(needAssetCache ? "on" : "off")}, " +
                  $"visualDrawCull={(needVisualCull ? $"on(hooks={visualHooks},margin={OffscreenVisualDrawMargin}px)" : "off")}.");
              return created;
-@@ -585,11 +588,13 @@
+@@ -585,11 +588,13 @@ public static class ParallelAndLockPatch
              return 1;
          }
  
@@ -104,7 +272,7 @@
          if (maxByWork <= 1)
          {
              return 1;
-@@ -598,6 +603,47 @@
+@@ -598,6 +603,47 @@ public static class ParallelAndLockPatch
          return Math.Min(maxByCores, Math.Min(maxByWork, range));
      }
  
@@ -152,7 +320,7 @@
      internal static void ExecuteTunedParallelFor(
          int fromInclusive,
          int toExclusive,
-@@ -624,7 +670,7 @@
+@@ -624,7 +670,7 @@ public static class ParallelAndLockPatch
          int remainder = range % workerCount;
          int queuedCount = workerCount - 1;
  
@@ -161,9 +329,11 @@
          batch.Reset(queuedCount);
  
          int cursor = toExclusive;
+diff --git a/Performance/SpriteBatchFastPathPatch.cs b/Performance/SpriteBatchFastPathPatch.cs
+index ff0af8e..0d71586 100644
 --- a/Performance/SpriteBatchFastPathPatch.cs
 +++ b/Performance/SpriteBatchFastPathPatch.cs
-@@ -79,6 +79,8 @@
+@@ -79,6 +79,8 @@ public static class SpriteBatchFastPathPatch
      private sealed class SpriteEffectCacheEntry
      {
          public bool HasMatrix;
@@ -172,7 +342,7 @@
          public int ViewportWidth;
          public int ViewportHeight;
          public Matrix TransformMatrix;
-@@ -331,6 +333,8 @@
+@@ -331,6 +333,8 @@ public static class SpriteBatchFastPathPatch
          SpriteEffectCacheEntry cache = GetOrCreateCacheEntry(self);
  
          bool matrixUnchanged = cache.HasMatrix &&
@@ -181,7 +351,7 @@
              cache.ViewportWidth == viewport.Width &&
              cache.ViewportHeight == viewport.Height &&
              MatrixBitEqual(in cache.TransformMatrix, in transform);
-@@ -347,6 +351,8 @@
+@@ -347,6 +351,8 @@ public static class SpriteBatchFastPathPatch
          // Clear active tracking until spriteEffectPass.Apply() -> OnInternalApplyEffect completes.
          InvalidateActiveEffectIfSame(spriteEffect);
          cache.HasMatrix = true;
