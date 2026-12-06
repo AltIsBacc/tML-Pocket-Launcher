@@ -14,9 +14,11 @@ import app.com.tmlpocket.feature.launcher.LauncherSettings
 import app.com.tmlpocket.feature.mods.ModDevelopmentPack
 import app.com.tmlpocket.feature.patches.PatchRepository
 import app.com.tmlpocket.feature.renderers.AndroidRendererPluginPackageSource
+import app.com.tmlpocket.feature.renderers.RendererBackend
 import app.com.tmlpocket.feature.renderers.RendererLaunchEnvironment
 import app.com.tmlpocket.feature.renderers.RendererPluginAssetStager
 import app.com.tmlpocket.feature.renderers.RendererPluginRepository
+import app.com.tmlpocket.feature.renderers.TurnipDriver
 import app.com.tmlpocket.feature.renderers.RendererSelection
 import java.io.File
 
@@ -323,6 +325,13 @@ object GameRuntime {
             return
         }
         if (identity == RendererSelection.VULKAN) {
+            if (preferences.optString("vulkanDriver", "system") == "turnip") {
+                if (TurnipDriver.enable(context)) {
+                    // Swappy resolves device functions from Android's system Vulkan loader.
+                    setEnvironment("TML_PERF_SWAPPY", "0")
+                    Log.i(TAG, "Vulkan driver: Turnip (SDL presentation)")
+                } else Log.w(TAG, "Turnip unavailable; requesting system Vulkan")
+            }
             setEnvironment("FNA3D_FORCE_DRIVER", "Vulkan")
             setEnvironment("SDL_GPU_DRIVER", "vulkan")
             setEnvironment("TML_VULKAN_GLES_FALLBACK", "1")
@@ -338,6 +347,15 @@ object GameRuntime {
                 RendererPluginRepository.processAbis(),
             )
             val staged = repository.stage(identity)
+            if (staged.backend == RendererBackend.DXVK) {
+                // Load in SONAME dependency order from the verified staging directory.
+                for (library in staged.backend.requiredLibraries) {
+                    System.load(File(staged.libraryDirectory, library).absolutePath)
+                }
+                if (preferences.optString("vulkanDriver", "system") == "turnip" && TurnipDriver.enable(context)) {
+                    setEnvironment("TML_PERF_SWAPPY", "0")
+                }
+            }
             RendererLaunchEnvironment.forRenderer(staged).forEach { (name, value) ->
                 setEnvironment(name, value)
             }

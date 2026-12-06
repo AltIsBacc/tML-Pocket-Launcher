@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import app.com.tmlpocket.feature.renderers.TurnipDriver
 import app.com.tmlpocket.BuildConfig
 import androidx.compose.ui.res.painterResource
 import app.com.tmlpocket.R
@@ -763,7 +764,8 @@ private fun RuntimeSettings(ui: LauncherUi) {
 @Composable
 private fun RendererSettings(ui: LauncherUi) {
     val p = ui.preferences
-    val renderers = ui.state.optJSONArray("renderers").objects().associate { it.getString("identity") to it.getString("displayName") }
+    val rendererOptions = ui.state.optJSONArray("renderers").objects()
+    val renderers = rendererOptions.associate { it.getString("identity") to it.getString("displayName") }
         .ifEmpty { mapOf("native" to "系统原生 OpenGL ES 3","vulkan" to "SDL GPU · Vulkan") }
     val renderer = p.optString("rendererPlugin","native").takeIf { it in renderers } ?: "native"
     val customEnabled = p.optBoolean("customResolutionEnabled")
@@ -789,7 +791,18 @@ private fun RendererSettings(ui: LauncherUi) {
         if (!LauncherSettings.usesSdl2(p)) Choice(ui,"渲染模式",renderer,renderers) { ui.save("rendererPlugin",it) }
         if (!LauncherSettings.usesSdl2(p) && renderer == "native") SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
         if (!LauncherSettings.usesSdl2(p) && renderer in setOf("native","vulkan")) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
-        if (!LauncherSettings.usesSdl2(p) && renderer == "vulkan") SettingToggle(ui,"vulkanDiagnostics","Vulkan 性能日志")
+        val dxvk = rendererOptions.any { it.optString("identity") == renderer && it.optString("backend") == "dxvk" }
+        if (!LauncherSettings.usesSdl2(p) && (renderer == "vulkan" || dxvk)) {
+            val compatible by produceState(false) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { TurnipDriver.compatible }
+            }
+            val drivers = linkedMapOf("system" to "系统驱动（默认）")
+            if (compatible) drivers["turnip"] = "Turnip（实验性，仅兼容 Adreno）"
+            Choice(ui, "Vulkan 驱动", p.optString("vulkanDriver", "system").takeIf { it in drivers } ?: "system", drivers) {
+                ui.save("vulkanDriver", it)
+            }
+            if (renderer == "vulkan") SettingToggle(ui,"vulkanDiagnostics","Vulkan 性能日志")
+        }
         Choice(ui,"内部渲染分辨率",resolutionMode,
             linkedMapOf("100" to "原始分辨率（关闭）","fixed" to "2400 × 1080","75" to "75%","60" to "60%（受游戏最低分辨率限制）","custom" to "自定义分辨率")) {
             if (it == "custom") {

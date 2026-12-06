@@ -1,4 +1,8 @@
 {
+  "渲染器插件（ARM64）": "Plugins de renderização (ARM64)",
+  "Vulkan 驱动": "Driver Vulkan",
+  "系统驱动（默认）": "Driver do sistema (padrão)",
+  "Turnip（实验性，仅兼容 Adreno）": "Turnip (experimental, apenas Adreno)",
   "一键更新": "Atualizar tudo",
   "更新中": "Atualizando",
   "更新全部模组？": "Atualizar todos os mods?",

@@ -108,6 +108,7 @@ class LauncherSettings(private val context: Context) {
                 "glass" -> require(value is Number && value.toInt() in 25..50)
                 "touchOpacity" -> require(value is Number && value.toInt() in 20..100)
                 "fna3dSdl" -> require(value == "sdl3" || value == "sdl2" && supportsSdl2)
+                "vulkanDriver" -> require(value == "system" || value == "turnip")
                 "rendererPlugin" -> require(value is String && RendererSelection.isValidIdentity(value))
                 "renderResolutionPercent" -> require(value is Number && value.toInt() in MIN_RENDER_RESOLUTION_PERCENT..MAX_RENDER_RESOLUTION_PERCENT)
                 "customResolutionWidth" -> require(value is Number && value.toInt() in MIN_CUSTOM_RESOLUTION_WIDTH..MAX_CUSTOM_RESOLUTION_WIDTH)
@@ -243,7 +244,7 @@ class LauncherSettings(private val context: Context) {
         fun usesSdl2(prefs: JSONObject) = supportsSdl2 && prefs.optString("fna3dSdl") == "sdl2"
 
         val INSTANCE_FIELDS = setOf(
-            "fna3dSdl", "rendererPlugin", "renderResolutionPercent", "fixed1080p",
+            "fna3dSdl", "rendererPlugin", "vulkanDriver", "renderResolutionPercent", "fixed1080p",
             "customResolutionEnabled", "customResolutionWidth", "customResolutionHeight",
             "gameFrameRateCap", "highRefreshRate", "vulkanDiagnostics",
             "glesDiscardTargets", "textureMemorySaving", "textureOriginalsOnDisk", "managedMemoryMode", "managedHeapLimitMiB",
