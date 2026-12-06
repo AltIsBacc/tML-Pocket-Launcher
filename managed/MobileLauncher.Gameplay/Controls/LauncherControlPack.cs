@@ -66,6 +66,7 @@ internal sealed class LauncherControlPack
 			var control = new MobileCustomControl {
 				Id = "ral-" + Guid.NewGuid().ToString("N"), Kind = MobileLauncherControl.Kind(data.Value<string>("type")),
 				X = x, Y = y, Size = 1, Action = MobileControlAction.LauncherControl,
+				ShowInInventory = data["showInInventory"]?.Type == JTokenType.Boolean ? data.Value<bool?>("showInInventory") : null,
 				JoystickRole = MobileJoystickRole.Unbound, Multitouch = data.Value<bool?>("multitouch") ?? true, Launcher = new MobileLauncherControl { Data = data }
 			};
 			foreach (string key in LauncherControlBindings.ControlKeys(data).Distinct())
