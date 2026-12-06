@@ -116,7 +116,7 @@ internal static class MobileTrackpad
             bool down = touch.State is TouchLocationState.Pressed or TouchLocationState.Moved;
             if (!directControls.TryGetValue(touch.Id, out bool direct) && down) {
                 direct = MobileJoystickInput.StartsOnDirectControl(touch)
-                    || MobileJoystickInput.AimOnlyWorld && !MobileExternalUiSystem.BlocksInventory(MobileJoystickInput.ScaleTouchPosition(touch.Position))
+                    || MobileJoystickInput.AimOnlyWorld && Main.LocalPlayer.talkNPC < 0 && !MobileExternalUiSystem.BlocksInventory(MobileJoystickInput.ScaleTouchPosition(touch.Position))
                     && !MobileChatSystem.BlocksControl(MobileJoystickInput.ScaleTouchPosition(touch.Position));
                 directControls[touch.Id] = direct;
                 if (!direct && previousFinger == NoContact && fingerId == NoContact) {

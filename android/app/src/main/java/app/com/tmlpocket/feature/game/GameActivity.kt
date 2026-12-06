@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.hardware.input.InputManager
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -47,7 +48,43 @@ import org.libsdl.app.SDLActivity
 import org.libsdl.app.SDLSurface
 
 /** Owns the SDL process; installation and downloads stay in the launcher Activity. */
-class GameActivity : SDLActivity() {
+class GameActivity : SDLActivity(), InputManager.InputDeviceListener {
+    private external fun nativeSetHardwareInput(active: Boolean)
+    private var hardwareDeviceId: Int? = null
+
+    private fun selectHardwareDevice(id: Int?) {
+        if (!bridgeAttached || id == hardwareDeviceId) return
+        hardwareDeviceId = id
+        nativeSetHardwareInput(id != null)
+    }
+
+    override fun onInputDeviceAdded(id: Int) = Unit
+    override fun onInputDeviceRemoved(id: Int) {
+        if (hardwareDeviceId == id) selectHardwareDevice(null)
+    }
+    override fun onInputDeviceChanged(id: Int) {
+        if (hardwareDeviceId == id) selectHardwareDevice(null)
+    }
+
+    private fun observePointer(event: MotionEvent) {
+        if (!activityResumed || !hasWindowFocus() || event.pointerCount == 0) return
+        val tool = event.getToolType(0)
+        if (tool == MotionEvent.TOOL_TYPE_FINGER && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
+            selectHardwareDevice(null)
+        } else if (event.isFromSource(InputDevice.SOURCE_MOUSE) && tool == MotionEvent.TOOL_TYPE_MOUSE &&
+            event.device?.let { !it.isVirtual && it.supportsSource(InputDevice.SOURCE_MOUSE) } == true &&
+            event.actionMasked in mouseActions) {
+            selectHardwareDevice(event.deviceId)
+        }
+    }
+
+    private val mouseActions = setOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_HOVER_MOVE,
+        MotionEvent.ACTION_SCROLL, MotionEvent.ACTION_BUTTON_PRESS)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        observePointer(event)
+        return super.dispatchGenericMotionEvent(event)
+    }
     // SDL is a platform Activity. Its error callback can create Compose content inside super.onCreate.
     private val viewOwners = object : SavedStateRegistryOwner {
         override val lifecycle = LifecycleRegistry(this)
@@ -180,6 +217,7 @@ class GameActivity : SDLActivity() {
         updateStartupStatus(strings.getString(R.string.launch_prepare), -1)
         AndroidBridge.attach(this)
         bridgeAttached = true
+        getSystemService(InputManager::class.java).registerInputDeviceListener(this, null)
         AndroidBridge.setStartupLoading(true)
         DiscordPresence.start(this, intent.getStringExtra("tmlVersion"))
         val filter = IntentFilter(EDITOR_REJOIN)
@@ -409,6 +447,7 @@ class GameActivity : SDLActivity() {
         viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         inlineName.close()
         activityResumed = false
+        selectHardwareDevice(null)
         mSurface?.releaseTouchMouse()
         if (!mBrokenLibraries && mHasFocus && !hasWindowFocus()) {
             mHasFocus = false
@@ -437,7 +476,10 @@ class GameActivity : SDLActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         val keepFocusForIme = !hasFocus && shouldKeepFocusForTextInput()
-        if (!hasFocus && !keepFocusForIme) mSurface?.releaseTouchMouse()
+        if (!hasFocus && !keepFocusForIme) {
+            selectHardwareDevice(null)
+            mSurface?.releaseTouchMouse()
+        }
         super.onWindowFocusChanged(hasFocus)
         if (startupVisible) Log.i(TAG, "Startup window focus=$hasFocus alpha=${window.attributes.alpha} flags=0x${window.attributes.flags.toString(16)}")
         if (hasFocus) {
@@ -476,6 +518,7 @@ class GameActivity : SDLActivity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (startupVisible && !failed && overlay?.interactive != true) return true
+        observePointer(event)
         inlineName.outside(event)
         return super.dispatchTouchEvent(event)
     }
@@ -494,6 +537,11 @@ class GameActivity : SDLActivity() {
         overlay?.takeIf { it.interactive }?.let { return it.dispatchKeyEvent(event) }
         if (startupVisible && !failed) return true
         if (inlineName.active) return window.superDispatchKeyEvent(event)
+        if (activityResumed && hasWindowFocus() && event.action == KeyEvent.ACTION_DOWN &&
+            event.isFromSource(InputDevice.SOURCE_KEYBOARD) && (event.flags and KeyEvent.FLAG_SOFT_KEYBOARD) == 0 &&
+            event.device?.let { !it.isVirtual && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC } == true) {
+            selectHardwareDevice(event.deviceId)
+        }
         if (bridgeAttached) AndroidBridge.postKey(event)
         return super.dispatchKeyEvent(event)
     }
@@ -574,6 +622,7 @@ class GameActivity : SDLActivity() {
         overlay?.release()
         overlay = null
         if (bridgeAttached) {
+            getSystemService(InputManager::class.java).unregisterInputDeviceListener(this)
             unregisterReceiver(editorRejoin)
             AndroidBridge.detach(this)
         }

@@ -32,6 +32,7 @@ public sealed class MobileChatSystem : MobileSystem
 		internal int Width;
 		internal List<TextSnippet[]> Lines;
 	}
+	private ReLogic.Graphics.DynamicSpriteFont historyFont;
 	private readonly List<Message> messages = new();
 	private readonly List<TextSnippet[]> historyLines = new();
 	private static MobileChatSystem instance;
@@ -203,7 +204,8 @@ public sealed class MobileChatSystem : MobileSystem
 			return MobileTrackpad.ReadPointer(ref point);
 		}
 		foreach (MobileTouchContact contact in MobileJoystickInput.ActiveContacts) {
-			if (pointerId == -1 && (contact.State != TouchLocationState.Pressed || !BlocksControl(contact.Position))) continue;
+			if (pointerId == -1 && (contact.State != TouchLocationState.Pressed || !BlocksControl(contact.Position)
+				|| MobileJoystickInput.NpcHudCovers(contact.Position))) continue;
 			if (pointerId != -1 && contact.Id != pointerId) continue;
 			pointerId = contactThisFrame = contact.Id;
 			point = contact.Position;
@@ -272,6 +274,11 @@ public sealed class MobileChatSystem : MobileSystem
 	{
 		float scale = .85f * layout.Scale;
 		int limit = Math.Max(1, (int)(layout.History.Width / scale));
+		var font = FontAssets.MouseText.Value;
+		if (!ReferenceEquals(historyFont, font)) {
+			foreach (var message in messages) message.Lines = null;
+			historyFont = font;
+		}
 		List<TextSnippet[]> lines = historyLines;
 		lines.Clear();
 		double now = Now;
@@ -284,7 +291,7 @@ public sealed class MobileChatSystem : MobileSystem
 			offset = 0;
 			return;
 		}
-		float lineHeight = 21 * layout.Scale;
+		float lineHeight = Math.Max(1f, font.LineSpacing * scale);
 		int visible = Math.Max(1, (int)(layout.History.Height / lineHeight));
 		offset = Math.Clamp(offset, 0, Math.Max(0, lines.Count - visible));
 		Rectangle savedScissor = Main.instance.GraphicsDevice.ScissorRectangle;
@@ -295,7 +302,7 @@ public sealed class MobileChatSystem : MobileSystem
 		try {
 			for (int i = 0; i < visible && i + offset < lines.Count; i++) {
 				TextSnippet[] snippets = lines[i + offset];
-				ChatManager.DrawColorCodedStringWithShadow(Main.spriteBatch, FontAssets.MouseText.Value, snippets,
+				ChatManager.DrawColorCodedStringWithShadow(Main.spriteBatch, font, snippets,
 					new(layout.History.X, layout.History.Bottom - lineHeight * (i + 1)), 0f, Vector2.Zero, new(scale), out int hovered);
 				if (open && hovered >= 0) {
 					snippets[hovered].OnHover();

@@ -28,6 +28,8 @@ internal fun ControlProperties(
     c: JSONObject,
     bounds: ControlBounds,
     aspect: Float,
+    sizeRatio: Float,
+    grouped: Boolean,
     update: (JSONObject) -> Unit,
 ) {
     val saved = c.launcherData
@@ -46,8 +48,8 @@ internal fun ControlProperties(
                 "type" to type,
                 "name" to c.controlName(ui),
                 "shape" to style.optString("shape", "CIRCLE"),
-                "width" to bounds.width * aspect / size,
-                "height" to bounds.height / size,
+                "width" to bounds.width * aspect / (size * sizeRatio),
+                "height" to bounds.height / (size * sizeRatio),
             )
     fun change(vararg values: Pair<String, Any?>) = update(c.merged(*values))
     fun launcher(vararg changes: Pair<String, Any?>) {
@@ -171,7 +173,7 @@ internal fun ControlProperties(
             }
         }
     }
-    if (kind == 1 || kind == 4) {
+    if (!grouped && (kind == 1 || kind == 4)) {
         for ((field, label) in listOf("width" to "宽度", "height" to "高度")) {
             ControlRange(ui.t(label), data.num(field, .16f), .02f..1f) { value ->
                 if (data.optBoolean("isSizeRatioLocked", true)) {
@@ -189,6 +191,8 @@ internal fun ControlProperties(
         ControlToggle(ui.t("锁定宽高比"), data.optBoolean("isSizeRatioLocked", true)) {
             launcher("isSizeRatioLocked" to it)
         }
+    }
+    if (kind == 1 || kind == 4) {
         ControlRange(ui.t("旋转"), data.num("rotation", 0f), -180f..180f) {
             launcher("rotation" to it)
         }
@@ -307,9 +311,11 @@ internal fun ControlProperties(
                 }
             }
     }
-    ControlRange(ui.t("单个控件大小"), size, .35f..2f) { change("Size" to it) }
-    ControlRange(ui.t("控件横向位置"), c.num("X", .5f), 0f..1f) { change("X" to it) }
-    ControlRange(ui.t("控件纵向位置"), c.num("Y", .5f), 0f..1f) { change("Y" to it) }
+    if (!grouped) {
+        ControlRange(ui.t("单个控件大小"), size, .35f..2f) { change("Size" to it) }
+        ControlRange(ui.t("控件横向位置"), c.num("X", .5f), 0f..1f) { change("X" to it) }
+        ControlRange(ui.t("控件纵向位置"), c.num("Y", .5f), 0f..1f) { change("Y" to it) }
+    }
     ControlTexturePicker(ui) { image ->
         if (saved == null) change("CustomTexture" to image)
         else

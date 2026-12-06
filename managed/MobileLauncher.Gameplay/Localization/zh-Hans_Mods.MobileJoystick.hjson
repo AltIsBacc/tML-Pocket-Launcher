@@ -1005,6 +1005,11 @@ UI: {
 	InvArtVisibilityOn: "显示"
 	ModUiConflictLegend: "红色：重叠　紫色：仅预览　蓝色：可编辑"
 	BossChecklistLogButton: Boss Checklist 图鉴按钮
+	InstalledModList: 已安装的模组
+	NoInstalledMods: 尚未安装模组
+	ModUiNotLoaded: 未加载
+	ImproveGamePlayerStatsWindow: 属性面板控制器
+	ImproveGamePlayerStatsToggle: 四叶草（属性面板开关）
 	NoEditableModUi: 没有可编辑的模组 UI
 	NoCompatibleModUI: 无兼容的模组 UI
 	NoMatchingRecipes: 暂无可制作物品

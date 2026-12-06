@@ -27,7 +27,6 @@ public partial class MobileInventorySystem : MobileSystem
 	private ulong inputVersion, drawnVersion;
 	private Item repeatingOutput;
 	private Rectangle transactionBounds;
-	private ulong nextTransactionTick;
 	private MobileInventoryLayout layout;
 	private readonly Dictionary<string, Texture2D> textures = new();
 	private readonly Item[] trashSlot = { new Item() };
@@ -41,6 +40,23 @@ public partial class MobileInventorySystem : MobileSystem
 	internal static bool CanEditMobileInventory => Enabled && !PlayerInput.UsingGamepad && !MobileJoystickInput.AutoHiddenForKeyboardMouse && !Instance.nativeView && !SpecialEditor;
 	internal static bool Active => Main.playerInventory && !Main.gameMenu && !Main.ingameOptionsWindow && !Main.inFancyUI
 		&& CanEditMobileInventory && !MobileMenuSystem.EditingInterfaceLayout;
+	private InventoryGestureSlot? selectedContainerSlot;
+	private Item selectedContainerItem;
+	private int selectedContainerId;
+
+	private bool ContainerSelectionValid => selectedContainerSlot is { } slot && rightPage == 2
+		&& Main.LocalPlayer.chest == selectedContainerId
+		&& (selectedContainerId < 0 || ReferenceEquals(Main.chest[selectedContainerId]?.item, slot.Items))
+		&& ReferenceEquals(slot.Item, selectedContainerItem) && !slot.Item.IsAir;
+
+	internal static Item HighlightedQueryItem {
+		get {
+			if (!Active || Instance.dragging || Instance.magicDragging) return null;
+			if (Instance.GetSelectedMagicItem() is { IsAir: false } magicItem) return magicItem;
+			if (Instance.ContainerSelectionValid) return Instance.selectedContainerItem;
+			return Instance.leftPage == 0 && (uint)Instance.selectedSlot < 50 ? Main.LocalPlayer.inventory[Instance.selectedSlot] : null;
+		}
+	}
 	internal static bool BlocksControl(Vector2 point) => Active && Instance.HitArea(point);
 	internal static bool AllowsWorldItem => !Active || !Instance.HousingCursorActive && !Instance.inventoryToolsOpen && !Instance.infoPanelOpen
 		&& !Instance.craftingCategoryOpen && !Instance.splitSource.HasValue && !Instance.dragSource.HasValue;
@@ -89,6 +105,8 @@ public partial class MobileInventorySystem : MobileSystem
 	}
 	public override void Unload()
 	{
+		FinishCraft();
+		EndShopCooldown();
 		repeatingOutput = null;
 		upperSkill = null;
 		upperIcon = null;
@@ -115,6 +133,9 @@ public partial class MobileInventorySystem : MobileSystem
 		suppressOpeningPointer = false;
 		nativeView = wasOpen = false;
 		selectedSlot = -1;
+		selectedContainerSlot = null;
+		selectedContainerItem = null;
+		ClearSelectedMagicItem();
 		selectedEquipment = null;
 		selectedEquipmentItem = null;
 		touchId = -1;
@@ -138,12 +159,22 @@ public partial class MobileInventorySystem : MobileSystem
 			if (layer.Name is "Vanilla: Settings Button" or "Vanilla: Info Accessories Bar" || (!MinimapVisible && (layer.Name == "Vanilla: Resource Bars" || layer.Name == "Vanilla: Map / Minimap"))) layer.Active = false;
 	}
 
-	internal void DrawInventoryForeground() => DrawInventoryDragPreview();
+	internal void DrawInventoryForeground()
+	{
+		DrawSelectedMagicSlot();
+		DrawInventoryDragPreview();
+	}
 
 	// Called after the controls' single touch sample in PostUpdateInput.
 	internal void ReadPointer()
 	{
 		inputVersion++;
+		if (selectedContainerSlot.HasValue && (!Active || !ContainerSelectionValid)) {
+			selectedContainerSlot = null;
+			selectedContainerItem = null;
+		}
+		if (ownsShopCooldown && (!Active || !MobileShop || !Main.hasFocus || repeatingOutput == null)) EndShopCooldown();
+		if (ownsCraftCooldown && (!Active || !Main.hasFocus || rightPage != 0 || MobileShop || Main.InReforgeMenu || repeatingOutput == null)) FinishCraft();
 		if (Main.ingameOptionsWindow || MobileMenuSystem.EditingInterfaceLayout) {
 			pendingTouchPress = null;
 			ClearWorldUse();
@@ -226,7 +257,10 @@ public partial class MobileInventorySystem : MobileSystem
 			if (!cursorDown) pointerNeedsRelease = false;
 			pointerDown = cursorDown && !pointerNeedsRelease;
 		}
-		if (!pointerDown || !previous || !transactionBounds.Contains(pointer.ToPoint())) repeatingOutput = null;
+		if (!pointerDown || !previous || !transactionBounds.Contains(pointer.ToPoint())) {
+			repeatingOutput = null;
+			EndShopCooldown();
+		}
 		// Several input updates can precede a draw. Retain an edge until the
 		// inventory consumes it instead of overwriting a quick tap's press.
 		if (pointerDown && !previous && touchInput && !MobileTrackpad.Enabled && !pointerPressed)
@@ -244,7 +278,7 @@ public partial class MobileInventorySystem : MobileSystem
 			else if (touchInput || MobileTouchInput.UsingTouch && hasTouch) touchCursorPosition = pointer;
 		}
 		if (pointerCancelled) { pendingTouchPress = null; pointerPressed = pointerReleased = false; CancelInventoryGesture(); }
-		if (!pointerDown && !Main.mouseRight) MobileInventoryNative.ResetCrafting();
+		if (ownsCraftCooldown && repeatingOutput == null) FinishCraft();
 		if (MobileJoystickInput.WasActionPressed(MobileControlAction.Interact)) RightClickSelectedItem();
 		if (Active && HitArea(pointer)) Main.LocalPlayer.mouseInterface = true;
 	}
@@ -459,8 +493,17 @@ public partial class MobileInventorySystem : MobileSystem
 					ItemSlot.MouseHover(items, Math.Abs(context), index);
 					if (pointerPressed && !splitSource.HasValue) {
 						if (ReferenceEquals(items, Main.LocalPlayer.inventory) && index < 50) {
+							selectedContainerSlot = null;
+							selectedContainerItem = null;
+							ClearSelectedMagicItem();
 							selectedSlot = index;
 							Main.LocalPlayer.selectedItem = index;
+						}
+						else if (context is ItemSlot.Context.ChestItem or ItemSlot.Context.BankItem or ItemSlot.Context.VoidItem) {
+							ClearSelectedMagicItem();
+							selectedContainerSlot = slot.Item.IsAir ? null : slot;
+							selectedContainerItem = slot.Item;
+							selectedContainerId = Main.LocalPlayer.chest;
 						}
 						if (context is 8 or 9 or 10 or 11 or 12 or 16 or 17 or 18 or 19 or 20 or 33) SelectEquipment(slot);
 						BeginInventoryDrag(slot);
@@ -473,8 +516,12 @@ public partial class MobileInventorySystem : MobileSystem
 		if (hovering) { Main.HoverItem = new Item(); Main.hoverItemName = ""; }
 		bool dropTarget = IsHighlightedDropSlot(slot);
 		bool bag = ReferenceEquals(items, Main.LocalPlayer.inventory) && index < 50;
-		DrawPhoneSlot(items[index], context, index, element, locked, dropTarget && bag);
-		if (dropTarget && !bag) Border(r, Color.Yellow);
+		Item displayed = dragging && dragSource is { } source && source.SameSlot(slot) && ReferenceEquals(slot.Item, dragItem)
+			? dragRemainder : slot.Item;
+		DrawPhoneSlot(displayed, context, index, element, locked, dropTarget && bag);
+		bool selectedStorage = !dragging && !magicDragging && selectedContainerSlot is { } selected && selected.Index == index
+			&& ReferenceEquals(selected.Items, items) && ContainerSelectionValid;
+		if ((dropTarget && !bag) || selectedStorage) Border(r, Color.Yellow);
 	}
 	private static void SetSlotScale(Rectangle r) => Main.inventoryScale = r.Width / (float)TextureAssets.InventoryBack.Value.Width;
 	private bool Hover(Rectangle r)
@@ -491,32 +538,6 @@ public partial class MobileInventorySystem : MobileSystem
 		return true;
 	}
 
-	// Only a fresh press arms a transaction. Draws between input samples cannot advance it.
-	private bool TakeTransactionPress(Item output, Rectangle bounds, bool crafting)
-	{
-		if (output == null || !Hover(bounds)) {
-			repeatingOutput = null;
-			return false;
-		}
-		if (used) return false;
-		if (pointerPressed) {
-			bool canRepeat = pointerDown && !pointerReleased && output.maxStack > 1 && (!crafting || !output.CanHavePrefixes());
-			repeatingOutput = canRepeat ? output : null;
-			transactionBounds = bounds;
-			nextTransactionTick = inputVersion + 20;
-			ConsumeNativeClick();
-		}
-		else {
-			if (!pointerDown || !ReferenceEquals(output, repeatingOutput) || bounds != transactionBounds) {
-				repeatingOutput = null;
-				return false;
-			}
-			if (inputVersion < nextTransactionTick) return false;
-			nextTransactionTick = inputVersion + (ulong)Math.Max(1, Main.stackDelay);
-		}
-		used = true;
-		return true;
-	}
 	private void ConsumeNativeClick() { nativeClickConsumed = true; Main.mouseLeftRelease = false; }
 	private bool ConsumeNativeClickRelease()
 	{

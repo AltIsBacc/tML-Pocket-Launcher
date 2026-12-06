@@ -77,7 +77,8 @@ internal static class MobileTitleEditor
 					dragging = true;
 					resizing = Handle(bounds).Contains(pointer.ToPoint());
 					originalCenter = bounds.Center.ToVector2();
-					originalScale = draft.Get(region).Scale;
+					originalScale = region == MobileInterfaceRegion.SettingsMenu
+						? bounds.Width / (float)Math.Max(1, DefaultBounds(region, w, h).Width) : draft.Get(region).Scale;
 				}
 			}
 		}
@@ -117,8 +118,11 @@ internal static class MobileTitleEditor
 	private static bool IsTitle(MobileInterfaceRegion region) => Array.IndexOf(MobileTitleLayout.Regions, region) >= 0;
 
 	private static Rectangle DefaultBounds(MobileInterfaceRegion id, int w, int h)
-		=> IsTitle(id) ? ToPixels(MobileTitleLayout.DefaultBounds(id, Main.screenWidth, Main.screenHeight), w, h)
+	{
+		if (id == MobileInterfaceRegion.SettingsMenu) return new MobileMenuLayout(w, h, true, editing: true).VisibleBounds;
+		return IsTitle(id) ? ToPixels(MobileTitleLayout.DefaultBounds(id, Main.screenWidth, Main.screenHeight), w, h)
 			: MobileMenuPanelGeometry.DefaultBounds(id,w,h);
+	}
 
 	private static Rectangle ToPixels(Rectangle rect, int w, int h)
 	{
@@ -129,10 +133,7 @@ internal static class MobileTitleEditor
 	private static Rectangle Bounds(MobileInterfaceRegion region,int w,int h)
 	{
 		if (IsTitle(region)) return ToPixels(MobileTitleLayout.Bounds(region,Main.screenWidth,Main.screenHeight,draft),w,h);
-		if (region == MobileInterfaceRegion.SettingsMenu) {
-			var menu = new MobileMenuLayout(w,h,true);
-			return Rectangle.Union(menu.Panel,menu.Title);
-		}
+		if (region == MobileInterfaceRegion.SettingsMenu) return new MobileMenuLayout(w, h, true).VisibleBounds;
 		var design = MobileMenuPanelGeometry.Design(region);
 		var (scale,x,y) = MobileMenuPanelGeometry.Canvas(region,w,h);
 		return new((int)(x + design.X * scale), (int)(y + design.Y * scale), (int)(design.Width * scale), (int)(design.Height * scale));

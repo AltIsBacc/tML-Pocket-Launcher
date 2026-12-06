@@ -17,9 +17,10 @@ internal static class LauncherControlArtwork
 	private readonly record struct FittedModLabel(bool TwoLines, string Line1, string Line2, float Scale);
 	private static readonly Dictionary<SurfaceKey, Surface> surfaces = new();
 	private static readonly Dictionary<ModLabelKey, FittedModLabel> modLabelCache = new();
+	private static ReLogic.Graphics.DynamicSpriteFont modLabelFont;
 	private static long useCounter;
 	private static int cachedPixels;
-	internal static void Unload() { foreach (var surface in surfaces.Values) surface.Texture.Dispose(); surfaces.Clear(); modLabelCache.Clear(); cachedPixels = 0; }
+	internal static void Unload() { foreach (var surface in surfaces.Values) surface.Texture.Dispose(); surfaces.Clear(); modLabelCache.Clear(); modLabelFont = null; cachedPixels = 0; }
 	internal static Color ColorValue(JObject data, string key, uint fallback)
 	{
 		uint value = unchecked((uint)(data.Value<long?>(key) ?? fallback));
@@ -130,6 +131,10 @@ internal static class LauncherControlArtwork
 	{
 		if (string.IsNullOrEmpty(text)) return;
 		var font = FontAssets.MouseText.Value;
+		if (!ReferenceEquals(modLabelFont, font)) {
+			modLabelCache.Clear();
+			modLabelFont = font;
+		}
 		var key = new ModLabelKey(text, (int)MathF.Round(size.X), (int)MathF.Round(size.Y));
 		if (!modLabelCache.TryGetValue(key, out FittedModLabel cached)) {
 			// Keep even a two-line label inside the inscribed square of a round key.

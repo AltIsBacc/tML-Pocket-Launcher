@@ -1,4 +1,9 @@
 {
+  "一键更新": "Update all",
+  "更新中": "Updating",
+  "更新全部模组？": "Update all mods?",
+  "将下载并安装以下 {count} 个模组的兼容更新。": "Compatible updates will be downloaded and installed for the following {count} mods.",
+  "确认更新": "Confirm update",
   "更多属性": "More properties",
   "在游戏的自定义布局中选中控件，点「更多属性」即可调整。": "Select a control in the in-game custom layout editor and tap More properties.",
   "删除所有记录": "Delete all records",

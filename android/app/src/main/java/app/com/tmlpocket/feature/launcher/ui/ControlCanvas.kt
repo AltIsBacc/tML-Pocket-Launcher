@@ -94,7 +94,8 @@ internal fun ControlCanvas(
                     }
                 }
             val aspect = pxWidth / pxHeight.coerceAtLeast(1f)
-            val controls = remember(profile, aspect) { visibleControls(profile, aspect) }
+            val uiScale = profile.num("UIScale", 1f).coerceIn(.5f, 2f)
+            val controls = remember(profile, aspect, uiScale) { visibleControls(profile, aspect, uiScale) }
             val nodes =
                 if (hud)
                     hudRegions.mapIndexed { index, (id, bounds) ->
@@ -122,7 +123,7 @@ internal fun ControlCanvas(
                         CanvasControl(
                             it.optString("Id"),
                             it.controlName(ui),
-                            controlBounds(it, profile, aspect),
+                            controlBounds(it, profile, aspect, uiScale),
                             it.num("Size", 1f),
                             it,
                         )
@@ -138,7 +139,7 @@ internal fun ControlCanvas(
                 key(node.id) {
                     var pan by remember { mutableStateOf(Offset.Zero) }
                     var zoom by remember { mutableFloatStateOf(1f) }
-                    val bounds = if (thumbnail) {
+                    val bounds = if (thumbnail && profile.index("ControlLayout", listOf("Simple", "Advanced", "Custom"), 1) != 2) {
                         val w = (node.bounds.width * 1.25f).coerceIn(0f, 1f)
                         val h = (node.bounds.height * 1.25f).coerceIn(0f, 1f)
                         ControlBounds(node.bounds.x.coerceIn(w/2, 1-w/2), node.bounds.y.coerceIn(h/2, 1-h/2), w, h)

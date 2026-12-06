@@ -1005,6 +1005,11 @@ UI: {
 	InvArtVisibilityOn: "Visibility On"
 	ModUiConflictLegend: "Red: overlap     Purple: preview only     Blue: editable mod UI"
 	BossChecklistLogButton: Boss Checklist log button
+	InstalledModList: Installed Mods
+	NoInstalledMods: No mods installed
+	ModUiNotLoaded: Not loaded
+	ImproveGamePlayerStatsWindow: Player stats panel
+	ImproveGamePlayerStatsToggle: Player stats clover
 	NoEditableModUi: No editable mod UI
 	NoCompatibleModUI: No compatible mod UI
 	NoMatchingRecipes: No matching recipes

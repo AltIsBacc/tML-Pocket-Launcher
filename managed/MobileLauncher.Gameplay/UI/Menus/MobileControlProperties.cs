@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Xna.Framework;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Terraria.GameInput;
 using Terraria;
 
 namespace MobileJoystick;
@@ -26,10 +28,18 @@ public partial class MobileMenuSystem
         propertySession = Guid.NewGuid().ToString("N");
         try {
             propertyFile = Path.Combine(Environment.GetEnvironmentVariable("TML_ANDROID_CACHE"), "control-" + propertySession + ".json");
-            float radius = CustomControlRadius(control);
-            Vector2 dimensions = control.Launcher?.Dimensions(height, control.Size) ?? new Vector2(2 * radius);
-            var snapshot = new { control, aspect = (float)width / height,
-                baseWidth = dimensions.X / (height * control.Size), baseHeight = dimensions.Y / (height * control.Size) };
+            var config = MobileJoystickConfig.Instance;
+            float reference = MobileJoystickLayout.GetControlScale(null, width, height);
+            MobileInterfaceRegionLayout hotbar = null;
+            float maximumScale = 2f;
+            if (MobileJoystickLayout.IsHotbarButton(editorDraft, control)) {
+                var center = MobileJoystickLayout.CreateHotbarLayout(MobileJoystickConfig.Instance, width, height).Center;
+                var range = EditorSizeRange(control, width, height);
+                hotbar = new() { CenterX = center.X / width, CenterY = center.Y / height, Scale = range.Value };
+                maximumScale = range.Maximum;
+            }
+            var snapshot = new { control, hotbar, maximumScale, aspect = (float)width / height,
+                controlScale = config.ControlScale, uiScale = MobileJoystickLayout.GetHudScale(width, height) / reference };
             File.WriteAllText(propertyFile, JsonConvert.SerializeObject(snapshot));
             if (ShowControlProperties(propertySession) == 0) throw new IOException("Control properties unavailable");
             ResetInput();
@@ -51,13 +61,20 @@ public partial class MobileMenuSystem
         try {
             if (reply[0] == '+' && page == Page.TouchEditor && touchEditorView == TouchEditorView.Edit &&
                 propertyOwner == SelectedCustomControl()) {
-                var edited = JsonConvert.DeserializeObject<MobileCustomControl>(File.ReadAllText(propertyFile));
+                var result = JObject.Parse(File.ReadAllText(propertyFile));
+                var edited = (result["control"] ?? result).ToObject<MobileCustomControl>();
                 if (edited?.Id == propertyOwner.Id && edited.Kind == propertyOwner.Kind) {
                     var checkedPreset = new MobileCustomPreset();
                     checkedPreset.Controls.Add(edited);
                     MobileCustomControls.Validate(checkedPreset);
                     if (checkedPreset.Controls.Count != 1) throw new InvalidDataException("Invalid control properties");
-                    ConstrainCustomControl(edited, Terraria.GameInput.PlayerInput.RealScreenWidth, Terraria.GameInput.PlayerInput.RealScreenHeight);
+                    if (result["hotbar"] is JObject changed && MobileJoystickLayout.IsHotbarButton(editorDraft, propertyOwner)) {
+                        var placement = changed.ToObject<MobileInterfaceRegionLayout>();
+                        if (!float.IsFinite(placement.CenterX) || !float.IsFinite(placement.CenterY) || !float.IsFinite(placement.Scale))
+                            throw new InvalidDataException("Invalid hotbar placement");
+                        int width = PlayerInput.RealScreenWidth, height = PlayerInput.RealScreenHeight;
+                        PlaceEditorHotbar(new Vector2(placement.CenterX * width, placement.CenterY * height), placement.Scale, width, height);
+                    }
                     editorDraft.Controls[editorDraft.Controls.IndexOf(propertyOwner)] = edited;
                     RecordCustomEdit();
                 }

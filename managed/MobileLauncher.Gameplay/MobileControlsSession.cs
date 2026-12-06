@@ -129,7 +129,18 @@ public sealed class MobileControlsSession : IDisposable
         return result;
     }
 
-    private void PostInput(Action next) => After(next, system => system.PostUpdateInput());
+    private void PostInput(Action next)
+    {
+        // PlayerInput has sampled hardware. Publish touch edges before mods poll them in PostUpdateInput.
+        if (ready) {
+            Get<MobileAssignedKeybinds>().PostUpdateInput();
+            Get<MobileJoystickSystem>().PostUpdateInput();
+        }
+        next();
+        if (ready)
+            foreach (var system in loaded)
+                if (system is not (MobileJoystickSystem or MobileAssignedKeybinds)) system.PostUpdateInput();
+    }
 
     private void ModifyLayers(Action<List<GameInterfaceLayer>> next, List<GameInterfaceLayer> layers)
     {

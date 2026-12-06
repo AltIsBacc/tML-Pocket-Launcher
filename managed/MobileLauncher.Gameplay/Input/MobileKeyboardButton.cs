@@ -35,16 +35,15 @@ internal static class MobileKeyboardButton
         if (preset?.Controls == null) return;
         int width = PlayerInput.RealScreenWidth, height = PlayerInput.RealScreenHeight;
         if (width <= 0 || height <= 0) return;
-        float scale = MobileJoystickLayout.GetControlScale(config, width, height);
         foreach (var control in preset.Controls) {
             if (control.Kind != MobileCustomControlKind.Button) continue;
             var launcher = control.Launcher;
             if (launcher != null ? launcher.String("keycode") != "ACTION_ShowKeyboard" || !launcher.Flag("isVisible", true)
                 : control.Action != MobileControlAction.ShowKeyboard) continue;
-            float radius = MobileJoystickLayout.GetCustomControlRadius(control, scale, height);
-            Vector2 center = MobileJoystickLayout.GetCustomControlCenter(control, width, height, radius);
+            Vector2 dimensions = MobileJoystickLayout.GetCustomControlDimensions(control, config, width, height);
+            Vector2 center = MobileJoystickLayout.GetCustomControlCenter(control, width, height, dimensions);
             var button = new MobileControlButton(MobileControlAction.ShowKeyboard, control.TextureName,
-                center, radius, control.Id, launcher: launcher, dimensions: launcher?.Dimensions(height, control.Size) ?? default,
+                center, System.Math.Max(dimensions.X, dimensions.Y) * .5f, control.Id, launcher: launcher, dimensions: dimensions,
                 customTexture: control.CustomTexture, showInInventory: control.ShowInInventory);
             if (IsVisible(button)) buttons.Add(button);
         }

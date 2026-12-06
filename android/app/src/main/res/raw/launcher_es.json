@@ -1,4 +1,9 @@
 {
+  "一键更新": "Actualizar todo",
+  "更新中": "Actualizando",
+  "更新全部模组？": "¿Actualizar todos los mods?",
+  "将下载并安装以下 {count} 个模组的兼容更新。": "Se descargarán e instalarán actualizaciones compatibles para los siguientes {count} mods.",
+  "确认更新": "Confirmar actualización",
   "更多属性": "Más propiedades",
   "在游戏的自定义布局中选中控件，点「更多属性」即可调整。": "Selecciona un control en el editor del juego y toca «Más propiedades» para ajustarlo.",
   "删除所有记录": "Eliminar todos los registros",

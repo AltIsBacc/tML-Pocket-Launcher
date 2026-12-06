@@ -83,15 +83,9 @@ internal class MobileControlsSettings(val userData: File) {
                 }
                 supported.put(control)
             }
-            if (controls.length() > 0 && supported.length() == 0) {
-                presets.put(index, JSONObject.NULL)
-                if (index == profile.optInt("ActiveCustomPresetIndex", 0) &&
-                    profile.optString("ControlLayout").lowercase() in setOf("2", "custom")) {
-                    profile.put("ControlLayout", 1)
-                }
-            } else {
-                preset.put("Controls", supported)
-            }
+            // The gameplay loader repairs a retired-only preset in its original slot.
+            // Keep the original entries until then so an intentionally empty preset stays distinct.
+            if (supported.length() > 0) preset.put("Controls", supported)
         }
         return profile
     }

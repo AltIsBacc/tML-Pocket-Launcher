@@ -174,6 +174,8 @@ public sealed class ImportedGameCompatibility : IDisposable
                             (normW, normH) = AndroidDisplayResolution.Scale(normW, normH, renderPercent, cachedMinW, cachedMinH);
                         }
 
+                        // A selection applies to this window geometry and this game session.
+                        if (lastDisplayW > 0) AppContext.SetData("MobileLauncher.RenderResolution", null);
                         lastDisplayW = rawW;
                         lastDisplayH = rawH;
                         cachedScaledW = normW;
@@ -181,8 +183,8 @@ public sealed class ImportedGameCompatibility : IDisposable
                         fullscreenApplied = false;
                     }
 
-                    width = cachedScaledW;
-                    height = cachedScaledH;
+                    (width, height) = AppContext.GetData("MobileLauncher.RenderResolution") is ValueTuple<int, int> selected
+                        ? selected : (cachedScaledW, cachedScaledH);
                     fullscreen = true;
                 }
 
