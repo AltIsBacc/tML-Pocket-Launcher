@@ -56,6 +56,11 @@ object GameRuntime {
             setEnvironment("COREHOST_TRACE", "1")
         }
         setEnvironment("TML_ANDROID", "1")
+        val metrics = context.resources.displayMetrics
+        val landscapeHeight = minOf(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1)
+        val verticalDpi = if (metrics.heightPixels <= metrics.widthPixels) metrics.ydpi else metrics.xdpi
+        val dpi = verticalDpi.takeIf { it.isFinite() && it > 0 } ?: metrics.densityDpi.toFloat()
+        setEnvironment("TML_SCREEN_HEIGHT_CM", (landscapeHeight * 2.54f / dpi).toString())
         setEnvironment("TML_SERVER_HOST", prepared.assemblyPath)
         setEnvironment("TML_SERVER_CRYPTO", File(prepared.runtimeRoot, runtime.cryptoLibrary).absolutePath)
         val patchRepository = PatchRepository(File(context.filesDir, "patches"))
