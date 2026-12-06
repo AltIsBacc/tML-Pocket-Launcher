@@ -1082,9 +1082,9 @@ public partial class MobileMenuSystem : MobileSystem
 		editorInputBlocked = touchEditorView is TouchEditorView.ActionPicker or TouchEditorView.CopyPicker || presetPickerOpen;
 		bool modalBlocked = editorInputBlocked;
 		if (touchEditorView == TouchEditorView.Edit && !modalBlocked && SelectedCustomControl() is { } propertyOwner) {
-			Rectangle panel = CustomPropertyBounds(propertyOwner);
+			Rectangle panel = CustomPropertyBounds(propertyOwner, out float propertyScale);
 			if (pressed) {
-				propertyMoving = PropertyGrip(panel).Contains(pressPosition.ToPoint());
+				propertyMoving = PropertyGrip(panel, propertyScale).Contains(pressPosition.ToPoint());
 				propertyGrab = pressPosition - new Vector2(panel.X, panel.Y);
 			}
 			if (propertyMoving) {
@@ -1439,21 +1439,27 @@ public partial class MobileMenuSystem : MobileSystem
 	private Vector2 propertyGrab;
 	private bool propertyMoving;
 
-	private Rectangle CustomPropertyBounds(MobileCustomControl control)
+	private Rectangle CustomPropertyBounds(MobileCustomControl control) => CustomPropertyBounds(control, out _);
+
+	private Rectangle CustomPropertyBounds(MobileCustomControl control, out float s)
 	{
-		float s = layout.Scale;
-		int width = (int)(440 * s);
 		int rowsHeight = control.Launcher != null ? (control.Launcher.Type == "button" ? 156 : 108)
 			: control.Kind == MobileCustomControlKind.RadialMenu ? 284 : 156;
 		rowsHeight += 48; // Per-control inventory visibility.
 		if (ModNameKey(control) != null) rowsHeight += 48;
 		if (control.Appearance != null && control.Launcher == null) rowsHeight += 48;
-		int height = (int)((rowsHeight + 48) * s);
+		const int designWidth = 440;
+		int designHeight = rowsHeight + 48;
+		int gap = PropertyEdgeGap();
+		int availableWidth = Math.Max(1, PlayerInput.RealScreenWidth - 2 * gap);
+		int availableHeight = Math.Max(1, PlayerInput.RealScreenHeight - 2 * gap);
+		s = Math.Min(layout.Scale, Math.Min(availableWidth / (float)designWidth, availableHeight / (float)designHeight));
+		int width = Math.Clamp((int)(designWidth * s), 1, availableWidth);
+		int height = Math.Clamp((int)(designHeight * s), 1, availableHeight);
 		float radius = CustomControlRadius(control) * (control.Kind == MobileCustomControlKind.RadialMenu ? 2.8f : 1f);
 		Vector2 center = MobileJoystickLayout.GetCustomControlCenter(control, PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight, radius);
 		float cx = center.X;
 		float cy = center.Y;
-		int gap = PropertyEdgeGap();
 		if (propertyPosition is Vector2 location) {
 			int travelX = Math.Max(0, PlayerInput.RealScreenWidth - width - 2 * gap);
 			int travelY = Math.Max(0, PlayerInput.RealScreenHeight - height - 2 * gap);
@@ -1465,16 +1471,20 @@ public partial class MobileMenuSystem : MobileSystem
 		return new Rectangle(left, top, width, height);
 	}
 
-	private Rectangle PropertyAt(Rectangle panel, float x, float y, float width, float height) => new(
-		panel.X + (int)(x * layout.Scale), panel.Y + (int)(y * layout.Scale),
-		Math.Max(1, (int)(width * layout.Scale)), Math.Max(1, (int)(height * layout.Scale)));
+	private Rectangle PropertyAt(Rectangle panel, float x, float y, float width, float height)
+		=> PropertyAt(panel, x, y, width, height, layout.Scale);
 
-	private int PropertyEdgeGap() => Math.Max(4, (int)(8 * layout.Scale));
+	private static Rectangle PropertyAt(Rectangle panel, float x, float y, float width, float height, float scale) => new(
+		panel.X + (int)(x * scale), panel.Y + (int)(y * scale),
+		Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
 
-	private Rectangle PropertyGrip(Rectangle panel) => PropertyAt(panel, 10, 8, 88, 46);
+	private int PropertyEdgeGap() => Math.Min(Math.Max(4, (int)(8 * layout.Scale)),
+		Math.Max(0, (Math.Min(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight) - 1) / 2));
 
-	private Rectangle CustomSizeSlider(Rectangle panel)
-		=> PropertyAt(panel, 218, 22, 198, 20);
+	private static Rectangle PropertyGrip(Rectangle panel, float scale) => PropertyAt(panel, 10, 8, 88, 46, scale);
+
+	private static Rectangle CustomSizeSlider(Rectangle panel, float scale)
+		=> PropertyAt(panel, 218, 22, 198, 20, scale);
 
 	private static float CustomControlRadius(MobileCustomControl control)
 		=> MobileJoystickLayout.GetCustomControlRadius(control, MobileJoystickLayout.GetControlScale(
@@ -1502,14 +1512,22 @@ public partial class MobileMenuSystem : MobileSystem
 	{
 		MobileCustomControl control = SelectedCustomControl();
 		if (control == null || touchEditorView != TouchEditorView.Edit) return;
-		Rectangle panel = CustomPropertyBounds(control);
+		Rectangle panel = CustomPropertyBounds(control, out float propertyScale);
+		var normalLayout = layout;
+		layout = new MobileMenuLayout(normalLayout, propertyScale);
+		try { DrawCustomPropertyPanel(sb, width, height, control, panel); }
+		finally { layout = normalLayout; }
+	}
+
+	private void DrawCustomPropertyPanel(SpriteBatch sb, int width, int height, MobileCustomControl control, Rectangle panel)
+	{
 		DrawEditorPanel(sb, panel);
 		DrawEditorSurface(sb, PropertyAt(panel, 10, 8, 420, 46), true);
-		Rectangle grip = PropertyGrip(panel);
+		Rectangle grip = PropertyGrip(panel, layout.Scale);
 		DrawEditorSurface(sb, grip, propertyMoving);
 		NativeControlTheme.Glyph(sb, "Hand", new Vector2(grip.Center.X, grip.Center.Y), 28 * layout.Scale, Color.White);
 		Label(sb, T("SizeLabel"), PropertyAt(panel, 108, 8, 100, 46), .68f);
-		Rectangle track = CustomSizeSlider(panel);
+		Rectangle track = CustomSizeSlider(panel, layout.Scale);
 		float amount = (control.Size - MobileCustomControls.MinimumSize) / (MobileCustomControls.MaximumSize - MobileCustomControls.MinimumSize);
 		Rectangle rail = new(track.X, track.Center.Y - (int)(7 * layout.Scale), track.Width, (int)(14 * layout.Scale));
 		MobileMenuFrame.Draw(sb, Texture("EditorSliderTrack"), rail, Color.White, layout.Scale, 6);
@@ -1681,8 +1699,8 @@ public partial class MobileMenuSystem : MobileSystem
 					}
 				}
 			}
-			Rectangle panel = CustomPropertyBounds(selected);
-			Rectangle sizeTrack = CustomSizeSlider(panel);
+			Rectangle panel = CustomPropertyBounds(selected, out float propertyScale);
+			Rectangle sizeTrack = CustomSizeSlider(panel, propertyScale);
 			if (!editorSizing && pressed && !consumed && sizeTrack.Contains(pressPosition.ToPoint())) {
 				editorSizing = true;
 				editorGestureChanged = false;
