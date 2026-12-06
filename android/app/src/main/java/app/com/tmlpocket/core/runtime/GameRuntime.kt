@@ -352,8 +352,12 @@ object GameRuntime {
                 for (library in staged.backend.requiredLibraries) {
                     System.load(File(staged.libraryDirectory, library).absolutePath)
                 }
-                if (preferences.optString("vulkanDriver", "system") == "turnip" && TurnipDriver.enable(context)) {
-                    setEnvironment("TML_PERF_SWAPPY", "0")
+                if (preferences.optString("vulkanDriver", "system") == "turnip") {
+                    // Turnip reads TU_DEBUG during its first Vulkan instance, including the driver probe.
+                    // UBWC causes intermittent tiled frames with DXVK on Adreno 740.
+                    val options = System.getenv("TU_DEBUG").orEmpty().split(',').filter { it.isNotBlank() }
+                    setEnvironment("TU_DEBUG", (options + "noubwc").distinct().joinToString(","))
+                    if (TurnipDriver.enable(context)) setEnvironment("TML_PERF_SWAPPY", "0")
                 }
             }
             RendererLaunchEnvironment.forRenderer(staged).forEach { (name, value) ->
