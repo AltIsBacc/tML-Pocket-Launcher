@@ -122,16 +122,7 @@ public partial class MobileInventorySystem
 		}
 		RefreshCraftingRecipes();
 		if (!itemDetailsSource.HasValue) {
-			// A new press on a populated cell selects the recipe beneath the panel.
-			// A gesture that already started on the panel stays with the panel.
-			if (recipeDetailsOpen && !recipeDetailsDragging && pointerPressed && !used
-				&& !craftingCategoryOpen && Hover(recipeDetailsBounds)) {
-				for (int cell = 0; cell < CraftPageSize && recipeStart + cell < craftingRecipes.Count; cell++) {
-					if (!Hover(layout.Recipe(cell))) continue;
-					CloseRecipeDetails();
-					break;
-				}
-			}
+			YieldDetailsToCraftRecipe();
 			ReadRecipeDetailsPointer();
 		}
 		for (int cell = 0; cell < CraftPageSize; cell++) {
@@ -188,6 +179,18 @@ public partial class MobileInventorySystem
 			InventoryButtonSurface(r, "Tool", Color.White);
 			if (!DrawElement(r, Color.White, "Category" + i)) DrawCraftCategoryGlyph(i, r, Color.White);
 			Tooltip(r, CraftCategoryName(i));
+		}
+	}
+
+	private void YieldDetailsToCraftRecipe()
+	{
+		// Only a new press on a populated recipe cell can bypass the panel.
+		if (!recipeDetailsOpen || recipeDetailsDragging || !pointerPressed || used
+			|| craftingCategoryOpen || !Hover(recipeDetailsBounds)) return;
+		for (int cell = 0; cell < CraftPageSize && recipeStart + cell < craftingRecipes.Count; cell++) {
+			if (!Hover(layout.Recipe(cell))) continue;
+			CloseRecipeDetails();
+			return;
 		}
 	}
 

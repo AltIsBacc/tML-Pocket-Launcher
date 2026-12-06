@@ -82,6 +82,16 @@ public partial class MobileInventorySystem
 		recipeDetailsExpires = InventoryUiTick + 300;
 	}
 
+	private void ReadItemDetailsPointer()
+	{
+		// Item details are handled before the crafting draw. Use the recipe page
+		// already on screen to decide whether to leave this press for crafting.
+		if (rightPage == 0 && display.Owner == null && !MobileShop && !Main.InReforgeMenu
+			&& !guideSession && MobileInventoryNative.CanCraft)
+			YieldDetailsToCraftRecipe();
+		ReadRecipeDetailsPointer();
+	}
+
 	private void ReadRecipeDetailsPointer()
 	{
 		if (!recipeDetailsOpen) return;
