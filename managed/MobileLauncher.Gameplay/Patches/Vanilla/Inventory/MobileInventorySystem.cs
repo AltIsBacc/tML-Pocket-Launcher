@@ -339,7 +339,7 @@ public partial class MobileInventorySystem : MobileSystem
 		if (!toolsBlockFrame && TrashPanelVisible && TrashPanelBounds.Contains(pointer.ToPoint()))
 			toolsBlockFrame = true;
 		if (pointerPressed) heldHint = null;
-		if (itemDetailsSource.HasValue) ReadRecipeDetailsPointer();
+		if (itemDetailsSource.HasValue) ReadItemDetailsPointer();
 		visibilityTicks.Clear();
 		DrawNavigation();
 		if (!editorRendering && !Main.playerInventory) return;
