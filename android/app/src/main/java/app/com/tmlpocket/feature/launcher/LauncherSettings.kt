@@ -113,6 +113,9 @@ class LauncherSettings(private val context: Context) {
                 "customResolutionWidth" -> require(value is Number && value.toInt() in MIN_CUSTOM_RESOLUTION_WIDTH..MAX_CUSTOM_RESOLUTION_WIDTH)
                 "customResolutionHeight" -> require(value is Number && value.toInt() in MIN_CUSTOM_RESOLUTION_HEIGHT..MAX_CUSTOM_RESOLUTION_HEIGHT)
                 "managedMemoryMode" -> require(value in listOf("default", "balanced", "aggressive"))
+                "managedHeapLimitMiB" -> require(
+                    value is Number && (value.toInt() == 0 || value.toInt() in MIN_MANAGED_HEAP_LIMIT_MIB..MAX_MANAGED_HEAP_LIMIT_MIB),
+                )
                 "background" -> require(value in listOf("none", "diy", "custom", "video"))
                 "backgroundTint" ->
                     require(value is String && Regex("^#[0-9a-fA-F]{6}$").matches(value))
@@ -144,7 +147,7 @@ class LauncherSettings(private val context: Context) {
                 else -> error("不支持的设置项：$key")
             }
             val normalized = when (key) {
-                "renderResolutionPercent", "customResolutionWidth", "customResolutionHeight" -> (value as Number).toInt()
+                "renderResolutionPercent", "customResolutionWidth", "customResolutionHeight", "managedHeapLimitMiB" -> (value as Number).toInt()
                 else -> value
             }
             result.put(key, normalized)
@@ -218,6 +221,8 @@ class LauncherSettings(private val context: Context) {
         const val MAX_CUSTOM_RESOLUTION_HEIGHT = 2160
         const val MIN_RENDER_RESOLUTION_PERCENT = 50
         const val MAX_RENDER_RESOLUTION_PERCENT = 100
+        const val MIN_MANAGED_HEAP_LIMIT_MIB = 512
+        const val MAX_MANAGED_HEAP_LIMIT_MIB = 12288
         val PERFORMANCE_PROFILES = listOf("power-saving", "balanced", "high", "max")
         private val FRAME_RATE_CAPS = setOf(60, 120, 0)
 
@@ -241,7 +246,7 @@ class LauncherSettings(private val context: Context) {
             "fna3dSdl", "rendererPlugin", "renderResolutionPercent", "fixed1080p",
             "customResolutionEnabled", "customResolutionWidth", "customResolutionHeight",
             "gameFrameRateCap", "highRefreshRate", "vulkanDiagnostics",
-            "glesDiscardTargets", "textureMemorySaving", "textureOriginalsOnDisk", "managedMemoryMode",
+            "glesDiscardTargets", "textureMemorySaving", "textureOriginalsOnDisk", "managedMemoryMode", "managedHeapLimitMiB",
             "dotnetRuntime", "cpuScheduling", "performanceProfile", "launchArguments", "autoBackup", "controlTextureSource",
         )
     }
