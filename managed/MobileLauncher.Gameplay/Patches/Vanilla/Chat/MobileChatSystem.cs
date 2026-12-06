@@ -215,9 +215,27 @@ public sealed class MobileChatSystem : MobileSystem
 		return false;
 	}
 
+	private static bool DrawsMobileChat => Enabled && (!Main.ingameOptionsWindow || MobileMenuSystem.DrawingEditorHud) && !Main.inFancyUI;
+
+	internal static bool TryGetClosedHistoryBounds(Rectangle screen, out Rectangle bounds)
+	{
+		bounds = default;
+		if (instance == null || instance.open || !DrawsMobileChat) return false;
+		var chatLayout = new MobileChatLayout(screen.Width, screen.Height);
+		instance.PrepareHistory(chatLayout, Now);
+		int rows = Math.Min(instance.historyLines.Count, chatLayout.VisibleHistoryLines);
+		if (rows == 0) return false;
+
+		// Reserve the occupied rows, not the entire history panel. Include the text outline.
+		Rectangle history = chatLayout.History;
+		int top = Math.Max(history.Top, (int)MathF.Floor(history.Bottom - rows * chatLayout.HistoryLineHeight) - 2);
+		bounds = Rectangle.Intersect(new Rectangle(history.X, top, history.Width, history.Bottom - top), screen);
+		return bounds.Width > 0 && bounds.Height > 0;
+	}
+
 	private void DrawChat(On_Main.orig_DrawPlayerChat orig, Main self)
 	{
-		if (!Enabled || Main.ingameOptionsWindow && !MobileMenuSystem.DrawingEditorHud || Main.inFancyUI) { orig(self); return; }
+		if (!DrawsMobileChat) { orig(self); return; }
 		bool hasVisibleHistory = open || (messages.Count > 0 && Now - messages[0].Time <= 10);
 		if (!open && !emotes && !hasVisibleHistory && !Main.drawingPlayerChat) return;
 		layout = new(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
@@ -268,24 +286,28 @@ public sealed class MobileChatSystem : MobileSystem
 			Main.drawingPlayerChat ? Color.White : new Color(190, 190, 190), scale);
 	}
 
-	private void DrawHistory()
+	private void PrepareHistory(MobileChatLayout chatLayout, double now)
 	{
-		float scale = .85f * layout.Scale;
-		int limit = Math.Max(1, (int)(layout.History.Width / scale));
-		List<TextSnippet[]> lines = historyLines;
-		lines.Clear();
-		double now = Now;
+		int limit = Math.Max(1, (int)(chatLayout.History.Width / (.85f * chatLayout.Scale)));
+		historyLines.Clear();
 		foreach (Message message in messages) {
 			if (!open && now - message.Time > 10) break;
 			if (message.Lines == null || message.Width != limit) { message.Width = limit; message.Lines = Wrap(message.Text, message.Color, limit); }
-			for (int i = message.Lines.Count - 1; i >= 0; i--) lines.Add(message.Lines[i]);
+			for (int i = message.Lines.Count - 1; i >= 0; i--) historyLines.Add(message.Lines[i]);
 		}
+	}
+
+	private void DrawHistory()
+	{
+		float scale = .85f * layout.Scale;
+		PrepareHistory(layout, Now);
+		List<TextSnippet[]> lines = historyLines;
 		if (lines.Count == 0) {
 			offset = 0;
 			return;
 		}
-		float lineHeight = 21 * layout.Scale;
-		int visible = Math.Max(1, (int)(layout.History.Height / lineHeight));
+		float lineHeight = layout.HistoryLineHeight;
+		int visible = layout.VisibleHistoryLines;
 		offset = Math.Clamp(offset, 0, Math.Max(0, lines.Count - visible));
 		Rectangle savedScissor = Main.instance.GraphicsDevice.ScissorRectangle;
 		Main.spriteBatch.End();
