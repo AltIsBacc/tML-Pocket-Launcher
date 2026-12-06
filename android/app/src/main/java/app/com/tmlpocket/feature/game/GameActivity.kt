@@ -63,6 +63,9 @@ class GameActivity : SDLActivity() {
     private var toolsOverlay: GameToolsOverlay? = null
     private var startupView: View? = null
     private var startupStatusText: TextView? = null
+    private var startupProgressBar: ProgressBar? = null
+    private var startupPercentText: TextView? = null
+    private var startupLastPercent = 45
     private var noticeBanner: GameNoticeView? = null
     private val hideNoticeBanner = Runnable { noticeBanner?.visibility = View.GONE }
     private val startupHistory = ArrayDeque<String>()
@@ -71,6 +74,7 @@ class GameActivity : SDLActivity() {
     @Volatile private var startupVisible = true
     private var crashSession: String? = null
     @Volatile private var failed = false
+    @Volatile private var userRequestedExit = false
     private var bridgeAttached = false
     private var activityResumed = false
     // UI-thread state. A managed Disable can be an acknowledgement of a user dismissal.
@@ -107,7 +111,7 @@ class GameActivity : SDLActivity() {
                 .onFailure { Log.e(TAG, "Could not initialize game crash journal", it) }
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
-                GameCrashReports.failed(this, session, failure)
+                if (!userRequestedExit) GameCrashReports.failed(this, session, failure)
                 if (previous != null) previous.uncaughtException(thread, failure)
                 else Process.killProcess(Process.myPid())
             }
@@ -147,28 +151,86 @@ class GameActivity : SDLActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val density = resources.displayMetrics.density
             val padH = (24 * density).roundToInt()
-            val padTop = (16 * density).roundToInt()
-            val label = TextView(this).apply {
-                setTextColor(0xFFE6ECDF.toInt())
-                textSize = 14f
+            val padTop = (10 * density).roundToInt()
+            val danceSize = (156 * density).roundToInt()
+            val barWidth = (300 * density).roundToInt()
+            val spriteSheet = runCatching {
+                android.graphics.BitmapFactory.decodeResource(resources, R.drawable.loading_anime_dance)
+            }.getOrNull()
+            val danceView = object : View(this) {
+                private var frame = 0
+                private val src = Rect()
+                private val dst = Rect()
+                private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+                private val ticker = object : Runnable {
+                    override fun run() {
+                        if (!isAttachedToWindow) return
+                        frame = (frame + 1) % 8
+                        invalidate()
+                        postDelayed(this, 145L)
+                    }
+                }
+                override fun onAttachedToWindow() {
+                    super.onAttachedToWindow()
+                    if (spriteSheet != null) postDelayed(ticker, 145L)
+                }
+                override fun onDetachedFromWindow() {
+                    removeCallbacks(ticker)
+                    super.onDetachedFromWindow()
+                }
+                override fun onDraw(canvas: android.graphics.Canvas) {
+                    val bmp = spriteSheet ?: return
+                    val cw = bmp.width / 4
+                    val ch = bmp.height / 2
+                    val col = frame % 4
+                    val row = frame / 4
+                    src.set(col * cw, row * ch, (col + 1) * cw, (row + 1) * ch)
+                    dst.set(0, 0, width, height)
+                    canvas.drawBitmap(bmp, src, dst, paint)
+                }
+            }
+            val title = TextView(this).apply {
+                text = "TML Pocket Loading..."
+                setTextColor(0xFFF6F7FB.toInt())
+                textSize = 20f
+                setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = Gravity.CENTER
-                maxLines = 3
+                setPadding(padH, padTop, padH, padTop)
+            }
+            val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = startupLastPercent
+                progressTintList = android.content.res.ColorStateList.valueOf(0xFFFF8EC7.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF232A42.toInt())
+            }
+            val percentLabel = TextView(this).apply {
+                text = "$startupLastPercent%"
+                setTextColor(0xFFFFCBE5.toInt())
+                textSize = 13f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(padH, (6 * density).roundToInt(), padH, 0)
+            }
+            val label = TextView(this).apply {
+                setTextColor(0xFFA6B2D1.toInt())
+                textSize = 12f
+                gravity = Gravity.CENTER
+                maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(padH, padTop, padH, 0)
+                setPadding(padH, (4 * density).roundToInt(), padH, 0)
             }
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setBackgroundColor(0xFF0C1419.toInt())
-                addView(
-                    ProgressBar(this@GameActivity),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-                )
-                addView(
-                    label,
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-                )
+                setBackgroundColor(0xFF0E1322.toInt())
+                addView(danceView, LinearLayout.LayoutParams(danceSize, danceSize))
+                addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(progressBar, LinearLayout.LayoutParams(barWidth, (10 * density).roundToInt()))
+                addView(percentLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
+            startupProgressBar = progressBar
+            startupPercentText = percentLabel
             startupStatusText = label
             startupView = container
             addContentView(
@@ -177,7 +239,7 @@ class GameActivity : SDLActivity() {
             )
         }
         val strings = launcherSettings.localizedContext(preferences)
-        updateStartupStatus(strings.getString(R.string.launch_prepare), -1)
+        updateStartupStatus(strings.getString(R.string.launch_prepare), 45)
         AndroidBridge.attach(this)
         bridgeAttached = true
         AndroidBridge.setStartupLoading(true)
@@ -320,9 +382,22 @@ class GameActivity : SDLActivity() {
         if (isFinishing || isDestroyed || !startupVisible) return
         recordStartupDetail(detail)
         overlay?.recordDetail(detail)
-        val status = if (progressPercent in 0..99) "$detail ($progressPercent%)" else detail
-        startupStatusText?.text = status
-        launchProgress?.send(0, Bundle().apply { putString("detail", status) })
+        val effectivePercent = if (progressPercent in 0..100) {
+            startupLastPercent = maxOf(startupLastPercent, progressPercent)
+            startupLastPercent
+        } else {
+            -1
+        }
+        startupProgressBar?.progress = startupLastPercent
+        startupPercentText?.text = "$startupLastPercent%"
+        startupStatusText?.text = detail
+        launchProgress?.send(
+            0,
+            Bundle().apply {
+                putString("detail", detail)
+                if (effectivePercent >= 0) putInt("progress", effectivePercent)
+            },
+        )
     }
 
     private fun recordStartupDetail(detail: String) {
@@ -337,10 +412,17 @@ class GameActivity : SDLActivity() {
         crashSession?.let { GameCrashReports.stage(this, it, detail) }
     }
 
+    fun recordUserExit() {
+        userRequestedExit = true
+        crashSession?.let { GameCrashReports.userExit(this, it) }
+    }
+
     private fun removeStartupView() {
         (startupView?.parent as? ViewGroup)?.removeView(startupView)
         startupView = null
         startupStatusText = null
+        startupProgressBar = null
+        startupPercentText = null
     }
 
     fun hideStartupStatus() {
@@ -349,8 +431,8 @@ class GameActivity : SDLActivity() {
         removeStartupView()
         if (bridgeAttached) AndroidBridge.setStartupLoading(false)
         updateGameWindowVisibility()
-        launchProgress?.send(RESULT_FIRST_FRAME, null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setTranslucent(false)
+        window.decorView.post { launchProgress?.send(RESULT_FIRST_FRAME, null) }
     }
 
     // Move only the SDL surface offscreen while the translucent activity shows launcher progress.
@@ -531,9 +613,16 @@ class GameActivity : SDLActivity() {
                 getArguments() +
                     (intent.getStringArrayExtra("launcherArguments") ?: emptyArray()),
             )
-            check(!startupVisible) { LauncherSettings(this).localizedContext().getString(R.string.game_exit_before_first_frame, latestDetail) }
+            if (!userRequestedExit) {
+                check(!startupVisible) { LauncherSettings(this).localizedContext().getString(R.string.game_exit_before_first_frame, latestDetail) }
+            }
             crashSession?.let { GameCrashReports.normalExit(this, it) }
         } catch (failure: Throwable) {
+            if (userRequestedExit) {
+                Log.i(TAG, "Ignoring shutdown exception after user-requested game exit", failure)
+                crashSession?.let { GameCrashReports.normalExit(this, it) }
+                return
+            }
             failed = true
             crashSession?.let { GameCrashReports.failed(this, it, failure) }
             Log.e(TAG, "Game launch failed", failure)
