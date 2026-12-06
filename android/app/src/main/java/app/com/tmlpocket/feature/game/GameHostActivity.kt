@@ -156,6 +156,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     private val gameImeRequested get() = gameIme == GameIme.REQUESTED || gameIme == GameIme.MANUAL
     private var lastGameImeVisible: Boolean? = null
     private var highRefreshRateEnabled: Boolean? = null
+    private var cachedGameFrameRateCap: Int? = null
     private val editorRejoin = object : BroadcastReceiver() {
         override fun onReceive(context: Context, request: Intent) {
             if (isFinishing || failed || !bridgeAttached) return
@@ -610,8 +611,9 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         if (hasFocus) {
             if (!sdlLoadFailed()) sdlSurface()?.visibility = View.VISIBLE
             enterImmersiveMode()
-            val wantHighRefresh = highRefreshRateEnabled ?: LauncherSettings(this).read().optBoolean("highRefreshRate", true).also {
-                highRefreshRateEnabled = it
+            val wantHighRefresh = highRefreshRateEnabled ?: LauncherSettings(this).read().let { prefs ->
+                cachedGameFrameRateCap = prefs.optInt("gameFrameRateCap", 60)
+                prefs.optBoolean("highRefreshRate", true).also { highRefreshRateEnabled = it }
             }
             if (sdlSurface() != null && wantHighRefresh) requestHighRefresh()
             overlay?.takeIf { it.interactive }?.requestFocus()
@@ -624,8 +626,26 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         runCatching {
             val display = windowManager.defaultDisplay
             val current = display.mode
-            val best = display.supportedModes.filter { it.physicalWidth == current.physicalWidth &&
-                it.physicalHeight == current.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+            val sameResolution = display.supportedModes.filter {
+                it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+            }
+            val frameCap = cachedGameFrameRateCap ?: LauncherSettings(this).read().optInt("gameFrameRateCap", 60).also {
+                cachedGameFrameRateCap = it
+            }
+            // Prefer the display refresh mode matching the active game FPS cap (e.g. 120 Hz on a
+            // 144 Hz panel) to avoid 144/120 VSync judder and unnecessary display/compositor power.
+            val best = if (frameCap > 0) {
+                val targetHz = frameCap.toFloat()
+                sameResolution.filter { kotlin.math.abs(it.refreshRate - targetHz) <= 1.5f }
+                    .minByOrNull { kotlin.math.abs(it.refreshRate - targetHz) }
+                    ?: sameResolution.filter {
+                        val ratio = it.refreshRate / targetHz
+                        ratio >= 1.9f && kotlin.math.abs(ratio - ratio.roundToInt()) <= 0.05f
+                    }.minByOrNull { it.refreshRate }
+                    ?: sameResolution.maxByOrNull { it.refreshRate }
+            } else {
+                sameResolution.maxByOrNull { it.refreshRate }
+            } ?: return
             val params = window.attributes
             if (params.preferredDisplayModeId != best.modeId || params.preferredRefreshRate != best.refreshRate) {
                 params.preferredDisplayModeId = best.modeId
@@ -637,7 +657,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
                 surface.setFrameRate(best.refreshRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS)
             else if (surface.isValid && Build.VERSION.SDK_INT >= 30)
                 surface.setFrameRate(best.refreshRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-            Log.i(TAG, "Game display requested=${best.refreshRate} Hz observed=${display.refreshRate} Hz")
+            Log.i(TAG, "Game display requested=${best.refreshRate} Hz (cap=$frameCap) observed=${display.refreshRate} Hz")
         }.onFailure { Log.w(TAG, "Game refresh rate request failed", it) }
     }
 

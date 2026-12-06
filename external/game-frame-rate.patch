@@ -134,14 +134,98 @@ index b2b1593..85cb6b7 100644
                  firstFrame.AfterPresent(() => null);
              }
 diff --git a/Performance/AdpfPatch.cs b/Performance/AdpfPatch.cs
-index ceeb14f..1f207e3 100644
 --- a/Performance/AdpfPatch.cs
 +++ b/Performance/AdpfPatch.cs
-@@ -150,6 +150,7 @@ public static class AdpfPatch
-         // Report every 8th frame (smoothed EMA), or early after at least 4 frames on a sustained spike
-         // (>=85% of budget, capped at 14 ms), capping synchronous Binder IPC frequency during heavy fights.
-         int targetFps = FrameRate.Patcher.ActiveTargetFps;
+@@ -19,8 +19,8 @@
+ /// </summary>
+ public static class AdpfPatch
+ {
+-    private const int ReportCadenceFrames = 8;
+-    private const int MinSpikeReportGapFrames = 4;
++    private const int ReportCadenceFrames = 2;
++    private const int MinSpikeReportGapFrames = 2;
+     private const long SpikeThresholdNanos = 14_000_000L;
+     private const string ThermalPressureKey = "MobileLauncher.ThermalPressure";
+ 
+@@ -41,6 +41,9 @@
+     private static int _loadingDepth;
+     private static int _framesSinceReport;
+     private static long _smoothedWorkNanos;
++    private static long _windowMaxWorkNanos;
++    private static long _lastPresentTimestamp;
++    private static bool _missedDeadlineInWindow;
+ 
+     public static AndroidThermalPressure CurrentThermalPressure =>
+         _bridge?.GetThermalPressure() ?? AndroidThermalPressure.Normal;
+@@ -81,6 +84,9 @@
+                 _frameTimingEnabled = frameTimingEnabled;
+                 _framesSinceReport = 0;
+                 _smoothedWorkNanos = 0;
++                _windowMaxWorkNanos = 0;
++                _lastPresentTimestamp = 0;
++                _missedDeadlineInWindow = false;
+                 _frameWorkStartTimestamp = 0;
+                 _loadingDepth = 0;
+                 Hooks.AddRange(createdHooks);
+@@ -137,29 +143,53 @@
+             return;
+         }
+ 
+-        long elapsedTicks = Stopwatch.GetTimestamp() - start;
++        long now = Stopwatch.GetTimestamp();
++        long elapsedTicks = now - start;
+         if (elapsedTicks <= 0)
+         {
+             return;
+         }
+ 
++        int targetFps = FrameRate.Patcher.ActiveTargetFps;
 +        if (targetFps == 0) targetFps = 120; // Retain the high-refresh CPU work budget for uncapped rendering.
-         long targetNanos = (1_000_000_000L + targetFps / 2) / targetFps;
-         long spikeThresholdNanos = Math.Min(SpikeThresholdNanos, targetNanos * 85 / 100);
++        long targetNanos = (1_000_000_000L + targetFps / 2) / targetFps;
++        if (_lastPresentTimestamp > 0)
++        {
++            long presentDeltaNanos = (long)((double)(now - _lastPresentTimestamp) * 1_000_000_000.0 / Stopwatch.Frequency);
++            if (presentDeltaNanos > (targetNanos * 118) / 100 && presentDeltaNanos < 100_000_000L)
++            {
++                _missedDeadlineInWindow = true;
++            }
++        }
++        _lastPresentTimestamp = now;
++
+         long actualNanos = (long)((double)elapsedTicks * 1_000_000_000.0 / Stopwatch.Frequency);
+         long smoothedNanos = UpdateSmoothedWorkNanos(_smoothedWorkNanos, actualNanos);
+         _smoothedWorkNanos = smoothedNanos;
++        if (actualNanos > _windowMaxWorkNanos)
++        {
++            _windowMaxWorkNanos = actualNanos;
++        }
+ 
+-        // Report every 8th frame (smoothed EMA), or early after at least 4 frames on a sustained spike
+-        // (>=85% of budget, capped at 14 ms), capping synchronous Binder IPC frequency during heavy fights.
+-        int targetFps = FrameRate.Patcher.ActiveTargetFps;
+-        long targetNanos = (1_000_000_000L + targetFps / 2) / targetFps;
+-        long spikeThresholdNanos = Math.Min(SpikeThresholdNanos, targetNanos * 85 / 100);
++        // Report every 2nd frame (~16.67 ms at 120 FPS, matching HintSessionPreferredRate) using
++        // window-peak + deadline-miss feedback so PowerHAL sizes prime clocks for 60 Hz sim ticks.
++        long reportedNanos = Math.Max(smoothedNanos, (_windowMaxWorkNanos * 95) / 100);
++        if (_missedDeadlineInWindow)
++        {
++            long missFloorNanos = (targetNanos * 112) / 100;
++            if (reportedNanos < missFloorNanos) reportedNanos = missFloorNanos;
++        }
++        long spikeThresholdNanos = Math.Min(SpikeThresholdNanos, targetNanos * 90 / 100);
          int frames = ++_framesSinceReport;
+-        if (frames < MinSpikeReportGapFrames || (frames < ReportCadenceFrames && smoothedNanos < spikeThresholdNanos))
++        if (frames < MinSpikeReportGapFrames || (frames < ReportCadenceFrames && reportedNanos < spikeThresholdNanos))
+         {
+             return;
+         }
+ 
+-        bridge.ReportFrameWorkDuration(targetNanos, smoothedNanos);
++        bridge.ReportFrameWorkDuration(targetNanos, reportedNanos);
+         _framesSinceReport = 0;
++        _windowMaxWorkNanos = 0;
++        _missedDeadlineInWindow = false;
+     }
+ 
+     internal static long UpdateSmoothedWorkNanos(long currentEma, long sampleNanos)

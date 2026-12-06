@@ -16,10 +16,13 @@ import android.os.Looper
 import android.os.PerformanceHintManager
 import android.os.PowerManager
 import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import android.view.KeyEvent
 import app.com.tmlpocket.feature.game.DiscordPresence
 import app.com.tmlpocket.feature.game.GameHostActivity
+import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 
@@ -84,12 +87,14 @@ object AndroidBridge {
             memorySamplePending = true
             memoryWorker.execute {
                 try {
-                    val memory = Debug.MemoryInfo()
-                    Debug.getMemoryInfo(memory)
-                    processPssKiB = memory.totalPss
+                    processPssKiB = readProcessRssKiB() ?: run {
+                        val memory = Debug.MemoryInfo()
+                        Debug.getMemoryInfo(memory)
+                        memory.totalPss
+                    }
                 } catch (error: RuntimeException) {
                     processPssKiB = 0
-                    android.util.Log.w(STATUS_TAG, "Could not sample game process PSS", error)
+                    android.util.Log.w(STATUS_TAG, "Could not sample game process memory", error)
                 } finally {
                     memorySamplePending = false
                 }
@@ -97,6 +102,15 @@ object AndroidBridge {
         }
         return processPssKiB
     }
+
+    /** Reads resident memory from /proc/self/statm without triggering a kernel smaps mmap_lock walk. */
+    private fun readProcessRssKiB(): Int? = runCatching {
+        val parts = File("/proc/self/statm").readText().trim().split(Regex("\\s+"))
+        val residentPages = parts.getOrNull(1)?.toLongOrNull() ?: return@runCatching null
+        if (residentPages <= 0L) return@runCatching null
+        val pageSizeBytes = Os.sysconf(OsConstants._SC_PAGESIZE).takeIf { it > 0L } ?: 4096L
+        ((residentPages * pageSizeBytes) / 1024L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+    }.getOrNull()
 
     @Volatile private var activityReference: WeakReference<Activity>? = null
     private val mainHandler = Handler(Looper.getMainLooper())

@@ -1,22 +1,23 @@
 <Project>
-  <!-- Apply the launcher's frame settings to a generated copy of the pinned upstream sources. -->
+  <!-- Apply the launcher's frame and performance settings to generated copies of the pinned upstream sources. -->
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'MobileLauncher.Patches'">
     <FrameCapSourceDirectory>$(IntermediateOutputPath)frame-cap/</FrameCapSourceDirectory>
     <FrameCapPatch>$(MSBuildThisFileDirectory)game-frame-rate.patch</FrameCapPatch>
+    <MobilePerfTuningPatch>$(MSBuildThisFileDirectory)mobile-perf-tuning.patch</MobilePerfTuningPatch>
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'MobileLauncher.Patches'">
-    <FrameCapSource Include="FrameRate/Patcher.cs;PatchSession.cs;Performance/AdpfPatch.cs" />
+    <FrameCapSource Include="FrameRate/Patcher.cs;PatchSession.cs;Performance/AdpfPatch.cs;Performance/LightingBudgetPatch.cs;Performance/ParallelAndLockPatch.cs;Performance/SpriteBatchFastPathPatch.cs" />
     <Compile Remove="@(FrameCapSource)" />
     <Compile Include="@(FrameCapSource->'$(FrameCapSourceDirectory)%(Identity)')" />
   </ItemGroup>
   <Target Name="ApplyGameFrameRateCapPatch" BeforeTargets="CoreCompile"
           Condition="'$(MSBuildProjectName)' == 'MobileLauncher.Patches'"
-          Inputs="@(FrameCapSource);$(FrameCapPatch);$(MSBuildThisFileFullPath)"
+          Inputs="@(FrameCapSource);$(FrameCapPatch);$(MobilePerfTuningPatch);$(MSBuildThisFileFullPath)"
           Outputs="$(FrameCapSourceDirectory)applied.stamp;@(FrameCapSource->'$(FrameCapSourceDirectory)%(Identity)')">
     <Copy SourceFiles="@(FrameCapSource)"
           DestinationFiles="@(FrameCapSource->'$(FrameCapSourceDirectory)%(Identity)')" />
     <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
-          Command="git apply --no-index --ignore-space-change --directory=&quot;$(FrameCapSourceDirectory.Replace('\', '/'))&quot; &quot;$(FrameCapPatch)&quot;" />
+          Command="git apply --no-index --ignore-space-change --directory=&quot;$(FrameCapSourceDirectory.Replace('\', '/'))&quot; &quot;$(FrameCapPatch)&quot; &quot;$(MobilePerfTuningPatch)&quot;" />
     <Touch Files="$(FrameCapSourceDirectory)applied.stamp" AlwaysCreate="true" />
   </Target>
 </Project>

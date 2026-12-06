@@ -1,5 +1,6 @@
 #include "adpf_manager.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdarg>
@@ -13,6 +14,7 @@
 #include <android/api-level.h>
 #include <dlfcn.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "logger.hpp"
@@ -60,8 +62,20 @@ struct AdpfState {
     std::int32_t session_tid = 0;
     std::int64_t target_nanos = 0;
     std::int32_t target_scale_pct = 100;
+    std::int64_t last_report_wall_ns = 0;
+    std::int64_t last_report_thread_cpu_ns = 0;
     bool logged_report_error = false;
 };
+
+constexpr std::int64_t kTargetUpdateDeadbandNanos = 100'000LL;
+
+std::int64_t read_clock_ns(clockid_t clock_id) {
+    struct timespec ts{};
+    if (clock_gettime(clock_id, &ts) != 0) {
+        return 0;
+    }
+    return static_cast<std::int64_t>(ts.tv_sec) * 1'000'000'000LL + static_cast<std::int64_t>(ts.tv_nsec);
+}
 
 std::int32_t read_profile_target_scale_pct() {
     const char* profile = std::getenv("TML_PERFORMANCE_PROFILE");
@@ -69,9 +83,26 @@ std::int32_t read_profile_target_scale_pct() {
         return 100;
     }
     if (std::strcmp(profile, "power-saving") == 0) return 115;
-    if (std::strcmp(profile, "high") == 0) return 92;
-    if (std::strcmp(profile, "max") == 0) return 85;
+    if (std::strcmp(profile, "high") == 0) return 95;
+    if (std::strcmp(profile, "max") == 0) return 90;
     return 100;
+}
+
+std::int32_t compute_effective_target_scale_pct(
+    std::int32_t base_scale_pct,
+    std::int32_t thermal_pressure,
+    float /*thermal_headroom*/) {
+    if (base_scale_pct >= 100) {
+        return base_scale_pct;
+    }
+    // Keep a gentle thermal-aware target margin without over-volting when cool/warm.
+    if (thermal_pressure >= kThermalPressureThrottling) {
+        return base_scale_pct < 93 ? 98 : 99;
+    }
+    if (thermal_pressure >= kThermalPressureWarm) {
+        return base_scale_pct < 93 ? 94 : 97;
+    }
+    return base_scale_pct;
 }
 
 AdpfState g_state;
@@ -114,6 +145,8 @@ void close_ndk_session_locked() {
     g_state.session = nullptr;
     g_state.session_tid = 0;
     g_state.target_nanos = 0;
+    g_state.last_report_wall_ns = 0;
+    g_state.last_report_thread_cpu_ns = 0;
     g_state.logged_report_error = false;
 }
 
@@ -202,7 +235,10 @@ void adpf_report_frame_work(std::int64_t target_duration_nanos, std::int64_t act
     }
 
     std::int64_t clamped_target = adpf_clamp_target_duration_nanos(target_duration_nanos);
+    std::int64_t effective_actual_nanos = actual_duration_nanos;
     const std::int32_t tid = static_cast<std::int32_t>(gettid());
+    const std::int64_t now_wall_ns = read_clock_ns(CLOCK_MONOTONIC);
+    const std::int64_t now_thread_cpu_ns = read_clock_ns(CLOCK_THREAD_CPUTIME_ID);
 
     bool use_java_fallback = false;
     {
@@ -213,9 +249,36 @@ void adpf_report_frame_work(std::int64_t target_duration_nanos, std::int64_t act
             return;
         }
 
-        if (g_state.target_scale_pct != 100) {
+        // Measure true Main Thread CPU execution time (including SDLGPU_SwapBuffers and
+        // Adreno vkQueueSubmit overhead, while excluding all VSync / fence sleep time).
+        // AdpfPatch reports on a fixed 2-frame cadence (~16.67 ms at 120 FPS), so 0.54x the
+        // 2-frame CPU delta (+8% over average) covers the heavier 60 Hz sim tick without
+        // mis-dividing when a VSync is missed or over-volting into thermal throttling.
+        if (g_state.session_tid == tid &&
+            g_state.last_report_wall_ns > 0 &&
+            g_state.last_report_thread_cpu_ns > 0 &&
+            now_wall_ns > g_state.last_report_wall_ns &&
+            now_thread_cpu_ns > g_state.last_report_thread_cpu_ns) {
+            const std::int64_t wall_delta_ns = now_wall_ns - g_state.last_report_wall_ns;
+            const std::int64_t cpu_delta_ns = now_thread_cpu_ns - g_state.last_report_thread_cpu_ns;
+            if (wall_delta_ns >= clamped_target && wall_delta_ns <= 100'000'000LL && cpu_delta_ns > 0) {
+                const std::int64_t est_frame_cpu_ns = (cpu_delta_ns * 54LL) / 100LL;
+                if (est_frame_cpu_ns > effective_actual_nanos &&
+                    adpf_is_valid_actual_duration_nanos(est_frame_cpu_ns)) {
+                    effective_actual_nanos = est_frame_cpu_ns;
+                }
+            }
+        }
+        g_state.last_report_wall_ns = now_wall_ns;
+        g_state.last_report_thread_cpu_ns = now_thread_cpu_ns;
+
+        const std::int32_t effective_scale_pct = compute_effective_target_scale_pct(
+            g_state.target_scale_pct,
+            g_thermal_pressure.load(std::memory_order_relaxed),
+            g_thermal_headroom.load(std::memory_order_relaxed));
+        if (effective_scale_pct != 100) {
             clamped_target = adpf_clamp_target_duration_nanos(
-                (clamped_target * static_cast<std::int64_t>(g_state.target_scale_pct)) / 100LL);
+                (clamped_target * static_cast<std::int64_t>(effective_scale_pct)) / 100LL);
         }
 
         if (g_state.backend == AdpfBackend::JavaFallback) {
@@ -264,7 +327,8 @@ void adpf_report_frame_work(std::int64_t target_duration_nanos, std::int64_t act
                 }
             }
 
-            if (g_state.target_nanos != clamped_target) {
+            if (g_state.target_nanos == 0 ||
+                std::llabs(g_state.target_nanos - clamped_target) >= kTargetUpdateDeadbandNanos) {
                 const int rc = g_state.update_target(g_state.session, clamped_target);
                 if (rc == 0) {
                     log_info_fmt(
@@ -275,7 +339,7 @@ void adpf_report_frame_work(std::int64_t target_duration_nanos, std::int64_t act
                 }
             }
 
-            const int rc = g_state.report_actual(g_state.session, actual_duration_nanos);
+            const int rc = g_state.report_actual(g_state.session, effective_actual_nanos);
             if (rc != 0 && !g_state.logged_report_error) {
                 g_state.logged_report_error = true;
                 log_warn_fmt("ADPF: reportActualWorkDuration failed (rc=%d)", rc);
@@ -285,7 +349,7 @@ void adpf_report_frame_work(std::int64_t target_duration_nanos, std::int64_t act
     }
 
     if (use_java_fallback) {
-        const int rc = adpf_java_report_frame_work(tid, clamped_target, actual_duration_nanos);
+        const int rc = adpf_java_report_frame_work(tid, clamped_target, effective_actual_nanos);
         if (rc < 0) {
             std::lock_guard lock(g_state.mutex);
             if (g_state.backend == AdpfBackend::JavaFallback) {
