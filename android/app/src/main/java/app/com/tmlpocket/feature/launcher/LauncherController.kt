@@ -61,7 +61,9 @@ internal class LauncherController(private val context: Context) {
         @Synchronized get() {
             val directory = gameStorage.userData()
             return activeModRepository?.takeIf { it.userData == directory }
-                ?: ModRepository(directory).also { activeModRepository = it }
+                ?: ModRepository(directory, File(context.cacheDir, "mod-index-v1/" +
+                    java.util.UUID.nameUUIDFromBytes(directory.absolutePath.toByteArray(Charsets.UTF_8)) + ".json"))
+                    .also { activeModRepository = it }
         }
     private val mobileControls get() = MobileControlsSettings(gameStorage.userData())
     private val controlPacks = ControlLayoutPacks(File(context.filesDir, "control-layout-packs"), context.assets)
@@ -162,6 +164,15 @@ internal class LauncherController(private val context: Context) {
         return info
     }
 
+    private val cpuIds by lazy {
+        File("/sys/devices/system/cpu").list().orEmpty()
+            .mapNotNull { if (it.startsWith("cpu")) it.removePrefix("cpu").toIntOrNull() else null }
+            .filter { it in 0..1023 }.sorted()
+    }
+    private val hasKgsl by lazy {
+        android.os.Process.is64Bit() && File("/dev/kgsl-3d0").exists()
+    }
+
     private fun deviceInfoJson(memInfo: ActivityManager.MemoryInfo = readMemoryInfo()): JSONObject {
         val totalBytes = memInfo.totalMem.coerceAtLeast(0L)
         val manufacturer = Build.MANUFACTURER.orEmpty().trim()
@@ -183,6 +194,8 @@ internal class LauncherController(private val context: Context) {
             .put("soc", soc)
             .put("gpu", gpu)
             .put("cpuCores", cpuCores)
+            .put("cpuIds", JSONArray(cpuIds))
+            .put("kgslAvailable", hasKgsl)
             .put("androidVersion", Build.VERSION.RELEASE.orEmpty())
             .put("sdkInt", Build.VERSION.SDK_INT)
             .put("is64Bit", is64Bit)
@@ -234,6 +247,8 @@ internal class LauncherController(private val context: Context) {
             .put("launchStage", launchStage ?: JSONObject.NULL)
             .put("storageGranted", gameStorage.granted)
             .put("preferences", preferences)
+            .put("renderDiagnosticsArmed", GameCrashReports.armed(context))
+            .put("hasRenderReport", GameCrashReports.latestDiagnostics(context) != null)
             .put("dotnetRuntimes", JSONArray(DotnetRuntime.supported.map { it.major }))
             .put("renderers", rendererOptionsJson())
             .put("deviceTotalRamMiB", deviceTotalRamMiB)
@@ -429,6 +444,11 @@ internal class LauncherController(private val context: Context) {
                 message = "正在取消…"
                 emit()
                 reply(Result.success(true))
+                return
+            }
+            "renderDiagnostics.arm" -> {
+                reply(runCatching { GameCrashReports.arm(context, params.getBoolean("enabled")); true })
+                emit()
                 return
             }
             "settings.save" -> {
