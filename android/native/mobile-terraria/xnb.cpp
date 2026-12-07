@@ -146,9 +146,7 @@ Image loadAtlas(const UnityResources &unity, const std::string &path)
         }
     }
     if (const auto it = unity.assets.find(path + "_a"); it != unity.assets.end()) {
-        const auto alpha = unity.texture(it->second);
-        require(alpha.width == image.width && alpha.height == image.height, "Atlas alpha map size mismatch");
-        for (size_t i = 3; i < image.rgba.size(); i += 4) image.rgba[i] = alpha.rgba[i];
+        unity.applyAlpha(it->second, image);
     }
     return image;
 }
