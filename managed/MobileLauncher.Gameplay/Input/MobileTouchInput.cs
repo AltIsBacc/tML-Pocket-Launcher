@@ -235,7 +235,7 @@ internal static class MobileTouchInput
                 // gestures measure drag slop from that same down edge.
                 bool startsOnHud = MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(Normalized(press.Value));
                 var position = press.Value;
-                if (!startsOnHud && !MobileTrackpad.Enabled && !StargazingTouch.Active
+                if (!startsOnHud && !MobileTrackpad.Enabled && !StargazingTouch.Active && !MobileJoystickInput.AimRightClickMode
                     && scratchContacts.TryGetValue(press.Key, out var touch)
                     && touch.State is TouchLocationState.Pressed or TouchLocationState.Moved
                     && touch.Position != press.Value
