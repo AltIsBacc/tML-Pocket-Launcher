@@ -2,6 +2,7 @@ package app.com.tmlpocket.feature.launcher.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,7 +17,7 @@ import org.json.JSONObject
 @Composable
 internal fun LauncherTheme(preferences: JSONObject, content: @Composable () -> Unit) {
     val dark = when (preferences.optString("theme")) { "dark","tml" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-    val skin = preferences.optString("themeStyle","tml")
+    val skin = preferences.optString("themeStyle", "liquid")
     // Background, panel, selected control, primary ink, secondary ink, edge and accent from the launcher skins.
     val palette = when (skin) {
         "tml" -> if (dark) listOf(0x131b37,0x212b4f,0x34477e,0xf1f5ff,0xbec9ee,0x465889,0xa9c6ff)
@@ -39,7 +40,14 @@ internal fun LauncherTheme(preferences: JSONObject, content: @Composable () -> U
     fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) =
         TextStyle(fontSize = size.sp, lineHeight = height.sp, fontWeight = weight)
     val shape = RoundedCornerShape(if (skin == "tml") 6.dp else 16.dp)
-    val ripple = if (skin == "liquid") null else LocalRippleConfiguration.current
+    // Use a transparent zero-alpha RippleConfiguration instead of null when disabling ripples in
+    // Liquid Glass: toggling LocalRippleConfiguration between non-null and null triggers Compose
+    // Material3's DelegatingThemeAwareRippleNode.removeRipple() undelegate crash on repeated swaps.
+    val ripple = if (skin == "liquid") {
+        RippleConfiguration(color = Color.Transparent, rippleAlpha = RippleAlpha(0f, 0f, 0f, 0f))
+    } else {
+        LocalRippleConfiguration.current
+    }
     CompositionLocalProvider(
         LocalMinimumInteractiveComponentSize provides 0.dp,
         LocalLauncherMotion provides preferences.optBoolean("motion", true),

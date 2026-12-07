@@ -31,14 +31,30 @@ class LauncherSettings(private val context: Context) {
             .getOrDefault(JSONObject())
             .also { result ->
                 if (result.optString("themeStyle") == "steam") result.put("themeStyle", "tml")
+                if (!storage.getBoolean(LIQUID_GLASS_DEFAULT_MIGRATION_KEY, false)) {
+                    result.put("themeStyle", "liquid")
+                    if (!result.has("liquidVariant") || result.optString("liquidVariant").isBlank()) {
+                        result.put("liquidVariant", "clear")
+                    }
+                    result.put("liquidLensing", true)
+                    result.put("liquidTint", "")
+                    val persisted = JSONObject(result.toString())
+                    for (key in INSTANCE_FIELDS) persisted.remove(key)
+                    storage.edit()
+                        .putString("preferences", persisted.toString())
+                        .putBoolean(LIQUID_GLASS_DEFAULT_MIGRATION_KEY, true)
+                        .commit()
+                }
                 if (!result.has("themeStyle") || result.optString("themeStyle").isBlank()) {
-                    result.put("themeStyle", "tml")
+                    result.put("themeStyle", "liquid")
                 }
                 if (!result.has("liquidVariant") || result.optString("liquidVariant").isBlank()) {
                     result.put("liquidVariant", "clear")
                 }
-                if (!result.has("liquidLensing")) {
-                    result.put("liquidLensing", true)
+                result.put("liquidLensing", true)
+                result.put("liquidTint", "")
+                if (!result.has("modLoadFastPath")) {
+                    result.put("modLoadFastPath", true)
                 }
                 result.remove("threadStackMiB")
                 result.remove("renderScale")
@@ -106,6 +122,7 @@ class LauncherSettings(private val context: Context) {
                 "adpfEnabled",
                 "swappyEnabled",
                 "fastModLoad",
+                "modLoadFastPath",
                 "discordPresence",
                 "autoBackup" -> require(value is Boolean)
                 "glass" -> require(value is Number && value.toInt() in 25..50)
@@ -219,6 +236,7 @@ class LauncherSettings(private val context: Context) {
     }
 
     companion object {
+        private const val LIQUID_GLASS_DEFAULT_MIGRATION_KEY = "liquidglass-default-v2-migrated"
         const val MIN_CUSTOM_RESOLUTION_WIDTH = 640
         const val MAX_CUSTOM_RESOLUTION_WIDTH = 3840
         const val MIN_CUSTOM_RESOLUTION_HEIGHT = 480
@@ -251,7 +269,7 @@ class LauncherSettings(private val context: Context) {
             "customResolutionEnabled", "customResolutionWidth", "customResolutionHeight",
             "gameFrameRateCap", "highRefreshRate", "vulkanDiagnostics",
             "glesDiscardTargets", "textureMemorySaving", "textureOriginalsOnDisk", "managedMemoryMode", "managedHeapLimitMiB",
-            "dotnetRuntime", "cpuScheduling", "performanceProfile", "adpfEnabled", "swappyEnabled", "fastModLoad",
+            "dotnetRuntime", "cpuScheduling", "performanceProfile", "adpfEnabled", "swappyEnabled", "fastModLoad", "modLoadFastPath",
             "launchArguments", "autoBackup", "controlTextureSource",
         )
     }

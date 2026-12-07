@@ -104,6 +104,7 @@ internal object GameCrashReports {
                     .put("adpfEnabled", prefs.optBoolean("adpfEnabled", true))
                     .put("swappyEnabled", prefs.optBoolean("swappyEnabled", true))
                     .put("fastModLoad", prefs.optBoolean("fastModLoad", false))
+                    .put("modLoadFastPath", prefs.optBoolean("modLoadFastPath", true))
                     .put("resolution", resolution)
                     .put("highRefreshRate", prefs.optBoolean("highRefreshRate", false))
                     .put("astc", prefs.optBoolean("textureMemorySaving", false))

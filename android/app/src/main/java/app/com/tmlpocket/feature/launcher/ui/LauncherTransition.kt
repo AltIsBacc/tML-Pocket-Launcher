@@ -46,7 +46,7 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 @Composable
-private fun DancingAnimeGirl(modifier: Modifier = Modifier) {
+internal fun DancingAnimeGirl(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Box(
             Modifier

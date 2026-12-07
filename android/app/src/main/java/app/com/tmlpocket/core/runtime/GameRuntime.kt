@@ -107,6 +107,7 @@ object GameRuntime {
         setEnvironment("TML_PERF_ADPF", if (adpfEnabled) "1" else "0")
         setEnvironment("TML_PERF_SWAPPY", if (swappyEnabled) "1" else "0")
         setEnvironment("TML_FAST_MOD_LOAD", if (preferences.optBoolean("fastModLoad", false)) "1" else "0")
+        setEnvironment("TML_PERF_MOD_LOAD", if (preferences.optBoolean("modLoadFastPath", true)) "1" else "0")
         AndroidBridge.setPerformanceProfile(performanceProfile)
         AndroidBridge.setAdpfEnabled(adpfEnabled)
         val managedMemoryMode = preferences.optString("managedMemoryMode", "default")
