@@ -156,6 +156,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     private val gameImeRequested get() = gameIme == GameIme.REQUESTED || gameIme == GameIme.MANUAL
     private var lastGameImeVisible: Boolean? = null
     private var highRefreshRateEnabled: Boolean? = null
+    private var cachedGameFrameRateCap: Int? = null
     private val editorRejoin = object : BroadcastReceiver() {
         override fun onReceive(context: Context, request: Intent) {
             if (isFinishing || failed || !bridgeAttached) return
@@ -229,41 +230,38 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             val density = resources.displayMetrics.density
             val padH = (24 * density).roundToInt()
             val padTop = (10 * density).roundToInt()
-            val danceSize = (156 * density).roundToInt()
+            val danceWidth = (180 * density).roundToInt()
+            val danceHeight = (158 * density).roundToInt()
             val barWidth = (300 * density).roundToInt()
-            val spriteSheet = runCatching {
-                android.graphics.BitmapFactory.decodeResource(resources, R.drawable.loading_anime_dance)
-            }.getOrNull()
-            val danceView = object : View(this) {
-                private var frame = 0
-                private val src = Rect()
-                private val dst = Rect()
-                private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
-                private val ticker = object : Runnable {
-                    override fun run() {
-                        if (!isAttachedToWindow) return
-                        frame = (frame + 1) % 8
-                        invalidate()
-                        postDelayed(this, 145L)
+            val danceView = object : android.widget.ImageView(this) {
+                init {
+                    scaleType = ScaleType.FIT_CENTER
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            val animDrawable = android.graphics.ImageDecoder.decodeDrawable(
+                                android.graphics.ImageDecoder.createSource(resources, R.raw.loading_anime_dance)
+                            )
+                            setImageDrawable(animDrawable)
+                            (animDrawable as? android.graphics.drawable.AnimatedImageDrawable)?.repeatCount =
+                                android.graphics.drawable.AnimatedImageDrawable.REPEAT_INFINITE
+                        } else {
+                            resources.openRawResource(R.raw.loading_anime_dance).use { stream ->
+                                setImageBitmap(android.graphics.BitmapFactory.decodeStream(stream))
+                            }
+                        }
                     }
                 }
                 override fun onAttachedToWindow() {
                     super.onAttachedToWindow()
-                    if (spriteSheet != null) postDelayed(ticker, 145L)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.start()
+                    }
                 }
                 override fun onDetachedFromWindow() {
-                    removeCallbacks(ticker)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.stop()
+                    }
                     super.onDetachedFromWindow()
-                }
-                override fun onDraw(canvas: android.graphics.Canvas) {
-                    val bmp = spriteSheet ?: return
-                    val cw = bmp.width / 4
-                    val ch = bmp.height / 2
-                    val col = frame % 4
-                    val row = frame / 4
-                    src.set(col * cw, row * ch, (col + 1) * cw, (row + 1) * ch)
-                    dst.set(0, 0, width, height)
-                    canvas.drawBitmap(bmp, src, dst, paint)
                 }
             }
             val title = TextView(this).apply {
@@ -300,7 +298,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setBackgroundColor(0xFF0E1322.toInt())
-                addView(danceView, LinearLayout.LayoutParams(danceSize, danceSize))
+                addView(danceView, LinearLayout.LayoutParams(danceWidth, danceHeight))
                 addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(progressBar, LinearLayout.LayoutParams(barWidth, (10 * density).roundToInt()))
                 addView(percentLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -511,6 +509,9 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         if (bridgeAttached) AndroidBridge.setStartupLoading(false)
         updateGameWindowVisibility()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setTranslucent(false)
+        if (highRefreshRateEnabled != false && GameRuntime.isHyperOs()) {
+            window.decorView.post { requestHighRefresh() }
+        }
         window.decorView.post { launchProgress?.send(RESULT_FIRST_FRAME, null) }
     }
 
@@ -607,8 +608,9 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         if (hasFocus) {
             if (!sdlLoadFailed()) sdlSurface()?.visibility = View.VISIBLE
             enterImmersiveMode()
-            val wantHighRefresh = highRefreshRateEnabled ?: LauncherSettings(this).read().optBoolean("highRefreshRate", true).also {
-                highRefreshRateEnabled = it
+            val wantHighRefresh = highRefreshRateEnabled ?: LauncherSettings(this).read().let { prefs ->
+                cachedGameFrameRateCap = prefs.optInt("gameFrameRateCap", 60)
+                prefs.optBoolean("highRefreshRate", true).also { highRefreshRateEnabled = it }
             }
             if (sdlSurface() != null && wantHighRefresh) requestHighRefresh()
             overlay?.takeIf { it.interactive }?.requestFocus()
@@ -621,8 +623,26 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         runCatching {
             val display = windowManager.defaultDisplay
             val current = display.mode
-            val best = display.supportedModes.filter { it.physicalWidth == current.physicalWidth &&
-                it.physicalHeight == current.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+            val sameResolution = display.supportedModes.filter {
+                it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+            }
+            val frameCap = cachedGameFrameRateCap ?: LauncherSettings(this).read().optInt("gameFrameRateCap", 60).also {
+                cachedGameFrameRateCap = it
+            }
+            // Prefer the display refresh mode matching the active game FPS cap (e.g. 120 Hz on a
+            // 144 Hz panel) to avoid 144/120 VSync judder and unnecessary display/compositor power.
+            val best = if (frameCap > 0) {
+                val targetHz = frameCap.toFloat()
+                sameResolution.filter { kotlin.math.abs(it.refreshRate - targetHz) <= 1.5f }
+                    .minByOrNull { kotlin.math.abs(it.refreshRate - targetHz) }
+                    ?: sameResolution.filter {
+                        val ratio = it.refreshRate / targetHz
+                        ratio >= 1.9f && kotlin.math.abs(ratio - ratio.roundToInt()) <= 0.05f
+                    }.minByOrNull { it.refreshRate }
+                    ?: sameResolution.maxByOrNull { it.refreshRate }
+            } else {
+                sameResolution.maxByOrNull { it.refreshRate }
+            } ?: return
             val params = window.attributes
             if (params.preferredDisplayModeId != best.modeId || params.preferredRefreshRate != best.refreshRate) {
                 params.preferredDisplayModeId = best.modeId
@@ -630,11 +650,15 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
                 window.attributes = params
             }
             val surface = sdlSurface()?.holder?.surface ?: return
+            val compatibility = if (GameRuntime.isHyperOs())
+                android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+            else
+                android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
             if (surface.isValid && Build.VERSION.SDK_INT >= 31)
-                surface.setFrameRate(best.refreshRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS)
+                surface.setFrameRate(best.refreshRate, compatibility, android.view.Surface.CHANGE_FRAME_RATE_ALWAYS)
             else if (surface.isValid && Build.VERSION.SDK_INT >= 30)
-                surface.setFrameRate(best.refreshRate, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-            Log.i(TAG, "Game display requested=${best.refreshRate} Hz observed=${display.refreshRate} Hz")
+                surface.setFrameRate(best.refreshRate, compatibility)
+            Log.i(TAG, "Game display requested=${best.refreshRate} Hz (cap=$frameCap, hyperOs=${GameRuntime.isHyperOs()}) observed=${display.refreshRate} Hz")
         }.onFailure { Log.w(TAG, "Game refresh rate request failed", it) }
     }
 

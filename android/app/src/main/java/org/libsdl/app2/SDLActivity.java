@@ -57,6 +57,7 @@ import java.util.Locale;
 /**
     SDL Activity
 */
+@SuppressWarnings("deprecation")
 public abstract class SDLActivity extends app.com.tmlpocket.feature.game.GameHostActivity implements View.OnSystemUiVisibilityChangeListener {
     private static final String TAG = "SDL";
     private static final int SDL_MAJOR_VERSION = 2;
