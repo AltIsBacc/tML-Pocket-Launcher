@@ -3,7 +3,7 @@ import { TintPalette } from './tint-palette';
 import { LaunchEmblem } from './launch/emblem';
 import type { ReactNode } from 'react';
 import { LiquidSettings } from './liquid-settings';
-import { readAnimation, saveAnimation } from './launch/animation-store';
+import { ArtworkInputError, readAnimation, saveAnimation } from './launch/animation-store';
 import {
   Badge,
   Button,
@@ -266,7 +266,10 @@ function LoadingAnimationSetting({ motion, theme, background = false }: {
       await saveAnimation(file, slot);
       setName(file?.name ?? '');
     } catch (error) {
-      notify(t(error instanceof Error && !(error instanceof DOMException) ? error.message : '加载动画保存失败'));
+      const fallback = file
+        ? (background ? '加载背景保存失败' : '加载动画保存失败')
+        : (background ? '无法恢复主题背景' : '无法恢复默认动画');
+      notify(t(error instanceof ArtworkInputError ? error.message : fallback));
     } finally {
       setBusy(false);
     }
