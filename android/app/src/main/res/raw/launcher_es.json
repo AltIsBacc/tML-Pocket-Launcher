@@ -2057,7 +2057,6 @@
   "系统原生 OpenGL ES 3": "OpenGL ES 3 nativo",
   "检查实际资源、模组依赖和补丁目标版本。": "Compruebe los activos instalados, las dependencias de mod y las versiones del objetivo de parche.",
   "始终启用": "Siempre habilitado",
-  "选择 SDL2/FNA3D 图形后端。": "Elija el backend gráfico SDL2/FNA3D.",
   "渲染器": "Renderizador",
   "每行一个参数，在下一次启动生效。": "Introduzca un argumento por línea. Aplica en el próximo lanzamiento.",
   "随启动器加载的游戏补丁，提供双摇杆、触屏背包、菜单与地图。": "El lanzador carga este parche de juego para proporcionar joysticks duales y controles táctiles para el inventario, menús y mapa.",

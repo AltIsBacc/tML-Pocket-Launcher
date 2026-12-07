@@ -2057,7 +2057,6 @@
   "系统原生 OpenGL ES 3": "Native OpenGL ES 3",
   "检查实际资源、模组依赖和补丁目标版本。": "Check installed assets, mod dependencies, and patch target versions.",
   "始终启用": "Always Enabled",
-  "选择 SDL2/FNA3D 图形后端。": "Choose the SDL2/FNA3D graphics backend.",
   "渲染器": "Renderer",
   "每行一个参数，在下一次启动生效。": "Enter one argument per line. Applies on next launch.",
   "随启动器加载的游戏补丁，提供双摇杆、触屏背包、菜单与地图。": "The launcher loads this game patch to provide dual joysticks and touch controls for the inventory, menus, and map.",

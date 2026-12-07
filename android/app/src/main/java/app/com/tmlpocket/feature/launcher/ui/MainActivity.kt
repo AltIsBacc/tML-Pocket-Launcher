@@ -31,8 +31,6 @@ import app.com.tmlpocket.BuildConfig
 import app.com.tmlpocket.R
 import app.com.tmlpocket.feature.game.GameActivity
 import app.com.tmlpocket.feature.game.GameHostActivity
-import app.com.tmlpocket.feature.launcher.LauncherSettings
-import app.com.tmlpocket.feature.game.Sdl2GameActivity
 import app.com.tmlpocket.feature.game.GameLayoutEditor
 import app.com.tmlpocket.feature.game.GameCrashReports
 import app.com.tmlpocket.feature.installation.GameStorage
@@ -442,7 +440,7 @@ class MainActivity : ComponentActivity() {
                                 controller.settings.read().optString("rendererPlugin", "native"),
                             )
                             startActivity(
-                                Intent(this, if (LauncherSettings.usesSdl2(controller.settings.read())) Sdl2GameActivity::class.java else GameActivity::class.java)
+                                Intent(this, GameActivity::class.java)
                                     .putExtra("launcherArguments", args)
                                     .putExtra("launchProgress", launchProgressReceiver())
                                     .putExtra("crashSession", crashSession)

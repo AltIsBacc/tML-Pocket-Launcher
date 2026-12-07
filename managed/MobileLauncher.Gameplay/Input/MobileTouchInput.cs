@@ -114,6 +114,12 @@ internal static class MobileTouchInput
         orig(id, state, x, y, dx, dy);
         lock (Sync) {
             var position = new Vector2(MathF.Round(x * TouchPanel.DisplayWidth), MathF.Round(y * TouchPanel.DisplayHeight));
+            // The first DOWN after closing an Android dialog can precede the
+            // next PlayerInput poll. Arm the same menu route before recording it.
+            if (Main.gameMenu && Main.hasFocus && state == TouchLocationState.Pressed) {
+                bool mirrored = MobileTrackpad.RefreshTouchMouseMode();
+                ConfigureTapMouse(MobileTrackpad.WantsTapMouse, mirrored);
+            }
             if (tapMouseEnabled && Main.hasFocus) {
                 SyncTapMousePage();
                 bool reserved = state == TouchLocationState.Pressed &&
@@ -140,17 +146,21 @@ internal static class MobileTouchInput
     private static void SyncTapMousePage() => tapMouse.SetMenuPage(Main.gameMenu ? Main.menuMode : null,
         Main.gameMenu && Main.menuMode == 888 ? Main.MenuUI?.CurrentState : null);
 
+    private static void ConfigureTapMouse(bool enabled, bool mirrored)
+    {
+        enabled &= eventHook != null;
+        if (enabled == tapMouseEnabled && captureMirroredControls == mirrored) return;
+        var mouse = Mouse.GetState();
+        tapMouse.Reset(new Vector2(mouse.X, mouse.Y));
+        tapMouseEnabled = enabled;
+        captureMirroredControls = mirrored;
+    }
+
     internal static (Vector2 Position, bool Pressed)? SampleTapMouse(bool enabled, bool mirrored = false)
     {
         if (!enabled && !tapMouseEnabled) return null;
         lock (Sync) {
-            enabled &= eventHook != null;
-            if (enabled != tapMouseEnabled || captureMirroredControls != mirrored) {
-                var mouse = Mouse.GetState();
-                tapMouse.Reset(new Vector2(mouse.X, mouse.Y));
-                tapMouseEnabled = enabled;
-                captureMirroredControls = mirrored;
-            }
+            ConfigureTapMouse(enabled, mirrored);
             if (!tapMouseEnabled) return null;
             SyncTapMousePage();
             // Keep the event stream authoritative while a finger owns the menu.

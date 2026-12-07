@@ -163,13 +163,13 @@ object GameRuntime {
                 }
             }",
         )
+        // The game's FNA.dll calls the SDL2 ABI provided by sdl2-compat on SDL3.
         setEnvironment("FNA_PLATFORM_BACKEND", "SDL2")
         setEnvironment("FNA3D_OPENGL_FORCE_ES3", "1")
         setEnvironment("FNA3D_FORCE_DRIVER", "OpenGL")
         setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
-        val nativeSdl2 = context is app.com.tmlpocket.feature.game.Sdl2GameActivity
-        val supportsAstc = if (!nativeSdl2) applyRendererSelection(context, preferences) else false
-        val textureMemorySaving = !nativeSdl2 && supportsAstc && preferences.optBoolean("textureMemorySaving")
+        val supportsAstc = applyRendererSelection(context, preferences)
+        val textureMemorySaving = supportsAstc && preferences.optBoolean("textureMemorySaving")
         setEnvironment("TML_TEXTURE_MEMORY_SAVING", if (textureMemorySaving) "1" else "0")
         setEnvironment("TML_ASTC_ORIGINALS_ON_DISK", if (textureMemorySaving && preferences.optBoolean("textureOriginalsOnDisk", true)) "1" else "0")
         if (textureMemorySaving) {

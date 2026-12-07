@@ -4,7 +4,7 @@ Preserve upstream copyright, license and notice files when distributing this pro
 
 | Component | Location/source | Role |
 | --- | --- | --- |
-| SDL2 | `external/SDL`, RotatingArtDev/SDL | Android rendering/input host |
+| SDL3 and sdl2-compat | [RotatingArtDev/SDL](https://github.com/RotatingArtDev/SDL), [sdl2-compat](https://github.com/libsdl-org/sdl2-compat) | Android rendering/input host and SDL2 ABI compatibility for FNA |
 | FNA3D | `external/FNA3D`, RotatingArtDev/FNA3D | Android graphics backend |
 | Theorafile | [FNA-XNA/Theorafile](https://github.com/FNA-XNA/Theorafile), Android arm64 [binary from RotatingartLauncher](https://github.com/FireworkSky/RotatingartLauncher/blob/c51587113615f5ff7032c954aad87aef9b7aadfa/app/src/main/jniLibs/arm64-v8a/libtheorafile.so) | FNA video decoding |
 | Theorafile for the ARMv7 native build | [FNA-XNA/Theorafile at 70fef0f](https://github.com/FNA-XNA/Theorafile/tree/70fef0f8f38727da61039a23c7003f481f583e1c/licenses) | Theorafile (zlib) and its bundled Ogg, Vorbis and Theora codecs (BSD) |
@@ -36,8 +36,6 @@ Preserve upstream copyright, license and notice files when distributing this pro
 | LZ4 1.10.0 | [LZ4](https://github.com/lz4/lz4) | UnityFS block decompression in the optional Android converter; BSD-2-Clause |
 | vgmstream, libogg, libvorbis | [vgmstream](https://github.com/vgmstream/vgmstream), [Xiph.Org](https://www.xiph.org/) | FSB5 Vorbis decoding in the optional Android converter |
 | tModLoader | [tModLoader/tModLoader](https://github.com/tModLoader/tModLoader), Copyright 2019 tModLoader Team | Runtime-patched user-imported game loader (MIT license ships in `assets/licenses/tmodloader-license.txt`) |
-
-The optional ARM64 SDL2 backend uses the SDL2 Android bindings (adapted for the Pocket game activity), SDL2, FAudio and FNA3D from [RotatingartLauncher v2.2.1](https://github.com/RotatingArtDev/RotatingartLauncher/tree/c51587113615f5ff7032c954aad87aef9b7aadfa/app/src/main). The SHA-256 digests of the bundled upstream binaries are `9423ae526fc79cd624a5c014db300dd4e71bd9bba5721ce65c67ba52a62ece38` (SDL2), `38af1cad3907c91f440a9c66819b30c8ed1d3c86ee62e297f0223cf51c247851` (FAudio), and `8ab3bf539ad686d28c56e560b4f870ba8f09bbcb84c8fcd10a9d03de6bec9674` (FNA3D).
 
 The Animate UI launcher workspace consumes the official `@animate-ui/react` package.
 Its copyright and full MIT + Commons Clause notice accompany the built Web assets

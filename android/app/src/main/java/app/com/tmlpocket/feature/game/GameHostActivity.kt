@@ -88,7 +88,6 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     }
 
 
-    protected abstract val usesSdl2: Boolean
     protected abstract fun sdlSurface(): SurfaceView?
     protected abstract fun sdlLoadFailed(): Boolean
     protected abstract fun sdlEditorFocused(): Boolean
@@ -176,9 +175,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     @Suppress("DEPRECATION")
     private val launchProgress by lazy { intent.getParcelableExtra<ResultReceiver>("launchProgress") }
 
-    fun getLibraries() = if (usesSdl2)
-        arrayOf("SDL2_native", "FAudio_sdl2", "FNA3D_sdl2", "theorafile", "main")
-    else arrayOf("SDL3", "SDL2_compat", "FAudio_sdl3", "FNA3D_sdl3", "theorafile", "main")
+    fun getLibraries() = arrayOf("SDL3", "SDL2_compat", "FAudio_sdl3", "FNA3D_sdl3", "theorafile", "main")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         crashSession = intent.getStringExtra("crashSession")

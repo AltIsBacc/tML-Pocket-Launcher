@@ -48,8 +48,6 @@ export interface NativePreferences extends Partial<Preferences> {
   wifiOnly?: boolean;
   launchArguments?: string[];
   rendererPlugin?: string;
-  fna3dSdl?: 'sdl2' | 'sdl3';
-  supportsSdl2?: boolean;
   dotnetRuntime?: '10' | '11';
   cpuScheduling?: 'system' | 'performance';
   performanceProfile?: PerformanceProfile;

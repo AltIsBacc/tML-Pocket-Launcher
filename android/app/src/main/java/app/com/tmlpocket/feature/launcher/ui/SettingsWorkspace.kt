@@ -38,7 +38,7 @@ private val hits = listOf(
     SettingHit("性能与运行","停止限制子进程","Android 开发者选项子进程限制检查","child process phantom developer options"),
     SettingHit("性能与运行","Discord 游戏状态","游玩时在 Discord 显示当前生态、Boss 与联机状态","discord rpc rich presence"),
     SettingHit("性能与运行","启动参数","高级命令行启动参数","launch args arguments"),
-    SettingHit("游戏渲染","渲染模式","OpenGL ES 3、SDL GPU Vulkan 或 MobileGlues 渲染插件","renderer fna3d sdl2 sdl3 vulkan opengl gles mobileglues plugin"),
+    SettingHit("游戏渲染","渲染模式","OpenGL ES 3、SDL GPU Vulkan 或 MobileGlues 渲染插件","renderer fna3d sdl3 vulkan opengl gles mobileglues plugin"),
     SettingHit("游戏渲染","节省纹理内存（实验）","ASTC 纹理压缩以减少显存和内存占用","astc texture compression memory"),
     SettingHit("游戏渲染","内部渲染分辨率","独立调节渲染分辨率（原始、2400×1080、75%、60%、自定义）","resolution 1080p scale custom"),
     SettingHit("游戏渲染","解锁高刷新率","请求屏幕支持的最高刷新率","refresh rate 90hz 120hz 120fps"),

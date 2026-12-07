@@ -252,7 +252,6 @@ public abstract class SDLActivity extends app.com.tmlpocket.feature.game.GameHos
      * This method returns the name of the shared object with the application entry point
      * It can be overridden by derived classes.
      */
-    @Override protected boolean getUsesSdl2() { return false; }
     @Override protected android.view.SurfaceView sdlSurface() { return mSurface; }
     @Override protected boolean sdlLoadFailed() { return mBrokenLibraries; }
     @Override protected boolean sdlEditorFocused() { return mTextEdit != null && mTextEdit.isFocused(); }

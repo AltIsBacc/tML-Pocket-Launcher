@@ -698,14 +698,13 @@ private fun RuntimeSettings(ui: LauncherUi) {
                 }
                 val fpsCap = p.optInt("gameFrameRateCap", 60)
                 val fpsCapText = if (fpsCap == 0) "unlimited" else "${fpsCap} FPS"
-                val sdlBackend = if (LauncherSettings.usesSdl2(p)) "sdl2" else "sdl3"
                 val rendererName = p.optString("rendererPlugin", "native")
-                val vkDriverSuffix = if (!LauncherSettings.usesSdl2(p) && rendererName == "vulkan") " (${p.optString("vulkanDriver", "system")})" else ""
+                val vkDriverSuffix = if (rendererName == "vulkan") " (${p.optString("vulkanDriver", "system")})" else ""
                 val report = buildString {
                     appendLine("Device: $deviceLine")
                     if (totalRamMiB > 0) appendLine("RAM: ${formatMiB(totalRamMiB)} total (${formatMiB(availRamMiB)} free)")
                     appendLine("Profile: ${p.optString("performanceProfile", "balanced")} | FPS Cap: $fpsCapText | ADPF: ${if (p.optBoolean("adpfEnabled", true)) "on" else "off"} | Swappy: ${if (p.optBoolean("swappyEnabled", true)) "on" else "off"} | FastLoad: ${if (p.optBoolean("fastModLoad", false)) "on" else "off"}")
-                    appendLine("Renderer: $rendererName$vkDriverSuffix [$sdlBackend] | Res: $resText | ASTC: ${if (p.optBoolean("textureMemorySaving", false)) "on" else "off"} | HighHz: ${if (p.optBoolean("highRefreshRate", false)) "on" else "off"}")
+                    appendLine("Renderer: $rendererName$vkDriverSuffix [sdl3] | Res: $resText | ASTC: ${if (p.optBoolean("textureMemorySaving", false)) "on" else "off"} | HighHz: ${if (p.optBoolean("highRefreshRate", false)) "on" else "off"}")
                     appendLine("Game Effects: ${if (mobilePerfOn) "on ($effectsTier)" else "off"} (recommended: $recTier)")
                     appendLine("GC mode: $currentMemoryMode | Heap limit: ${if (savedHeapMiB > 0) "${savedHeapMiB} MiB" else "auto (${autoHeapMiB} MiB)"}")
                     appendLine("Mods: ${enabledMods.size} enabled" + if (heavyNames.isNotEmpty()) " (heavy: ${heavyNames.joinToString(", ")})" else "")
@@ -813,16 +812,11 @@ private fun RendererSettings(ui: LauncherUi) {
     var draftHeight by rememberSaveable { mutableStateOf(savedCustomH.toString()) }
     SettingsPanel {
         SettingsHeading(ui.t("游戏渲染"))
-        if (LauncherSettings.supportsSdl2) {
-            Choice(ui,"FNA3D",p.optString("fna3dSdl","sdl3"),linkedMapOf("sdl3" to "SDL3","sdl2" to "SDL2 · OpenGL ES 3")) {
-                ui.save("fna3dSdl",it)
-            }
-        }
-        if (!LauncherSettings.usesSdl2(p)) Choice(ui,"渲染模式",renderer,renderers) { ui.save("rendererPlugin",it) }
-        if (!LauncherSettings.usesSdl2(p) && (renderer == "native" || isAngle)) SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
-        if (!LauncherSettings.usesSdl2(p) && (renderer in setOf("native","vulkan") || isAngle)) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
+        Choice(ui,"渲染模式",renderer,renderers) { ui.save("rendererPlugin",it) }
+        if (renderer == "native" || isAngle) SettingToggle(ui,"glesDiscardTargets","GLES 离屏渲染优化（实验）")
+        if (renderer in setOf("native","vulkan") || isAngle) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
         val dxvk = rendererOptions.any { it.optString("identity") == renderer && it.optString("backend") == "dxvk" }
-        if (!LauncherSettings.usesSdl2(p) && (renderer == "vulkan" || dxvk)) {
+        if (renderer == "vulkan" || dxvk) {
             val compatible by produceState(false) {
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { TurnipDriver.compatible }
             }
@@ -953,7 +947,7 @@ private fun RendererSettings(ui: LauncherUi) {
             },
         )
     }
-    if (!LauncherSettings.usesSdl2(p) && (renderer in setOf("native","vulkan") || isAngle)) SettingsPanel {
+    if (renderer in setOf("native","vulkan") || isAngle) SettingsPanel {
         SettingsHeading(ui.t("纹理缓存"))
         SettingToggle(ui,"textureOriginalsOnDisk","纹理备份存到磁盘（实验）",true)
         Text(ui.t("按实例保存，重启游戏后生效。"),Modifier.padding(12.dp),style = MaterialTheme.typography.labelMedium)

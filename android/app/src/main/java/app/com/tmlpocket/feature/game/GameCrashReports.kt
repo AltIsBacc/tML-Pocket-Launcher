@@ -99,7 +99,7 @@ internal object GameCrashReports {
                 JSONObject()
                     .put("performanceProfile", prefs.optString("performanceProfile", "balanced"))
                     .put("gameFrameRateCap", prefs.optInt("gameFrameRateCap", 60))
-                    .put("fna3dSdl", if (LauncherSettings.usesSdl2(prefs)) "sdl2" else "sdl3")
+                    .put("fna3dSdl", "sdl3")
                     .put("vulkanDriver", prefs.optString("vulkanDriver", "system"))
                     .put("adpfEnabled", prefs.optBoolean("adpfEnabled", true))
                     .put("swappyEnabled", prefs.optBoolean("swappyEnabled", true))

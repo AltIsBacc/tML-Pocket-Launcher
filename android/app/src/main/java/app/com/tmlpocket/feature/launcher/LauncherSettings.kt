@@ -66,8 +66,7 @@ class LauncherSettings(private val context: Context) {
                 if (result.opt("gameFrameRateCap") !in FRAME_RATE_CAPS) {
                     result.put("gameFrameRateCap", PatchRepository(File(context.filesDir, "patches")).legacyFrameRateCap())
                 }
-                result.put("supportsSdl2", supportsSdl2)
-                if (!supportsSdl2 || result.optString("fna3dSdl") != "sdl2") result.put("fna3dSdl", "sdl3")
+                result.put("fna3dSdl", "sdl3")
                 result.put("dotnetRuntime", DotnetRuntime.select(result.optString("dotnetRuntime")).major)
                 if (!result.has("performanceProfile")) {
                     result.put("performanceProfile", legacyPerformanceProfile(result))
@@ -127,7 +126,7 @@ class LauncherSettings(private val context: Context) {
                 "autoBackup" -> require(value is Boolean)
                 "glass" -> require(value is Number && value.toInt() in 25..50)
                 "touchOpacity" -> require(value is Number && value.toInt() in 20..100)
-                "fna3dSdl" -> require(value == "sdl3" || value == "sdl2" && supportsSdl2)
+                "fna3dSdl" -> require(value == "sdl3" || value == "sdl2")
                 "vulkanDriver" -> require(value == "system" || value == "turnip")
                 "rendererPlugin" -> require(value is String && RendererSelection.isValidIdentity(value))
                 "renderResolutionPercent" -> require(value is Number && value.toInt() in MIN_RENDER_RESOLUTION_PERCENT..MAX_RENDER_RESOLUTION_PERCENT)
@@ -168,6 +167,7 @@ class LauncherSettings(private val context: Context) {
                 else -> error("不支持的设置项：$key")
             }
             val normalized = when (key) {
+                "fna3dSdl" -> "sdl3"
                 "renderResolutionPercent", "customResolutionWidth", "customResolutionHeight", "managedHeapLimitMiB" -> (value as Number).toInt()
                 else -> value
             }
@@ -255,14 +255,6 @@ class LauncherSettings(private val context: Context) {
             if (preferences.optBoolean("textureMemorySaving") &&
                 preferences.optString("rendererPlugin", "native") in setOf("native", "vulkan"))
                 "aggressive" else "default"
-
-        // The SDL2 FAudio and FNA3D binaries have 4 KiB ELF load segment alignment.
-        val supportsSdl2: Boolean by lazy {
-            android.os.Process.is64Bit() && android.os.Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a" &&
-                android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) == 4096L
-        }
-
-        fun usesSdl2(prefs: JSONObject) = supportsSdl2 && prefs.optString("fna3dSdl") == "sdl2"
 
         val INSTANCE_FIELDS = setOf(
             "fna3dSdl", "rendererPlugin", "vulkanDriver", "renderResolutionPercent", "fixed1080p",
