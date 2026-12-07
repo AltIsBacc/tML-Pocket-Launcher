@@ -150,6 +150,8 @@ public sealed partial class MobileExternalUiSystem
 		return maxViewSize > viewSize + 0.001f;
 	}
 
+	private static readonly System.Collections.Generic.List<System.Predicate<UIState>> HandlesPanelScroll = new();
+
 	private static bool TryFindForeignScrollbar(Vector2 screenPoint, out UIScrollbar scrollbar, out float scale, out UIState state)
 	{
 		state = null;
@@ -160,12 +162,10 @@ public sealed partial class MobileExternalUiSystem
 			for (int i = panels.Count - 1; i >= 0; i--) {
 				var panel = panels[i];
 				if (!ReferenceEquals(panel.Interface.CurrentState, panel.State)) continue;
-				string stateName = panel.State.GetType().FullName;
-				// Magic Storage has dedicated NewUIScrollbar handling in MobileInventorySystem.
 				Vector2 uiPoint = MobileSpriteLayerLayout.NativeScreenPoint(panel.State, screenPoint) / panel.Scale;
 				UIElement hit = panel.State.GetElementAt(uiPoint);
 				if (hit == null) continue;
-				if (stateName != MagicStorageStateName && stateName != MagicCraftingStateName) {
+				if (!HandlesPanelScroll.Exists(handles => handles(panel.State))) {
 					scrollbar = FindHitUiScrollbar(hit, uiPoint);
 					if (scrollbar != null) {
 						scale = panel.Scale;

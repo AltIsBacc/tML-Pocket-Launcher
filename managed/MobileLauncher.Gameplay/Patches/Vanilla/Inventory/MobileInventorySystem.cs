@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -97,8 +99,29 @@ public partial class MobileInventorySystem : MobileSystem
 		if (recordingHitAreas && area.Width > 0 && area.Height > 0) drawingHitAreas.Add(area);
 	}
 
+	[AttributeUsage(AttributeTargets.Method)]
+	private sealed class DropTargetAttribute(string mod, int priority, bool clearSplit = true) : Attribute
+	{
+		internal string Mod => mod;
+		internal int Priority => priority;
+		internal bool ClearSplit => clearSplit;
+	}
+
+	private readonly List<(Func<Vector2, bool> Handle, bool ClearSplit)> dropAdapters = new();
+
+	private void RegisterDropAdapters()
+	{
+		var targets = GetType().GetMethods(BindingFlags.Instance | BindingFlags.NonPublic)
+			.Select(method => (method, target: method.GetCustomAttribute<DropTargetAttribute>()))
+			.Where(pair => pair.target != null && ModLoader.HasMod(pair.target.Mod))
+			.OrderBy(pair => pair.target.Priority);
+		foreach (var (method, target) in targets)
+			dropAdapters.Add((method.CreateDelegate<Func<Vector2, bool>>(this), target.ClearSplit));
+	}
+
 	public override void Load()
 	{
+		RegisterDropAdapters();
 		if (!Main.dedServ) On_Main.DoDraw_UpdateCameraPosition += UpdateInventoryCamera;
 		if (!Main.dedServ) On_Main.DrawInventory += DrawInventory;
 		if (!Main.dedServ) IL_Main.DrawInterface_38_MouseCarriedObject += FilterTouchCarriedIcon;
@@ -106,13 +129,9 @@ public partial class MobileInventorySystem : MobileSystem
 	}
 	public override void Unload()
 	{
+		dropAdapters.Clear();
 		DisposeHotbarDetails();
 		repeatingOutput = null;
-		upperSkill = null;
-		upperIcon = null;
-		UnloadFargoLayout();
-		UnloadStatsLayout();
-		UnloadTrashHooks();
 		EndEditorInventory();
 		RestoreInventoryCamera();
 		if (!Main.dedServ) On_Main.DoDraw_UpdateCameraPosition -= UpdateInventoryCamera;

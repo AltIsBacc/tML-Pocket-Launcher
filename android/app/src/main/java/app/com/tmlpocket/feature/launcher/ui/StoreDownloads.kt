@@ -302,6 +302,10 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
                 )
                 if (modId.isNotBlank()) installed.add(task.instance to modId)
                 ui.notify(ui.t("{name} 已下载、校验并安装。").replace("{name}", task.name), "任务")
+                if (task.method == "download" && ui.guidedSetupStage == GuidedSetupStage.DownloadingTml) {
+                    if (focused == task.id) focused = null
+                    ui.onGuidedTmlReady()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -313,6 +317,9 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
                         if (task.resumable) "paused" else "cancelled"
                     } else "failed"
                 replace(task.copy(status = status, message = error))
+                if (task.method == "download" && ui.guidedSetupStage == GuidedSetupStage.DownloadingTml) {
+                    ui.guidedSetupStage = GuidedSetupStage.ChooseTml
+                }
                 if (!cancelled) ui.notify(ui.t(error))
             } finally {
                 cancelling = null

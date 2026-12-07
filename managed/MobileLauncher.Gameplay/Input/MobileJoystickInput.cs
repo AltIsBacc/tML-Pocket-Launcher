@@ -183,6 +183,15 @@ internal static partial class MobileJoystickInput
 	private const int HotbarInspectMilliseconds = 400;
 	private static (int Finger, int Slot, Item Item, Vector2 Start, long Time)? hotbarPress;
 
+	internal static event Action InputReset;
+	internal static event Action<List<MobileTouchContact>> ReadModContacts;
+	internal static void ConsumeModTouch()
+	{
+		HasAnyControlTouch = true;
+		Main.mouseLeft = PlayerInput.Triggers.Current.MouseLeft = false;
+		PlayerInput.Triggers.JustPressed.MouseLeft = false;
+	}
+
 	private static readonly List<MobileTouchContact> Contacts = new();
 	private static readonly HashSet<int> touchFingerIds = new();
 	private static readonly HashSet<int> currentTouchFingerIds = new();
@@ -355,7 +364,7 @@ internal static partial class MobileJoystickInput
 		aimStickMode = AimStickMode.LeftClick;
 		AimOnlyMode = false;
 		pendingAimTap = null;
-		MobileCalamityMechInput.Reset();
+		InputReset?.Invoke();
 		StatusText = string.Empty;
 		statusTextTime = 0;
 		mouseWasDown = false;
@@ -472,7 +481,7 @@ internal static partial class MobileJoystickInput
 			npcHudContacts.Clear();
 			SuppressReleasedAimMouse = false;
 			pendingAimTap = null;
-			MobileCalamityMechInput.Reset();
+			InputReset?.Invoke();
 			ResetLauncherControls();
 			MobileCalamityUiSystem.ReadInput(Array.Empty<MobileTouchContact>());
 			ResetMapInteraction();
@@ -538,11 +547,7 @@ internal static partial class MobileJoystickInput
 			Main.mouseLeft = PlayerInput.Triggers.Current.MouseLeft = false;
 			PlayerInput.Triggers.JustPressed.MouseLeft = false;
 		}
-		if (MobileCalamityMechInput.ReadInput(Contacts)) {
-			HasAnyControlTouch = true;
-			Main.mouseLeft = PlayerInput.Triggers.Current.MouseLeft = false;
-			PlayerInput.Triggers.JustPressed.MouseLeft = false;
-		}
+		ReadModContacts?.Invoke(Contacts);
 		bool zoomButtonTouched = ReadMinimapZoomContacts();
 		if (UpdateScreenPinch(config) || zoomButtonTouched) {
 			HasAnyControlTouch = true;

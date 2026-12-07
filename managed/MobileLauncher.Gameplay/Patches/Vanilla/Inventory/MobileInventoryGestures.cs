@@ -461,23 +461,11 @@ public partial class MobileInventorySystem
         }
 
 		if (dragging && !(splitSource.HasValue && SplitPanel.Contains(dropPoint))) {
-			var source = dragSource.Value;
-			if (MobileCalamityUiSystem.TryUseMachineSlot(dropPosition, source.Item, dragAmount,
-				!source.Locked && ReferenceEquals(source.Items, Main.LocalPlayer.inventory))) {
-				dragSource = splitSource = null;
+			foreach (var target in dropAdapters) {
+				if (!target.Handle(dropPosition)) continue;
+				dragSource = null;
+				if (target.ClearSplit) splitSource = null;
 				dragging = false;
-				CloseRecipeDetails();
-				return;
-			}
-			if (TryTransferToBigBag(dropPosition) || TryTransferToMagicStorage(dropPosition)) {
-				dragSource = splitSource = null;
-				dragging = false;
-				CloseRecipeDetails();
-				return;
-			}
-			if (MobileExternalUiSystem.TryImproveSearch(dropPosition, source.Item)
-				|| MobileExternalUiSystem.TryQueryItem(dropPosition, source.Item)) {
-				dragSource = null; dragging = false;
 				CloseRecipeDetails();
 				return;
 			}

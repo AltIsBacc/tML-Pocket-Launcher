@@ -21,6 +21,8 @@ find_package(Git REQUIRED)
 set(SDL_PATCH_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatchIdempotent.cmake")
 set(SDL_VULKAN_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-optional-features.patch")
 set(SDL_VULKAN_PIPELINE_CACHE_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-pipeline-cache.patch")
+set(SDL_DIAGNOSTIC_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-cache-diagnostics.patch")
+set(SDL_DRIVER_CACHE_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-driver-cache.patch")
 set(SDL_SWAPPY_PACING_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-swappy-pacing.patch")
 set(SDL_SURFACE_LIFETIME_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-surface-lifetime.patch")
 set(SDL_MOBILEGLUES_EGL_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-mobileglues-egl.patch")
@@ -31,6 +33,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${SDL_VULKAN_PATCH}"
     "${SDL_VULKAN_PIPELINE_CACHE_PATCH}"
     "${SDL_SWAPPY_PACING_PATCH}"
+    "${SDL_DRIVER_CACHE_PATCH}"
+    "${SDL_DIAGNOSTIC_PATCH}"
     "${SDL_SURFACE_LIFETIME_PATCH}"
     "${SDL_MOBILEGLUES_EGL_PATCH}"
 )
@@ -70,6 +74,16 @@ set(SDL_OFFSCREEN OFF CACHE BOOL "" FORCE)
 set(SDL_RENDER_VULKAN OFF CACHE BOOL "" FORCE)
 set(SDL_RENDER_GPU OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(SDL3)
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}" "-DPATCH_FILE=${SDL_DIAGNOSTIC_PATCH}" -P "${SDL_PATCH_SCRIPT}"
+    WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY
+)
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}" "-DPATCH_FILE=${SDL_DRIVER_CACHE_PATCH}" -P "${SDL_PATCH_SCRIPT}"
+    WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY
+)
 execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}" "-DPATCH_FILE=${SDL_SURFACE_LIFETIME_PATCH}" -P "${SDL_PATCH_SCRIPT}"
     WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
@@ -159,6 +173,12 @@ add_library(main SHARED
     src/dotnet/monomod_jit.cpp
     src/sdl/sdl_entry.cpp
 )
+
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    FetchContent_GetProperties(adrenotools)
+    target_sources(main PRIVATE src/gpu_clock_pin.c)
+    target_include_directories(main PRIVATE "${adrenotools_SOURCE_DIR}/src/hook")
+endif()
 
 find_package(games-frame-pacing REQUIRED CONFIG)
 find_library(ANDROID_LOG_LIB log REQUIRED)
