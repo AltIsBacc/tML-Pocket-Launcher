@@ -81,6 +81,70 @@ void encodeBlock(View pcm, size_t frames, size_t start, int channels, Bytes &out
 }
 }
 
+MsAdpcmStreamEncoder::MsAdpcmStreamEncoder(std::ostream &out) : output(out)
+{
+    outBuf.reserve(64 * 1024);
+}
+
+void MsAdpcmStreamEncoder::flushOut()
+{
+    if (outBuf.empty()) return;
+    write(output, outBuf);
+    writtenBytes += outBuf.size();
+    outBuf.clear();
+}
+
+void MsAdpcmStreamEncoder::feed(View pcm, int ch)
+{
+    require(ch == 1 || ch == 2, "Invalid PCM data for ADPCM");
+    if (channels == 0) channels = ch;
+    else require(channels == ch, "Mismatched PCM channels");
+
+    const size_t blockBytes = size_t(adpcmFramesPerBlock) * size_t(channels) * 2;
+    size_t pos = 0;
+    while (pos < pcm.size()) {
+        if (pendingBytes == 0 && pcm.size() - pos >= blockBytes) {
+            const size_t fullBlocks = (pcm.size() - pos) / blockBytes;
+            const size_t fullFrames = fullBlocks * adpcmFramesPerBlock;
+            const View sliceView = pcm.subspan(pos, fullBlocks * blockBytes);
+            for (size_t start = 0; start < fullFrames; start += adpcmFramesPerBlock) {
+                encodeBlock(sliceView, fullFrames, start, channels, outBuf);
+                ++totalBlocks;
+                if (outBuf.size() >= 60 * 1024) flushOut();
+            }
+            pos += fullBlocks * blockBytes;
+            continue;
+        }
+        const size_t take = std::min(blockBytes - pendingBytes, pcm.size() - pos);
+        std::copy_n(pcm.data() + pos, take, pending.data() + pendingBytes);
+        pendingBytes += take;
+        pos += take;
+        if (pendingBytes == blockBytes) {
+            encodeBlock(View(pending.data(), blockBytes), adpcmFramesPerBlock, 0, channels, outBuf);
+            pendingBytes = 0;
+            ++totalBlocks;
+            if (outBuf.size() >= 60 * 1024) flushOut();
+        }
+    }
+}
+
+AdpcmStreamResult MsAdpcmStreamEncoder::finish()
+{
+    require(channels == 1 || channels == 2, "Invalid PCM data for ADPCM");
+    const size_t frameBytes = size_t(channels) * 2;
+    if (pendingBytes > 0) {
+        require(pendingBytes % frameBytes == 0, "Truncated PCM frames");
+        const size_t framesInBlock = pendingBytes / frameBytes;
+        encodeBlock(View(pending.data(), pendingBytes), framesInBlock, 0, channels, outBuf);
+        pendingBytes = 0;
+        ++totalBlocks;
+    }
+    flushOut();
+    const uint64_t encodedFrames = totalBlocks * adpcmFramesPerBlock;
+    require(totalBlocks > 0 && encodedFrames < (1ull << 28), "XACT ADPCM track exceeds the sample limit");
+    return AdpcmStreamResult{writtenBytes, static_cast<uint32_t>(encodedFrames)};
+}
+
 Bytes encodeMsAdpcm(View pcm, int channels)
 {
     require((channels == 1 || channels == 2) && !pcm.empty() && pcm.size() % (2 * channels) == 0,
