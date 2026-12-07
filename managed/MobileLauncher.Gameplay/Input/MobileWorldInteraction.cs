@@ -50,7 +50,7 @@ internal static partial class MobileWorldInteraction
 	}
 	internal static bool DirectUseHeld => OwnsWorldPress && directToolPress;
 	internal static bool PrecisionHeld => DirectUseHeld && IsPrecisionItem(Main.LocalPlayer.HeldItem);
-	internal static Vector2 PrecisionPosition => target;
+	internal static Vector2 PrecisionPosition => DirectUseHeld && MobileTouchInput.TryGetAimMotion(contactId, out var point) ? point : target;
 	internal static bool ShowMagnifier => PrecisionHeld;
 	internal static bool IsWorldChest(Point tile)
 	{
@@ -210,7 +210,7 @@ internal static partial class MobileWorldInteraction
 			|| explicitUseButton || swapUseLeft;
 		suppressStickLeft = !otherLeft && (aimRight || aimOnlyTouchHeld || stickRightWasDown || suppressStickLeft && sdlLeft);
 		stickRightWasDown = aimRight;
-		bool buttonRight = MobileJoystickInput.IsActionDown(MobileControlAction.Interact);
+		bool buttonRight = MobileJoystickInput.IsActionDown(MobileControlAction.Interact) && !MobileInventorySystem.SelectedItemRightHeld;
 		if (MobileCalamityMechInput.HasActiveMech && !LeftControlHeld) {
 			// The aim wheel uses the same repeat cadence as a held world touch.
 			buttonRight &= MobileJoystickInput.WasActionPressed(MobileControlAction.Interact);
@@ -218,11 +218,12 @@ internal static partial class MobileWorldInteraction
 		bool explicitRight = aimRight || buttonRight
 			|| MobileJoystickInput.IsActionDown(MobileControlAction.SmartInteract)
 			|| (MobileJoystickInput.IsActionDown(MobileControlAction.SwapUseInteract) && swapHasInteractTarget);
-		if (DirectUseHeld) SetPointer(target);
+		if (DirectUseHeld) SetPointer(PrecisionPosition);
 		bool bagRight = mobileBag && MobileInventorySystem.WorldRightUseHeld;
 		rightDown = bagRight || OwnsWorldPress && !directToolPress || (!DirectUseHeld && !MobileInventorySystem.WorldUseHeld
 			&& explicitRight && (npcPanel || mobileBag || !MobileInventorySystem.BlocksWorldUse));
-		rightPressed = rightDown && (!wasDown || startedContact || aimRight && MobileJoystickInput.AttackJustPressed
+		rightPressed = rightDown && (!wasDown || startedContact || buttonRight && MobileJoystickInput.WasActionPressed(MobileControlAction.Interact)
+			|| aimRight && MobileJoystickInput.AttackJustPressed
 			|| bagRight && MobileInventorySystem.WorldRightUseStarted);
         bool repeat = RepeatRightPress(rightDown && !ControlMouseChord && !mobileBag && (aimRight || rightOnlyContact && OwnsWorldPress), rightPressed);
         if (repeat) {
@@ -236,6 +237,7 @@ internal static partial class MobileWorldInteraction
 		if (rightDown) {
 			if (bagRight) SetPointer(MobileInventorySystem.WorldUsePosition);
 			else if (OwnsWorldPress) SetPointer(target);
+			else if (buttonRight && MobileJoystickInput.HasInteractAim) MobileMouseButtons.PositionPointer(MobileJoystickInput.InteractAimPosition);
 			else if (MobileJoystickInput.AimRightClickHeld) MobileJoystickPlayer.ApplyTouchAim();
 			else if (MobileJoystickInput.HasTouchAimPosition) SetPointer(MobileJoystickInput.TouchAimPosition);
 			else if (Main.HasSmartInteractTarget && Main.SmartInteractNPC >= 0)
@@ -269,7 +271,7 @@ internal static partial class MobileWorldInteraction
 			return;
 		}
 		if (DirectUseHeld) {
-			SetPointer(target);
+			SetPointer(PrecisionPosition);
 			Main.SmartCursorWanted_Mouse = player.controlSmart = false;
 			player.controlUseTile = false;
 			player.controlUseItem = true;
@@ -284,7 +286,11 @@ internal static partial class MobileWorldInteraction
 		if (GuardLeft) SuppressLeftTrigger();
 		// Mod UI reads Main.mouseLeft after player input. Block item use without consuming its click.
 		if (GuardLeft || BlocksItemUseFromPanel) player.controlUseItem = false;
-		if (!rightDown) return;
+		if (!rightDown) {
+			// CopyInto has already mirrored the inventory HUD trigger to controlUseTile.
+			if (MobileInventorySystem.SelectedItemRightHeld) player.controlUseTile = false;
+			return;
+		}
 		// Native mouse snapshots can be restored between input polling and SetControls.
 		if (MobileInventorySystem.WorldRightUseHeld) SetPointer(MobileInventorySystem.WorldUsePosition);
 		else if (OwnsWorldPress) SetPointer(target);
@@ -404,7 +410,7 @@ internal static partial class MobileWorldInteraction
 		// The bag hit-tests each finger. Vanilla's hover flags can still refer to a slot
 		// even when the next finger starts on an uncovered tile.
 		if (Main.playerInventory) {
-			if (MobileChatSystem.BlocksControl(point)) return true;
+			if (MobileCalamityUiSystem.HitsInteractivePanel(point) || MobileChatSystem.BlocksControl(point)) return true;
 		}
 		else if (Main.blockMouse || Main.LocalPlayer.lastMouseInterface && !MobileJoystickInput.HasAnyControlTouch) return true;
 		return MobileMinimapSystem.TouchBounds().Contains(point.ToPoint());

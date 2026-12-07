@@ -84,7 +84,13 @@ public partial class MobileJoystickSystem : MobileSystem
 		// Apply the chord after ordinary right-click handling, which can suppress left-click.
 		MobileMouseButtons.Apply(MobileJoystickInput.IsActionDown(MobileControlAction.MouseMiddle),
 			MobileJoystickInput.IsActionDown(MobileControlAction.MouseLeftAndRight));
+		if (MobileInventorySystem.Enabled) {
+			MobileInventorySystem.RouteItemDetailsInput();
+			MobileInventorySystem.DispatchSelectedItemRightClick();
+		}
+		MobileDashInput.Update();
 		MobileModKeybinds.Apply();
+		MobileDashInput.ApplyHorizontalTriggers();
 		if (MobileJoystickInput.EnabledThisFrame) MobileMouseButtons.RememberPointer();
 	}
 
@@ -105,7 +111,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		orig(player);
 	}
 
-	private static bool HideNativeCursor => !PlayerInput.UsingGamepad && !MobileTouchInput.UsingKeyboardMouse && (MobileJoystickConfig.Instance?.ShowMouseCursor != true || MobileJoystickInput.AimOnlyWorld);
+	private static bool HideNativeCursor => !PlayerInput.UsingGamepad && !MobileTouchInput.UsingKeyboardMouse && (MobileJoystickConfig.Instance?.ShowMouseCursor != true || MobileJoystickInput.AimOnlyWorld || MobileJoystickInput.HasButtonAimContact);
 	private static bool drawTitleCursor;
 	private static bool CanDrawNativeCursor => !HideNativeCursor && (!Main.gameMenu || drawTitleCursor);
 	private static void DrawNativeCursor(On_Main.orig_DrawCursor orig, Vector2 bonus, bool smart)
@@ -342,18 +348,16 @@ public partial class MobileJoystickSystem : MobileSystem
 		}
 
 		bool showAimOnlyCross = inventoryOverlay ? MobileJoystickInput.AimOnlyWorld && MobileJoystickInput.AimOnlyStickHeld : MobileJoystickInput.AimOnlyMode;
-		if (showAimOnlyCross && !editingHud && !Main.mapFullscreen) {
-			MobilePrecisionMagnifier.DrawWorldCross(spriteBatch, MobileJoystickInput.AimOnlyCursor, layout.Scale * 1.08f);
+		if (showAimOnlyCross && !MobileJoystickInput.InteractDragging && !editingHud && !Main.mapFullscreen) {
+			Vector2 cursor = MobileJoystickInput.AimOnlyCursor;
+			MobilePrecisionMagnifier.DrawPrecisionCross(spriteBatch, cursor, cursor, MobilePrecisionMagnifier.MarkerScale, Vector2.One);
 		} else if (MobileJoystickInput.ShowTouchCrosshair) {
 			Vector2 crosshairPosition = MobileJoystickInput.TouchCrosshairPosition;
-			MobilePrecisionMagnifier.DrawAimMarker(spriteBatch, crosshairPosition, layout.Scale * 1.08f);
+			MobilePrecisionMagnifier.DrawAimMarker(spriteBatch, crosshairPosition, MobilePrecisionMagnifier.MarkerScale);
 		}
-		if (MobileJoystickInput.GrappleHeld) {
-			Vector2 origin = MobileWorldInteraction.ToScreen(Main.LocalPlayer.MountedCenter);
-			Vector2 target = origin + MobileJoystickInput.ActiveGrapple.Direction * MobileJoystickInput.CharacterAimRadius;
-			target.X = MathHelper.Clamp(target.X, 0f, PlayerInput.RealScreenWidth - 1f);
-			target.Y = MathHelper.Clamp(target.Y, 0f, PlayerInput.RealScreenHeight - 1f);
-			DrawTouchCrosshair(spriteBatch, target, layout.Scale, Color.White);
+		if (MobileJoystickInput.ActiveGrapple.Dragging) {
+			Vector2 target = MobileJoystickInput.GrappleCursor(Main.LocalPlayer, MobileJoystickInput.ActiveGrapple.Direction);
+			MobilePrecisionMagnifier.DrawRing(spriteBatch, target, MobilePrecisionMagnifier.MarkerScale);
 		}
 
 		foreach (var radial in MobileJoystickInput.ActiveRadials) {
@@ -436,11 +440,6 @@ public partial class MobileJoystickSystem : MobileSystem
 
 	private bool DrawTexture(SpriteBatch spriteBatch, string name, Vector2 center, float maxSize, Color color)
         => NativeControlTheme.Legacy(spriteBatch, name, center, maxSize, color);
-
-	private void DrawTouchCrosshair(SpriteBatch spriteBatch, Vector2 center, float scale, Color color)
-	{
-		DrawTexture(spriteBatch, "AimReticle", center, 28f * scale, color);
-	}
 
 	private static string GetButtonTexture(MobileControlButton button) => button.TextureName;
 

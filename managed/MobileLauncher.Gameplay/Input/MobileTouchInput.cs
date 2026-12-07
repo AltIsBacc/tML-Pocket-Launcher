@@ -24,6 +24,24 @@ internal static class MobileTouchInput
     private static bool tapMouseEnabled, captureMirroredControls;
     private static readonly Dictionary<int, Vector2> presses = new(), releases = new(), deferredReleases = new();
     private static readonly HashSet<int> invalidEdges = new(), deferredInvalidEdges = new();
+    private static readonly Dictionary<int, Vector2> latestMotion = new();
+
+    // The update thread assigns logical IDs. Read movement for an existing owner
+    // without consuming the next input edge or assigning a reused SDL finger to it.
+    internal static bool TryGetAimMotion(int logicalId, out Vector2 position)
+    {
+        lock (Sync) {
+            foreach (var contact in contactIds) {
+                if (contact.Value == logicalId && !presses.ContainsKey(contact.Key)
+                    && latestMotion.TryGetValue(contact.Key, out var raw)) {
+                    position = MobileJoystickInput.ScaleTouchPosition(raw);
+                    return true;
+                }
+            }
+        }
+        position = default;
+        return false;
+    }
     private static readonly Dictionary<int, Vector2> scratchPresses = new(), scratchReleases = new();
     private static readonly HashSet<int> scratchInvalidEdges = new();
     private static readonly Dictionary<int, TouchLocation> scratchContacts = new();
@@ -84,7 +102,7 @@ internal static class MobileTouchInput
         lock (Sync) {
             tapMouseEnabled = captureMirroredControls = false;
             tapMouse.Reset();
-            presses.Clear(); releases.Clear(); invalidEdges.Clear();
+            presses.Clear(); releases.Clear(); invalidEdges.Clear(); latestMotion.Clear();
             Volatile.Write(ref pendingEdges, 0);
         }
         deferredReleases.Clear();
@@ -114,6 +132,8 @@ internal static class MobileTouchInput
         orig(id, state, x, y, dx, dy);
         lock (Sync) {
             var position = new Vector2(MathF.Round(x * TouchPanel.DisplayWidth), MathF.Round(y * TouchPanel.DisplayHeight));
+            if (state == TouchLocationState.Moved) latestMotion[id] = position;
+            else latestMotion.Remove(id);
             if (tapMouseEnabled && Main.hasFocus) {
                 SyncTapMousePage();
                 bool reserved = state == TouchLocationState.Pressed &&
