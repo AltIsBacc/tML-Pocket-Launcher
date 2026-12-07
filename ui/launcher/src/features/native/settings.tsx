@@ -533,7 +533,7 @@ type ControlsConfig = {
   ShowModHotkeyWheel?: boolean;
 };
 
-function NativeControlToggles() {
+export function NativeControlToggles() {
   const { t } = useTranslation();
   const [config, setConfig] = useState<ControlsConfig>();
   const [savingKey, setSavingKey] = useState<string | null>(null);

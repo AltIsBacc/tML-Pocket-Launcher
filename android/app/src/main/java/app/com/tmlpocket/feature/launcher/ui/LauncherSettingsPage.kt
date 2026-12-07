@@ -53,7 +53,7 @@ internal const val projectSite = "https://github.com/FireworkSky/tML-Pocket-Laun
 @Composable
 internal fun SettingsPage(page: String, ui: LauncherUi, scrollWithRail: Boolean = false) {
     val section = ui.settingSection
-    if (page == "settings" && section == "补丁") {
+    if (page == "settings" && section == "游戏补丁") {
         LibraryPage("patches",ui)
         return
     }
@@ -82,7 +82,7 @@ internal fun SettingsPage(page: String, ui: LauncherUi, scrollWithRail: Boolean 
 }
 
 @Composable
-private fun Choice(ui: LauncherUi, label: String, value: String, choices: Map<String,String>, before: (@Composable () -> Unit)? = null, change: (String)->Unit) {
+internal fun Choice(ui: LauncherUi, label: String, value: String, choices: Map<String,String>, before: (@Composable () -> Unit)? = null, change: (String)->Unit) {
     var expanded by remember { mutableStateOf(false) }
     SettingsRow(ui,label) {
         before?.invoke()
@@ -955,7 +955,7 @@ private fun RendererSettings(ui: LauncherUi) {
 }
 
 @Composable
-private fun InputSettings(ui: LauncherUi) {
+internal fun InputSettings(ui: LauncherUi) {
     val instance = ui.state.optString("activeInstance")
     var profile by remember(instance) { mutableStateOf<JSONObject?>(null) }
     var saving by remember(instance) { mutableStateOf(false) }

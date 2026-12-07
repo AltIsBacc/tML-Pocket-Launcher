@@ -64,7 +64,7 @@ class LauncherSettings(private val context: Context) {
                     for (key in INSTANCE_FIELDS) if (preferences.has(key)) result.put(key, preferences.get(key))
                 }
                 if (result.opt("gameFrameRateCap") !in FRAME_RATE_CAPS) {
-                    result.put("gameFrameRateCap", PatchRepository(File(context.filesDir, "patches")).legacyFrameRateCap())
+                    result.put("gameFrameRateCap", PatchRepository(context).legacyFrameRateCap())
                 }
                 result.put("fna3dSdl", "sdl3")
                 result.put("dotnetRuntime", DotnetRuntime.select(result.optString("dotnetRuntime")).major)

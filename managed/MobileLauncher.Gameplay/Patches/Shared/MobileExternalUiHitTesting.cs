@@ -22,7 +22,8 @@ public sealed partial class MobileExternalUiSystem
 	private static List<DrawnInterface> visibleInterfaces = new();
 	private static List<DrawnInterface> drawingInterfaces = new();
 	private static string drawingUiLayer;
-	private static readonly HashSet<UIState> magicSearchRoots = new();
+	private static event Action<UIState> InterfaceDrawn;
+	private static event Action InterfacesCleared;
 
 	private static void FindForeignPanelTypes()
 	{
@@ -82,9 +83,7 @@ public sealed partial class MobileExternalUiSystem
 	private static void ClearForeignInterfaces()
 	{
 		ClearLegacyLayouts();
-		foreach (UIState root in magicSearchRoots)
-			root.OnLeftClick -= MagicSearchClicked;
-		magicSearchRoots.Clear();
+		InterfacesCleared?.Invoke();
 		ResetImproveTouchPointer();
 		visibleInterfaces.Clear();
 		drawingInterfaces.Clear();
@@ -144,21 +143,10 @@ public sealed partial class MobileExternalUiSystem
 
 	private static void RecordInterface(UserInterface ui, UIState state, float scale)
 	{
-		if ((state.GetType().FullName is MagicStorageStateName or MagicCraftingStateName) && magicSearchRoots.Add(state))
-			state.OnLeftClick += MagicSearchClicked;
+		InterfaceDrawn?.Invoke(state);
 		foreach (var panel in drawingInterfaces)
 			if (ReferenceEquals(panel.Interface, ui) && ReferenceEquals(panel.State, state) && panel.LayerName == drawingUiLayer) return;
 		drawingInterfaces.Add(new DrawnInterface(ui, state, scale, drawingUiLayer));
-	}
-
-	private static void MagicSearchClicked(UIMouseEvent evt, UIElement root)
-	{
-		if (Main.gameMenu || Main.mapFullscreen || MobileMenuSystem.DrawingEditorScene) return;
-		for (UIElement element = evt.Target; element != null && element != root; element = element.Parent) {
-			if (element.GetType().FullName != MagicStorageSearchBarName) continue;
-			MobileTextInputSystem.FocusNativeField(PanelBounds(element));
-			return;
-		}
 	}
 
 	// Foreign-state classification only depends on the UIState type, so memoize it per type.

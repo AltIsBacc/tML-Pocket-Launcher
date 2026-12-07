@@ -69,7 +69,7 @@ internal class LauncherController(private val context: Context) {
     private val backups get() = SaveBackupRepository(gameStorage.userData(), File(gameStorage.root(), "backups/${instances.activeId()}"))
     private fun currentInstallation() = installer.installation(instances.versionId())
     private var migratedTouchMod: File? = null
-    private val patches = PatchRepository(File(context.filesDir, "patches"))
+    private val patches = PatchRepository(context)
     private val client get() = TmlReleaseClient(TmlReleaseSource.forCountry(
         runCatching { context.getSystemService(TelephonyManager::class.java)?.networkCountryIso }.getOrNull(),
         Resources.getSystem().configuration.locales[0].country,
@@ -527,6 +527,7 @@ internal class LauncherController(private val context: Context) {
                     "backups.delete",
                     "mods.delete",
                     "textures.manage",
+                    "patches.configure",
                     "patches.toggle",
                     "patches.delete",
                     "runtime.download11",
@@ -761,11 +762,28 @@ internal class LauncherController(private val context: Context) {
                     true
                 }
                 "packs.export" -> mods.packs()
+                "patches.configure" -> {
+                    check(params.getString("instance") == instances.activeId()) { "Instance has changed" }
+                    val id = params.getString("id")
+                    val revision = params.optString("revision")
+                    if (params.has("arguments")) patches.configureArguments(id, revision, params.getJSONArray("arguments"))
+                    else patches.configure(id, revision, params.getJSONObject("values"))
+                    true
+                }
                 "patches.toggle" -> {
+                    if (params.getBoolean("enabled") && params.getString("id").startsWith("code:") && !modDevelopment.installed) {
+                        val feature = patches.code.list().single { it.getString("id") == params.getString("id") }
+                        require(feature.getString("revision") == params.optString("revision")) { "Review the imported patch before enabling it" }
+                        if (feature.getJSONArray("sources").length() > 0) {
+                            checkDownloadNetwork()
+                            modDevelopment.install(context.cacheDir, cancelled, ::progress)
+                        }
+                    }
                     patches.toggle(
                         params.getString("id"),
                         params.getBoolean("enabled"),
                         installer.packageStatus(PackageKind.TMODLOADER, instances.versionId()),
+                        params.optString("revision"),
                     )
                     true
                 }
@@ -900,7 +918,7 @@ internal class LauncherController(private val context: Context) {
         controlPacks.prepareBundled(mobileControls)
         val args =
             settings.read().optJSONArray("launchArguments")?.strings().orEmpty() +
-                patches.arguments(installed.version)
+                patches.arguments(installed.version) { mods.list() }
         PatchRepository.validateArguments(args)
         check(!cancelled()) { "启动已取消" }
         val pack = params.optString("packId")
@@ -961,7 +979,7 @@ internal class LauncherController(private val context: Context) {
                     val limit =
                         when (kind) {
                             "mod", "texture" -> 1024L * 1024 * 1024
-                            "patch",
+                            "patch" -> 16L * 1024 * 1024
                             "pack" -> 1024L * 1024
                             else -> 8L * 1024 * 1024 * 1024
                         }
@@ -1031,7 +1049,13 @@ internal class LauncherController(private val context: Context) {
                         }
                         "texture" -> app.com.tmlpocket.feature.mods.DownloadedTextures(gameStorage.userData()).importZip(file)
                         "mod" -> mods.importFile(file)
-                        "patch" -> patches.importFile(file)
+                        "patch" -> {
+                            val filename = if (uri.scheme == "file") File(requireNotNull(uri.path)).name else
+                                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                                    if (it.moveToFirst()) it.getString(0) else null
+                                }
+                            patches.importFile(file, filename.orEmpty())
+                        }
                         "pack" -> {
                             val displayName =
                                 (if (uri.scheme == "file") File(requireNotNull(uri.path)).name

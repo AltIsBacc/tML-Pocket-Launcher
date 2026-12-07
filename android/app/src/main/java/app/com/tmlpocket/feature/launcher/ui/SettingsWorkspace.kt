@@ -44,7 +44,7 @@ private val hits = listOf(
     SettingHit("游戏渲染","解锁高刷新率","请求屏幕支持的最高刷新率","refresh rate 90hz 120hz 120fps"),
     SettingHit("游戏渲染","游戏帧率上限","按实例保存，重启游戏后生效。","fps cap frame rate 60 120 unlimited"),
     SettingHit("游戏渲染","纹理备份存到磁盘（实验）","将纹理备份写入磁盘缓存以节省常驻内存","texture originals disk cache"),
-    SettingHit("补丁","补丁管理","内置适配随启动器更新。","patch perfconfig optimization suite"),
+    SettingHit("游戏补丁","游戏本体 · 模组适配","内置适配随启动器更新。","patch perfconfig optimization suite"),
     SettingHit("触控与输入","单指点按映射为鼠标左键","直接触控单指轻点映射为左键点击","tap click touch mouse"),
     SettingHit("触控与输入","键鼠自动隐藏触控","使用实体键盘鼠标时自动隐藏触控并切换桌面快捷栏","kbm keyboard mouse auto hide hotbar"),
     SettingHit("触控与输入","模组快捷键轮盘","4 向模组快捷轮盘（怒气、肾上腺素、冲刺等）","hotkey wheel calamity rage adrenaline dash"),
@@ -57,7 +57,7 @@ private val hits = listOf(
 )
 
 private val categories = linkedMapOf("性能与运行" to R.drawable.launcher_chart,"游戏渲染" to R.drawable.launcher_wallpaper,
-    "补丁" to R.drawable.launcher_patch,"触控与输入" to R.drawable.launcher_joystick,"外观" to R.drawable.launcher_sliders,
+    "游戏补丁" to R.drawable.launcher_patch,"触控与输入" to R.drawable.launcher_joystick,"外观" to R.drawable.launcher_sliders,
     "存储" to R.drawable.launcher_folder,"关于" to R.drawable.launcher_info)
 
 @Composable
@@ -96,7 +96,7 @@ internal fun SettingsWorkspace(ui:LauncherUi, content:@Composable (Boolean) -> U
                         Icon(painterResource(icon),null,Modifier.size(16.dp),tint=colors.onSurfaceVariant)
                         Text(ui.t(name),fontSize=12.sp,fontWeight=if(active) FontWeight.SemiBold else FontWeight.Medium,color=colors.onSurfaceVariant)
                         val count=ui.state.optJSONArray("patches")?.length() ?: 0
-                        if(name=="补丁" && count>0) Text(count.toString(),fontSize=10.sp)
+                        if(name=="游戏补丁" && count>0) Text(count.toString(),fontSize=10.sp)
                     }
                 }
             }
@@ -124,7 +124,7 @@ internal fun SettingsWorkspace(ui:LauncherUi, content:@Composable (Boolean) -> U
     }
     if(compact) {
         val scroll = rememberScrollState()
-        val sharedScroll = keyword.isNotEmpty() || ui.settingSection != "补丁"
+        val sharedScroll = keyword.isNotEmpty() || ui.settingSection != "游戏补丁"
         LaunchedEffect(ui.settingSection, keyword.isEmpty()) { scroll.scrollTo(0) }
         Column(if (sharedScroll) Modifier.fillMaxSize().verticalScroll(scroll) else Modifier.fillMaxSize(),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {

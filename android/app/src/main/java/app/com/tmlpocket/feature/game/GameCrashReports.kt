@@ -75,7 +75,7 @@ internal object GameCrashReports {
             val is64Bit = Process.is64Bit()
             val recommendedTier = EngineEffectsConfig.recommendTier(soc, gpu, cpuCores, totalRamMiB, is64Bit)
             val prefs = LauncherSettings(context).read()
-            val mobilePerfEnabled = "mobile-perf" in PatchRepository(File(context.filesDir, "patches")).enabledBuiltinIds()
+            val mobilePerfEnabled = "mobile-perf" in PatchRepository(context).enabledBuiltinIds()
             val effects = EngineEffectsConfig.read(GameStorage(context).userData(), recommendedTier)
             val resolution = when {
                 prefs.optBoolean("customResolutionEnabled") ->

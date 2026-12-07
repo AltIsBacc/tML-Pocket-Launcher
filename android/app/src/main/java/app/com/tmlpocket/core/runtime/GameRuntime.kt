@@ -66,7 +66,12 @@ object GameRuntime {
         setEnvironment("TML_SCREEN_HEIGHT_CM", (landscapeHeight * 2.54f / dpi).toString())
         setEnvironment("TML_SERVER_HOST", prepared.assemblyPath)
         setEnvironment("TML_SERVER_CRYPTO", File(prepared.runtimeRoot, runtime.cryptoLibrary).absolutePath)
-        val patchRepository = PatchRepository(File(context.filesDir, "patches"))
+        val patchRepository = PatchRepository(context)
+        val builtinOptions = patchRepository.builtinOptions()
+        setEnvironment("TML_BUILTIN_PATCH_SETTINGS", builtinOptions.toString())
+        setEnvironment("TML_LOG_PLATFORM_CONFIG", if (builtinOptions.optJSONObject("mobile-base")?.optBoolean("logPlatform", true) == false) "0" else "1")
+        setEnvironment("TML_EXTERNAL_PATCH_PLAN", patchRepository.code.plan(prepared.tmlVersion))
+        setEnvironment("TML_DISABLED_GAMEPLAY_SYSTEMS", patchRepository.disabledGameplaySystems().joinToString(","))
         val enabledBuiltinPatches = patchRepository.enabledBuiltinIds()
         if ("mobile-perf" in enabledBuiltinPatches) {
             val memInfo = ActivityManager.MemoryInfo()

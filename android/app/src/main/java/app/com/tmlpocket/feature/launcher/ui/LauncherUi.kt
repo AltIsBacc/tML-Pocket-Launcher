@@ -175,7 +175,7 @@ internal class LauncherUi(
         guidedSetupPePackage = null
         guidedSetupStage = GuidedSetupStage.Idle
     }
-    var requiredPatches by mutableStateOf(true)
+    var patchScope by mutableStateOf("game")
     var settingSection by mutableStateOf("性能与运行")
     val launchHistory = mutableStateListOf<String>()
     private var currentDetail by mutableStateOf("")

@@ -11,6 +11,7 @@ namespace MobileJoystick;
 // Touch owns the gesture; Terraria owns the interaction and its networking.
 internal static partial class MobileWorldInteraction
 {
+	internal static readonly System.Collections.Generic.List<Func<bool>> InteractOnPressOnly = new();
 	private const int NoContact = int.MinValue;
 	private static int contactId = NoContact;
 	private static Vector2 target;
@@ -211,7 +212,7 @@ internal static partial class MobileWorldInteraction
 		suppressStickLeft = !otherLeft && (aimRight || aimOnlyTouchHeld || stickRightWasDown || suppressStickLeft && sdlLeft);
 		stickRightWasDown = aimRight;
 		bool buttonRight = MobileJoystickInput.IsActionDown(MobileControlAction.Interact);
-		if (MobileCalamityMechInput.HasActiveMech && !LeftControlHeld) {
+		if (!LeftControlHeld && InteractOnPressOnly.Exists(active => active())) {
 			// The aim wheel uses the same repeat cadence as a held world touch.
 			buttonRight &= MobileJoystickInput.WasActionPressed(MobileControlAction.Interact);
 		}
