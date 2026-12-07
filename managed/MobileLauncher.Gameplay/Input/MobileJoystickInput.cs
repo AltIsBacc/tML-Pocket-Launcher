@@ -274,7 +274,7 @@ internal static partial class MobileJoystickInput
 	public static bool HasTouchAimPosition => AimOnlyWorld || HasInteractAim || hasTouchAimPosition;
 	internal static bool HasExplicitTouchAim => HasInteractAim || launcherCursorActive;
 
-	internal static Vector2 TouchCrosshairPosition => MobileWorldInteraction.DirectUseHeld
+	internal static Vector2 TouchCrosshairPosition => MobileWorldInteraction.DirectUseHeld || MobileWorldInteraction.DirectRightAim
 		? MobileWorldInteraction.PrecisionPosition
 		: InteractDragging ? InteractAimPosition
 		: AimStickHeld ? StickAimPosition
@@ -282,7 +282,7 @@ internal static partial class MobileJoystickInput
 
 	internal static bool HasButtonAimContact => interactContactThisFrame != int.MinValue || grappleContactThisFrame != int.MinValue;
 
-	internal static bool ShowTouchCrosshair => MobileWorldInteraction.DirectUseHeld || AttackHeld || InteractDragging
+	internal static bool ShowTouchCrosshair => MobileWorldInteraction.DirectUseHeld || MobileWorldInteraction.DirectRightAim || AttackHeld || InteractDragging
 		|| launcherCursorActive || IsActionDown(MobileControlAction.UseItem)
 		|| IsActionDown(MobileControlAction.SwapUseInteract) && !MobileWorldInteraction.UsesRightTrigger;
 

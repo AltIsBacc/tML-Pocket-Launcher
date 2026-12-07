@@ -34,6 +34,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		On_Main.Draw += DrawTitleCursor;
 		On_Player.QuickGrapple += MobileJoystickInput.AimNativeGrapple;
 		On_Player.LookForTileInteractions += MobileWorldInteraction.LookForInteractions;
+		IL_Player.ItemCheck_ManageRightClickFeatures += MobileWorldInteraction.AllowCombatAlternateUse;
 		On_Player.ItemCheck += ApplyItemCheckInput;
 		On_Main.HoverOverNPCs += MobileWorldInteraction.HoverOverNpcs;
 
@@ -56,6 +57,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		}
 		if (!Main.dedServ) On_Player.QuickGrapple -= MobileJoystickInput.AimNativeGrapple;
 		if (!Main.dedServ) On_Player.LookForTileInteractions -= MobileWorldInteraction.LookForInteractions;
+		if (!Main.dedServ) IL_Player.ItemCheck_ManageRightClickFeatures -= MobileWorldInteraction.AllowCombatAlternateUse;
 		if (!Main.dedServ) On_Player.ItemCheck -= ApplyItemCheckInput;
 		if (!Main.dedServ) On_Main.HoverOverNPCs -= MobileWorldInteraction.HoverOverNpcs;
 		MobileWorldInteraction.Reset();
@@ -138,7 +140,14 @@ public partial class MobileJoystickSystem : MobileSystem
 	{
 		controlsDrawnInLayer = false;
 		MobileHotbarDrawn = false;
-		orig(main, time);
+		if (MobileWorldInteraction.CombatRight) {
+			// NPC chat and interactive projectiles also consume mouse clicks during drawing.
+			bool right = Main.mouseRight;
+			try {
+				Main.mouseRight = false;
+				orig(main, time);
+			} finally { Main.mouseRight = right; }
+		} else orig(main, time);
 		bool inventoryControls = ShowInventoryControls;
 		bool drawFinalControls = !controlsDrawnInLayer && (inventoryControls || DrawWorldControlsLast);
 		if (drawFinalControls || MobileInventorySystem.Active && !Main.hideUI && !Main.mapFullscreen) {
