@@ -88,7 +88,7 @@ internal fun FullScreenPeConversionScreen(ui: LauncherUi) {
     val trackShape = RoundedCornerShape(50)
 
     Box(Modifier.fillMaxSize()) {
-        LauncherBackground(ui)
+        LoadingAnimation(ui, Modifier.fillMaxSize(), background = true)
         Box(
             Modifier
                 .fillMaxSize()
@@ -103,7 +103,7 @@ internal fun FullScreenPeConversionScreen(ui: LauncherUi) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                DancingAnimeGirl(Modifier.size(164.dp))
+                LoadingAnimation(ui, Modifier.size(164.dp))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -88,6 +88,10 @@ object TurnipDriver {
                     if (!tmp.setReadOnly() || !tmp.renameTo(driver)) throw IOException("Cannot stage Turnip")
                 } finally { tmp.delete() }
             }
+            // Turnip reads Mesa options during the Vulkan probe. Preserve explicit overrides.
+            Os.setenv("MESA_SHADER_CACHE_DISABLE", "false", false)
+            Os.setenv("MESA_DISK_CACHE_DATABASE", "1", false)
+            Os.setenv("MESA_SHADER_CACHE_DIR", context.cacheDir.absolutePath, false)
             System.loadLibrary("tml_turnip")
             val ok = prepare(context.applicationInfo.nativeLibraryDir + "/", dir.absolutePath + "/")
             if (ok) runCatching { pending.writeText(Build.FINGERPRINT) }

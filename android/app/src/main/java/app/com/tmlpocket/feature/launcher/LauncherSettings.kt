@@ -96,6 +96,9 @@ class LauncherSettings(private val context: Context) {
                 "controlTextureSource" -> require(value in listOf("drawn", "pe"))
                 "dotnetRuntime" -> require(DotnetRuntime.supported.any { it.major == value })
                 "cpuScheduling" -> require(value in listOf("system", "performance"))
+                "gameCores" -> require(value is String && (value in listOf("profile", "system") ||
+                    (value.length <= 512 && value.split(',').all { it.toIntOrNull() in 0..1023 })))
+                "steadyCores", "gpuHighClock", "turnipSysmem" -> require(value is Boolean)
                 "performanceProfile" -> require(value in PERFORMANCE_PROFILES)
                 "gameFrameRateCap" -> require(value in FRAME_RATE_CAPS)
                 "language" -> require(value in listOf("system", "zh-CN", "en", "ru", "es", "pt"))
@@ -261,6 +264,7 @@ class LauncherSettings(private val context: Context) {
             "customResolutionEnabled", "customResolutionWidth", "customResolutionHeight",
             "gameFrameRateCap", "highRefreshRate", "vulkanDiagnostics",
             "glesDiscardTargets", "textureMemorySaving", "textureOriginalsOnDisk", "managedMemoryMode", "managedHeapLimitMiB",
+            "gameCores", "steadyCores", "gpuHighClock", "turnipSysmem",
             "dotnetRuntime", "cpuScheduling", "performanceProfile", "adpfEnabled", "swappyEnabled", "fastModLoad", "modLoadFastPath",
             "launchArguments", "autoBackup", "controlTextureSource",
         )

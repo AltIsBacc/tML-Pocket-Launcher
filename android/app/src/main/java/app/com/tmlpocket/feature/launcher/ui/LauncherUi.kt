@@ -41,6 +41,8 @@ internal class LauncherUi(
     private val dispatch: suspend (String, JSONObject) -> Any,
 ) : ControlUi {
     var state by mutableStateOf(initial)
+    var loadingBackgroundVersion by mutableIntStateOf(0)
+    var loadingArtworkVersion by mutableIntStateOf(0)
     var wallpaperVersion by mutableIntStateOf(0)
     var updateCheck by mutableIntStateOf(0)
     val history = mutableStateListOf<SessionEntry>()

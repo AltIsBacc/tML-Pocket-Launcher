@@ -55,6 +55,17 @@ internal object GameCrashReports {
         AtomicFile(file).openRead().bufferedReader().use { it.readText() }
     }.getOrDefault("")
 
+    // Owned by the launcher process. The game reads its immutable session metadata instead.
+    private fun diagnosticsState(context: Context) =
+        context.getSharedPreferences("render-diagnostics", Context.MODE_PRIVATE)
+
+    fun armed(context: Context) = diagnosticsState(context).getBoolean("armed", false)
+    fun latestDiagnostics(context: Context) = diagnosticsState(context).getString("latest", null)
+
+    fun arm(context: Context, enabled: Boolean) {
+        check(diagnosticsState(context).edit().putBoolean("armed", enabled).commit())
+    }
+
     fun begin(context: Context, version: String, renderer: String): String {
         stopCapture()
         val session = UUID.randomUUID().toString()
@@ -97,6 +108,10 @@ internal object GameCrashReports {
             sessionJson.put(
                 "settings",
                 JSONObject()
+                    .put("gameCores", prefs.optString("gameCores", "profile"))
+                    .put("steadyCores", prefs.optBoolean("steadyCores"))
+                    .put("gpuHighClock", prefs.optBoolean("gpuHighClock"))
+                    .put("turnipSysmem", prefs.optBoolean("turnipSysmem"))
                     .put("performanceProfile", prefs.optString("performanceProfile", "balanced"))
                     .put("gameFrameRateCap", prefs.optInt("gameFrameRateCap", 60))
                     .put("fna3dSdl", "sdl3")
@@ -114,10 +129,24 @@ internal object GameCrashReports {
                     .put("engineEffectsTier", effects.optString("tier", recommendedTier)),
             )
         }
+        val diagnose = armed(context)
+        if (diagnose) {
+            sessionJson.put("renderDiagnostics", true)
+            runCatching {
+                val instances = GameStorage(context).instances()
+                sessionJson.put("instance", instances.activeId())
+                val enabled = File(instances.userData(), "Mods/enabled.json")
+                if (enabled.length() <= 1024 * 1024) {
+                    sessionJson.put("enabledMods", if (enabled.exists()) org.json.JSONArray(enabled.readText()) else org.json.JSONArray())
+                }
+            }.onFailure { Log.w(TAG, "Could not snapshot enabled mods", it) }
+        }
         write(File(folder, "session.json"), sessionJson.toString())
         write(File(root(context), "current"), session)
+        if (diagnose) check(diagnosticsState(context).edit().putBoolean("armed", false).putString("latest", session).commit())
+        val pinned = latestDiagnostics(context)
         // Bound retained data. Never touch game worlds, players or other log directories.
-        root(context).listFiles()?.filter { it.isDirectory && it.name != session }
+        root(context).listFiles()?.filter { it.isDirectory && it.name != session && it.name != pinned }
             ?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach { it.deleteRecursively() }
         startCapture(context, session, folder)
         return session
@@ -191,10 +220,13 @@ internal object GameCrashReports {
         stage(context, session, "正在加载 SDL、FNA3D 和原生运行库")
     }
 
-    fun startGameLog(context: Context, session: String) {
-        val file = File(directory(context, session), "game-process.log")
-        if (!app.com.tmlpocket.core.platform.NativeCoreClr.nativeStartGameLog(file.absolutePath))
+    fun startGameLog(context: Context, session: String): Boolean {
+        val folder = directory(context, session)
+        val diagnose = runCatching { JSONObject(read(File(folder, "session.json"))).optBoolean("renderDiagnostics") }.getOrDefault(false)
+        val file = File(folder, "game-process.log")
+        if (!app.com.tmlpocket.core.platform.NativeCoreClr.nativeStartGameLog(file.absolutePath, diagnose))
             Log.w(TAG, "Could not open game process log")
+        return diagnose
     }
 
     fun stage(context: Context, session: String, detail: String) {
@@ -426,6 +458,13 @@ internal object GameCrashReports {
         return Intent.createChooser(send, title)
     }
 
+    fun shareRendering(context: Context): Uri {
+        val folder = directory(context, requireNotNull(latestDiagnostics(context)))
+        val cache = File(context.cacheDir, "game-diagnostics").apply { mkdirs() }
+        val file = archiveRun(folder, RenderDiagnosticReport.describe(folder), cache, "render-diagnostics.txt")
+        return androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.controlpacks", file)
+    }
+
     fun shareRun(context: Context): Uri {
         val current = read(File(root(context), "current")).trim()
         val folder = current.takeIf { it.isNotEmpty() }?.let { directory(context, it) }
@@ -434,11 +473,11 @@ internal object GameCrashReports {
         return androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.controlpacks", file)
     }
 
-    internal fun archiveRun(folder: File?, displayedLogs: String, cache: File): File {
+    internal fun archiveRun(folder: File?, displayedLogs: String, cache: File, summaryName: String = "recent-logs.txt"): File {
         val file = File.createTempFile("tML-game-", ".zip", cache)
         try {
             ZipOutputStream(file.outputStream().buffered()).use { zip ->
-                zip.putNextEntry(ZipEntry("recent-logs.txt"))
+                zip.putNextEntry(ZipEntry(summaryName))
                 zip.write(displayedLogs.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
                 if (folder != null) writeSessionLogs(zip, folder)
@@ -454,7 +493,7 @@ internal object GameCrashReports {
 
     private fun writeSessionLogs(zip: ZipOutputStream, folder: File) {
         for (name in listOf("report.log", "session.json", "process.json", "stage", "first-frame", "normal-exit", "user-exit",
-            "exception.log", "game-process.log.1", "game-process.log", "logcat-previous.log", "logcat.log", "system-exit-trace.bin")) {
+            "render-device.log", "exception.log", "game-process.log.1", "game-process.log", "logcat-previous.log", "logcat.log", "system-exit-trace.bin")) {
             // An active session can append or rotate its logs during export.
             val input = try { File(folder, name).inputStream() } catch (_: java.io.FileNotFoundException) { continue }
             input.use {

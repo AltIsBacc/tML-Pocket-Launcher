@@ -63,6 +63,11 @@ export interface NativePreferences extends Partial<Preferences> {
   dotnetRuntime?: '10' | '11';
   cpuScheduling?: 'system' | 'performance';
   performanceProfile?: PerformanceProfile;
+  gameCores?: string;
+  steadyCores?: boolean;
+  gpuHighClock?: boolean;
+  turnipSysmem?: boolean;
+  vulkanDriver?: 'system' | 'turnip';
   renderResolutionPercent?: number;
   fixed1080p?: boolean;
   customResolutionEnabled?: boolean;
@@ -147,6 +152,8 @@ export interface NativeSnapshot {
     model: string;
     soc: string;
     cpuCores: number;
+    cpuIds?: number[];
+    kgslAvailable?: boolean;
     androidVersion: string;
     sdkInt: number;
     is64Bit: boolean;
@@ -156,6 +163,8 @@ export interface NativeSnapshot {
     safeMaxHeapLimitMiB: number;
   };
   systemMemory?: NativeSystemMemory;
+  renderDiagnosticsArmed?: boolean;
+  hasRenderReport?: boolean;
   deviceTotalRamMiB?: number;
   preferences: NativePreferences;
   appVersion: string;

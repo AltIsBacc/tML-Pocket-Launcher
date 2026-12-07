@@ -15,7 +15,7 @@ import {
 import { Select, Slider } from '../components/form-controls';
 import { DemoControl } from '../components/demo-control';
 import { useWorkspaceActions } from './home';
-import type { SettingsTab } from '../domain/types';
+import type { Preferences, SettingsTab } from '../domain/types';
 import type { PerformanceProfile } from '../native/models';
 import { projectCommunity, projectUrl } from '../domain/project';
 import { prepareBackground } from '../native/background';
@@ -124,7 +124,8 @@ const searchableSettings: SearchableSetting[] = [
   { tab: 'appearance', title: '界面语言', description: '切换启动器显示语言', keywords: 'language locale i18n' },
   { tab: 'appearance', title: '主题模式与样式', description: '浅色/深色、泰拉风、玻璃风与液态玻璃效果', keywords: 'theme dark light tml liquid glass skin' },
   { tab: 'appearance', title: '启动器方向', description: '横屏或竖屏显示启动器', keywords: 'orientation landscape portrait' },
-  { tab: 'appearance', title: '游戏加载动画', description: '自定义启动加载动图（GIF / WebP）', keywords: 'loading animation gif webp campfire' },
+  { tab: 'appearance', title: '游戏加载背景', description: 'PNG / JPEG / GIF / WebP / MP4', keywords: 'loading background wallpaper' },
+  { tab: 'appearance', title: '游戏加载动画', description: '自定义启动动画（GIF / WebP / MP4）', keywords: 'loading animation gif webp mp4' },
   { tab: 'appearance', title: '自定义背景', description: '纯色、自定义色调、图片或本地视频背景', keywords: 'wallpaper background tint video image' },
   { tab: 'storage', title: '游戏与用户数据', description: '查看目录、存档备份、仅 Wi-Fi 下载与缓存清理', keywords: 'storage folder backup wifi cache downloads' },
   { tab: 'about', title: '关于启动器', description: '版本检查更新、诊断日志、社区链接与开源许可', keywords: 'about version update logs license qq discord github' },
@@ -243,7 +244,10 @@ export function SettingsPage() {
     </div>
   );
 }
-function LoadingAnimationSetting({ motion }: { motion: boolean }) {
+function LoadingAnimationSetting({ motion, theme, background = false }: {
+  motion: boolean; theme: Preferences['themeStyle']; background?: boolean;
+}) {
+  const slot = background ? 'background' : 'selected';
   const { t } = useTranslation();
   const { notify } = useWorkspaceActions();
   const picker = useRef<HTMLInputElement>(null);
@@ -251,15 +255,15 @@ function LoadingAnimationSetting({ motion }: { motion: boolean }) {
   const [busy, setBusy] = useState(true);
   useEffect(() => {
     let active = true;
-    void readAnimation().then((data) => {
+    void readAnimation(slot).then((data) => {
       if (active) setName(data?.name ?? '');
     }).catch(() => {}).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
-  }, []);
+  }, [slot]);
   const change = async (file?: File) => {
     setBusy(true);
     try {
-      await saveAnimation(file);
+      await saveAnimation(file, slot);
       setName(file?.name ?? '');
     } catch (error) {
       notify(t(error instanceof Error && !(error instanceof DOMException) ? error.message : '加载动画保存失败'));
@@ -267,16 +271,16 @@ function LoadingAnimationSetting({ motion }: { motion: boolean }) {
       setBusy(false);
     }
   };
-  return <SettingRow title={t('游戏加载动画')} description={name || t('默认像素篝火，可选择自己的 GIF 或 WebP 动图。')}>
+  return <SettingRow title={t(background ? '游戏加载背景' : '游戏加载动画')} description={name || (background ? 'PNG / JPEG / GIF / WebP / MP4' : t('自定义启动动画（GIF / WebP / MP4）'))}>
     <div className="loading-animation-settings">
-      <LaunchEmblem custom animate={motion} />
-      <input ref={picker} type="file" hidden accept="image/gif,image/webp" onChange={(event) => {
+      <LaunchEmblem custom background={background} theme={theme} animate={motion} />
+      <input ref={picker} type="file" hidden accept={background ? 'image/jpeg,image/png,image/gif,image/webp,video/mp4' : 'image/gif,image/webp,video/mp4'} onChange={(event) => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
         if (file) void change(file);
       }} />
-      <Button disabled={busy} onClick={() => picker.current?.click()}>{t('选择动图')}</Button>
-      {name && <Button disabled={busy} variant="ghost" onClick={() => void change()}>{t('恢复默认动画')}</Button>}
+      <Button disabled={busy} onClick={() => picker.current?.click()}>{t(background ? '选择背景文件' : '选择动图')}</Button>
+      {name && <Button disabled={busy} variant="ghost" onClick={() => void change()}>{t(background ? '恢复主题背景' : '恢复默认动画')}</Button>}
     </div>
   </SettingRow>;
 }
@@ -414,7 +418,8 @@ function Appearance() {
               onChange={(motion) => setPreferences({ motion })}
             />
           </SettingRow>
-          <LoadingAnimationSetting motion={prefs.motion} />
+          <LoadingAnimationSetting motion={prefs.motion} theme={prefs.themeStyle} />
+          <LoadingAnimationSetting background motion={prefs.motion} theme={prefs.themeStyle} />
         </div>
       </section>
       <section className="settings-section">

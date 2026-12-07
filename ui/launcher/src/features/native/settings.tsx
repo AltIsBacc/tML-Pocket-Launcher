@@ -119,6 +119,10 @@ export function NativeRuntimeSettings() {
   const recDetail = t('建议：回收={gc} · 堆上限={heap}')
     .replace('{gc}', memoryModeLabels[ramRec.memoryMode])
     .replace('{heap}', ramRec.heapLimitMiB > 0 ? formatMiB(ramRec.heapLimitMiB) : t('自动（推荐）'));
+  const cpuIds = deviceInfo?.cpuIds ?? [];
+  const gameCores = preferences?.gameCores ?? 'profile';
+  const custom = gameCores !== 'profile' && gameCores !== 'system';
+  const selected = custom ? gameCores.split(',').map(Number) : [];
   const profile = resolvePerformanceProfile(
     preferences?.performanceProfile,
     preferences?.cpuScheduling,
@@ -134,6 +138,24 @@ export function NativeRuntimeSettings() {
             value={profile}
             onChange={(performanceProfile) => save({ performanceProfile })}
           />
+          <SettingRow title={t('游戏主线程核心')}>
+            <Select label={t('游戏主线程核心')} value={custom ? 'custom' : gameCores}
+              options={cpuIds.length ? [['profile', t('跟随性能模式')], ['system', t('系统调度')], ['custom', t('自定义核心')]]
+                : [['profile', t('跟随性能模式')], ['system', t('系统调度')]]}
+              onChange={(mode) => save({ gameCores: mode === 'custom' ? cpuIds.join(',') : mode })} />
+          </SettingRow>
+          {custom && cpuIds.map(id => (
+            <label key={id}><input type="checkbox" checked={selected.includes(id)}
+              disabled={selected.length === 1 && selected[0] === id}
+              onChange={({ target }) => save({ gameCores: (target.checked ? [...selected, id] :
+                selected.filter(cpu => cpu !== id)).sort((a, b) => a - b).join(',') })} /> CPU {id} </label>
+          ))}
+          {(preferences?.gameFrameRateCap ?? 60) > 0 && <SettingRow title={t('限帧稳定时节省 CPU 功耗')}>
+            <Switch label={t('限帧稳定时节省 CPU 功耗')} checked={!!preferences?.steadyCores} onChange={(steadyCores) => save({ steadyCores })} />
+          </SettingRow>}
+          {deviceInfo?.kgslAvailable && <SettingRow title={t('Adreno GPU 高频（实验）')}>
+            <Switch label={t('Adreno GPU 高频（实验）')} checked={!!preferences?.gpuHighClock} onChange={(gpuHighClock) => save({ gpuHighClock })} />
+          </SettingRow>}
         </div>
       </section>
       <section className="settings-section">
@@ -398,6 +420,23 @@ export function NativeRenderingSettings() {
             <Switch label={t('节省纹理内存（实验）')} checked={nativeState?.preferences.textureMemorySaving === true}
               onChange={(textureMemorySaving) => void nativeRequest('settings.save', { preferences: { textureMemorySaving } })
                 .catch((error: Error) => notify(t(error.message)))} />
+          </SettingRow>
+        )}
+        {preferences?.vulkanDriver === 'turnip' && (rendererSelection === 'vulkan' ||
+          rendererOptions.some(r => r.identity === rendererSelection && r.backend === 'dxvk')) && (
+          <SettingRow title={t('Turnip 系统内存渲染（实验）')}>
+            <Switch label={t('Turnip 系统内存渲染（实验）')} checked={!!preferences.turnipSysmem}
+              onChange={(turnipSysmem) => void nativeRequest('settings.save', { preferences: { turnipSysmem } })
+                .catch((error: Error) => notify(t(error.message)))} />
+          </SettingRow>
+        )}
+        <SettingRow title={t('仅诊断下次游戏启动')}>
+          <Switch label={t('仅诊断下次游戏启动')} checked={nativeState?.renderDiagnosticsArmed === true}
+            onChange={(enabled) => void nativeRequest('renderDiagnostics.arm', { enabled }).catch((error: Error) => notify(t(error.message)))} />
+        </SettingRow>
+        {nativeState?.hasRenderReport && (
+          <SettingRow title={t('最近一次渲染诊断')}>
+            <Button onClick={() => void nativeRequest('renderDiagnostics.share').catch((error: Error) => notify(t(error.message)))}>{t('导出报告')}</Button>
           </SettingRow>
         )}
         {rendererSelection === 'vulkan' && (
