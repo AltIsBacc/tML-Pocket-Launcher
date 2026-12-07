@@ -20,6 +20,8 @@ import android.util.Log
 import android.view.KeyEvent
 import app.com.tmlpocket.feature.game.DiscordPresence
 import app.com.tmlpocket.feature.game.GameHostActivity
+import java.io.BufferedReader
+import java.io.FileReader
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 
@@ -54,7 +56,12 @@ object AndroidBridge {
     @Volatile private var processPssKiB = 0
     @Volatile private var memorySamplePending = false
     private var nextMemorySampleAt = 0L
-    private val memoryWorker = Executors.newSingleThreadExecutor()
+    private val memoryWorker = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "tml-memory-sampler").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }
 
     @JvmStatic fun startDedicatedServer(arguments: String): Int {
         val activity = activityReference?.get() ?: return -1
@@ -75,6 +82,37 @@ object AndroidBridge {
 
     @JvmStatic external fun isInventoryOpen(): Boolean
 
+    private fun readProcessRssKiB(): Int {
+        return try {
+            BufferedReader(FileReader("/proc/self/status"), 1024).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.startsWith("VmRSS:")) {
+                        var index = 6
+                        val length = line.length
+                        while (index < length && line[index] <= ' ') index++
+                        var value = 0
+                        var foundDigit = false
+                        while (index < length) {
+                            val ch = line[index]
+                            if (ch in '0'..'9') {
+                                value = value * 10 + (ch - '0')
+                                foundDigit = true
+                                index++
+                            } else {
+                                break
+                            }
+                        }
+                        return if (foundDigit) value else 0
+                    }
+                }
+            }
+            0
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
     @JvmStatic
     @Synchronized
     fun recentProcessPssKiB(): Int {
@@ -84,12 +122,17 @@ object AndroidBridge {
             memorySamplePending = true
             memoryWorker.execute {
                 try {
-                    val memory = Debug.MemoryInfo()
-                    Debug.getMemoryInfo(memory)
-                    processPssKiB = memory.totalPss
+                    val rssKiB = readProcessRssKiB()
+                    if (rssKiB > 0) {
+                        processPssKiB = rssKiB
+                    } else {
+                        val memory = Debug.MemoryInfo()
+                        Debug.getMemoryInfo(memory)
+                        processPssKiB = memory.totalPss
+                    }
                 } catch (error: RuntimeException) {
                     processPssKiB = 0
-                    android.util.Log.w(STATUS_TAG, "Could not sample game process PSS", error)
+                    android.util.Log.w(STATUS_TAG, "Could not sample game process memory", error)
                 } finally {
                     memorySamplePending = false
                 }
@@ -263,10 +306,10 @@ object AndroidBridge {
         profile: String = performanceProfile,
     ): Int {
         if (profile == "max") {
-            return if (thermalStatus >= PowerManager.THERMAL_STATUS_EMERGENCY) {
-                THERMAL_PRESSURE_THROTTLING
-            } else {
-                THERMAL_PRESSURE_NORMAL
+            return when {
+                thermalStatus >= PowerManager.THERMAL_STATUS_EMERGENCY -> THERMAL_PRESSURE_THROTTLING
+                thermalStatus >= PowerManager.THERMAL_STATUS_CRITICAL -> THERMAL_PRESSURE_WARM
+                else -> THERMAL_PRESSURE_NORMAL
             }
         }
         val warmHeadroom = when (profile) {

@@ -16,6 +16,10 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <pthread.h>
+#include <sys/resource.h>
+#endif
 #include <vector>
 
 struct TmlAstcSpool
@@ -209,6 +213,10 @@ TmlAstcEncoder *TmlAstc_CreateEncoder(const char *cacheDirectory, int originalsO
         for (unsigned int tid = 1u; tid < multiThreads; ++tid)
         {
             encoder->workers.emplace_back([encoder, tid]() {
+#ifdef __ANDROID__
+                pthread_setname_np(pthread_self(), "tml-astc");
+                setpriority(PRIO_PROCESS, 0, 6);
+#endif
                 uint64_t seenGen = 0;
                 while (true)
                 {
