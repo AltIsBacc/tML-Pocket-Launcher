@@ -176,6 +176,8 @@ object GameRuntime {
         setEnvironment("FNA3D_OPENGL_FORCE_ES3", "1")
         setEnvironment("FNA3D_FORCE_DRIVER", "OpenGL")
         setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
+        // A renderer can fall back to GLES after selection. The driver checks ES3 support.
+        setEnvironment("TML_GLES_DISCARD_TARGETS", if (preferences.optBoolean("glesDiscardTargets")) "1" else "0")
         setEnvironment("TML_RENDER_DIAGNOSTICS", if (diagnose) "1" else "0")
         val supportsAstc = applyRendererSelection(context, preferences, diagnose)
         val textureMemorySaving = supportsAstc && preferences.optBoolean("textureMemorySaving")
@@ -384,7 +386,6 @@ object GameRuntime {
     private fun applyRendererSelection(context: Context, preferences: org.json.JSONObject, diagnose: Boolean): Boolean {
         val identity = preferences.optString("rendererPlugin", "native")
         if (identity == "native") {
-            setEnvironment("TML_GLES_DISCARD_TARGETS", if (preferences.optBoolean("glesDiscardTargets")) "1" else "0")
             return true
         }
         if (identity == RendererSelection.VULKAN) {
@@ -410,9 +411,6 @@ object GameRuntime {
                 RendererPluginRepository.processAbis(),
             )
             val staged = repository.stage(identity)
-            if (staged.backend == RendererBackend.ANGLE) {
-                setEnvironment("TML_GLES_DISCARD_TARGETS", if (preferences.optBoolean("glesDiscardTargets")) "1" else "0")
-            }
             if (staged.backend == RendererBackend.DXVK) {
                 // Load in SONAME dependency order from the verified staging directory.
                 for (library in staged.backend.requiredLibraries) {

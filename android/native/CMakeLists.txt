@@ -23,8 +23,10 @@ set(SDL_VULKAN_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-optional-feat
 set(SDL_VULKAN_PIPELINE_CACHE_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-pipeline-cache.patch")
 set(SDL_DIAGNOSTIC_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-cache-diagnostics.patch")
 set(SDL_DRIVER_CACHE_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-driver-cache.patch")
+set(SDL_FRAGMENT_SAMPLER_CACHE_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-fragment-sampler-cache.patch")
 set(SDL_SWAPPY_PACING_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-swappy-pacing.patch")
 set(SDL_SURFACE_LIFETIME_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-surface-lifetime.patch")
+set(SDL_PREROTATION_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-vulkan-prerotation.patch")
 set(SDL_MOBILEGLUES_EGL_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-mobileglues-egl.patch")
 set(SDL_MOBILEGL_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/sdl-mobilegl.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
@@ -34,8 +36,10 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${SDL_VULKAN_PIPELINE_CACHE_PATCH}"
     "${SDL_SWAPPY_PACING_PATCH}"
     "${SDL_DRIVER_CACHE_PATCH}"
+    "${SDL_FRAGMENT_SAMPLER_CACHE_PATCH}"
     "${SDL_DIAGNOSTIC_PATCH}"
     "${SDL_SURFACE_LIFETIME_PATCH}"
+    "${SDL_PREROTATION_PATCH}"
     "${SDL_MOBILEGLUES_EGL_PATCH}"
 )
 FetchContent_Declare(
@@ -75,6 +79,11 @@ set(SDL_RENDER_VULKAN OFF CACHE BOOL "" FORCE)
 set(SDL_RENDER_GPU OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(SDL3)
 execute_process(
+    COMMAND "${CMAKE_COMMAND}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}" "-DPATCH_FILE=${SDL_FRAGMENT_SAMPLER_CACHE_PATCH}" -P "${SDL_PATCH_SCRIPT}"
+    WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY
+)
+execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}" "-DPATCH_FILE=${SDL_DIAGNOSTIC_PATCH}" -P "${SDL_PATCH_SCRIPT}"
     WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
     COMMAND_ERROR_IS_FATAL ANY
@@ -100,6 +109,30 @@ execute_process(
     WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
     COMMAND_ERROR_IS_FATAL ANY
 )
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}" "-DPATCH_FILE=${SDL_PREROTATION_PATCH}" -P "${SDL_PATCH_SCRIPT}"
+    WORKING_DIRECTORY "${SDL3_SOURCE_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY
+)
+
+file(GLOB ndk_shader_tool_dirs "${CMAKE_ANDROID_NDK}/shader-tools/*")
+find_program(TML_GLSLC glslc PATHS ${ndk_shader_tool_dirs} NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+set(present_shader_dir "${CMAKE_CURRENT_BINARY_DIR}/present-shaders")
+foreach(stage vert frag)
+    set(shader_source "${CMAKE_CURRENT_SOURCE_DIR}/shaders/present.${stage}")
+    set(shader_header "${present_shader_dir}/tml_present_${stage}.inc")
+    add_custom_command(OUTPUT "${shader_header}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${present_shader_dir}"
+        COMMAND "${TML_GLSLC}" --target-env=vulkan1.0 -O -mfmt=c "${shader_source}" -o "${shader_header}"
+        DEPENDS "${shader_source}"
+        VERBATIM
+    )
+    list(APPEND present_shader_headers "${shader_header}")
+endforeach()
+add_custom_target(tml_present_shaders DEPENDS ${present_shader_headers})
+add_dependencies(SDL3-shared tml_present_shaders)
+target_include_directories(SDL3-shared PRIVATE "${present_shader_dir}")
 
 if(CMAKE_HOST_WIN32)
     set(SDL_JNI_CHECK "${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/checks/check-sdl-jni.ps1")
