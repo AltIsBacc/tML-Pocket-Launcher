@@ -54,9 +54,6 @@ public sealed partial class MobileExternalUiSystem
 			foreignScrollState = null;
 			return;
 		}
-		if (!HasAnyForeignPanels && foreignScrollFinger < 0) {
-			return;
-		}
 
 		if (foreignScrollFinger >= 0) {
 			bool found = false;
@@ -84,7 +81,7 @@ public sealed partial class MobileExternalUiSystem
 
 		if (foreignScrollFinger < 0 && (drawingInterfaces.Count > 0 || visibleInterfaces.Count > 0)) {
 			foreach (var touch in touches) {
-				if (touch.State != TouchLocationState.Pressed || MobileJoystickInput.IsStickFinger(touch.Id)) continue;
+				if (touch.State != TouchLocationState.Pressed || MobileJoystickInput.ButtonOwnsContact(touch.Id) || MobileJoystickInput.IsStickFinger(touch.Id)) continue;
 				Vector2 pos = MobileJoystickInput.ScaleTouchPosition(touch.Position);
 				if (!TryFindForeignScrollbar(pos, out UIScrollbar bar, out float scale, out var state)) continue;
 				if (!TryReadUiScrollbarMetrics(bar, out float viewPos, out float viewSize, out float maxViewSize, out Rectangle handleRect, includeHandleRect: true))
@@ -106,12 +103,12 @@ public sealed partial class MobileExternalUiSystem
 			}
 		}
 
-		if (!HasAnyForeignPanels) return;
+		if (!HasAnyForeignPanels && !Main.playerInventory) return;
 
 		// Protect Recipe Browser, Boss Checklist, Calamity, and other foreign mod UI panels
 		// from leaking touch taps into world weapon swings / item uses.
 		foreach (var touch in touches) {
-			if (touch.State == TouchLocationState.Invalid || MobileJoystickInput.IsStickFinger(touch.Id)) continue;
+			if (touch.State == TouchLocationState.Invalid || MobileJoystickInput.ButtonOwnsContact(touch.Id) || MobileJoystickInput.IsStickFinger(touch.Id)) continue;
 			Vector2 pos = MobileJoystickInput.ScaleTouchPosition(touch.Position);
 			if (BlocksInventory(pos)) {
 				foreignPanelTouchActive = true;

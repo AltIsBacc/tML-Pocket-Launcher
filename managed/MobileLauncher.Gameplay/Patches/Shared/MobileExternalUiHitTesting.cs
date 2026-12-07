@@ -101,6 +101,7 @@ public sealed partial class MobileExternalUiSystem
 	private static bool DrawInterfaceLayer(On_GameInterfaceLayer.orig_Draw orig, GameInterfaceLayer layer)
 	{
 		if (MobileMenuSystem.ShouldHideModLayer(layer)) return true;
+		if (statSign != null && layer.Name == "Fargos: Stat Sheet Toggler" && MobileMenuSystem.DrawingModLayout) return true;
 		// Mods can process clicks during Draw as well as Update. Each background
 		// layer gets read-only mouse input and the inventory visibility of this view.
 		bool passive = MobileMenuSystem.DrawingEditorScene && layer.Name != MobileMenuSystem.EditorLayerName;
@@ -172,6 +173,13 @@ public sealed partial class MobileExternalUiSystem
 
 	private static void RecordDrawnElement(On_UIElement.orig_Draw orig, UIElement element, SpriteBatch batch)
 	{
+		if (statSign != null) {
+			if (element == statSign.Root) {
+				statSign.Apply();
+				MobileSpriteLayerLayout.PreferElementAdapter();
+			}
+			else if (statSign.DrawHighlight(element, batch)) return;
+		}
 		if (fisherType != null) PlaceFisherPanel(element);
 		if (drawingUiLayer != null) {
 			if (improvePanelType?.IsInstanceOfType(element) == true) {

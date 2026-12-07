@@ -37,8 +37,11 @@ internal static class MobileTrackpad
     // owns its finger but keeps the mouse over the UI the player is operating.
     private static readonly HashSet<int> pointerControlFingers = new();
     private static bool parkDirectPointer;
+    private static int directPointerFinger = NoContact;
     private static bool usingSdlMouse;
     internal static bool EmulatesTouchMouse => usingSdlMouse && MobileTouchInput.UsingTouch;
+    internal static Vector2 WheelPointer => Enabled || parkDirectPointer && directPointerFinger != NoContact
+        ? ScreenPosition : MobileMouseButtons.LastPointer;
     internal static bool Enabled => !usingSdlMouse && !MobileTouchInput.UsingKeyboardMouse && MobileJoystickConfig.Instance?.ShowMouseCursor == true;
     internal static bool WantsTapMouse => Main.hasFocus && !Enabled &&
         (usingSdlMouse || MobileJoystickConfig.Instance is { EnableTouchInput: true } config
@@ -75,22 +78,36 @@ internal static class MobileTrackpad
         var directMouse = MobileTouchInput.SampleTapMouse(WantsTapMouse, mirrored: usingSdlMouse);
         if (!Enabled && Main.hasFocus && !MobileMenuSystem.UsesDirectEditorTouch && !Main.gameMenu) {
             var directTouches = MobileTouchInput.GetState();
-            bool otherTouch = false;
+            // Keep the release reserved across repeated polls of the same sample.
+            pointerControlFingers.RemoveWhere(id => !ContainsContact(directTouches, id));
+            TouchLocation? otherTouch = null;
             foreach (var touch in directTouches) {
                 if (touch.State == TouchLocationState.Pressed && MobileJoystickInput.StartsOnDirectControl(touch, pointerControlsOnly: true)) {
                     pointerControlFingers.Add(touch.Id);
                     parkDirectPointer = true;
                 }
-                if (!pointerControlFingers.Contains(touch.Id)) otherTouch = true;
+                if (pointerControlFingers.Contains(touch.Id)) continue;
+                if (touch.Id == directPointerFinger || !otherTouch.HasValue && touch.State == TouchLocationState.Pressed
+                    && !MobileJoystickInput.StartsOnDirectControl(touch)) otherTouch = touch;
             }
-            pointerControlFingers.RemoveWhere(id => !ContainsActiveContact(directTouches, id));
-            if (otherTouch || MobileTouchInput.UsingKeyboardMouse || PlayerInput.UsingGamepad) parkDirectPointer = false;
+            if (MobileTouchInput.UsingKeyboardMouse || PlayerInput.UsingGamepad) parkDirectPointer = false;
+            if (parkDirectPointer && otherTouch is { } other) {
+                if (pointerControlFingers.Count != 0 || other.Id == directPointerFinger) {
+                    // SDL can still mirror the wheel finger. Route the independent UI finger itself.
+                    directPointerFinger = other.Id;
+                    SetScreenPosition(MobileJoystickInput.ScaleTouchPosition(other.Position));
+                    return (other.Position, other.State is TouchLocationState.Pressed or TouchLocationState.Moved);
+                }
+                parkDirectPointer = false;
+            }
+            directPointerFinger = otherTouch?.Id ?? NoContact;
             if (parkDirectPointer) {
                 SetScreenPosition(MobileMouseButtons.LastPointer);
                 return (cursor * (Bounds - Vector2.One), false);
             }
         } else {
             pointerControlFingers.Clear();
+            directPointerFinger = NoContact;
             parkDirectPointer = false;
         }
         if (usingSdlMouse) {
@@ -285,6 +302,7 @@ internal static class MobileTrackpad
         ClearGesture();
         switchingContacts.Clear();
         pointerControlFingers.Clear();
+        directPointerFinger = NoContact;
         parkDirectPointer = false;
         hasLastSdlMouse = lastSdlMousePressed = false;
         lastSdlMousePosition = Vector2.Zero;
