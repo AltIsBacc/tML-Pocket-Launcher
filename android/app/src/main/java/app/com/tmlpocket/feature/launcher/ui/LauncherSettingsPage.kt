@@ -226,8 +226,10 @@ private fun AnimationSettings(ui: LauncherUi, background: Boolean = false) {
                     updated()
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
-                } catch (error: Exception) {
-                    ui.notify(ui.t(error.message?.takeIf { it == "请选择 GIF、WebP 或 MP4 文件" || it == "动图不能超过 32 MiB" || it == "请选择支持的背景文件" } ?: "加载动画保存失败"))
+                } catch (error: LoadingArtwork.InvalidFile) {
+                    ui.notify(ui.t(error.messageKey))
+                } catch (_: Exception) {
+                    ui.notify(ui.t(if (background) "加载背景保存失败" else "加载动画保存失败"))
                 } finally { busy = false }
             }
         }
@@ -241,7 +243,7 @@ private fun AnimationSettings(ui: LauncherUi, background: Boolean = false) {
         }
         if (custom) TextButton(enabled = !busy, onClick = {
             if (LoadingArtwork.custom(context, background).delete()) updated()
-            else ui.notify(ui.t("加载动画保存失败"))
+            else ui.notify(ui.t(if (background) "无法恢复主题背景" else "无法恢复默认动画"))
         }) { Text(ui.t(if (background) "恢复主题背景" else "恢复默认动画")) }
     }
 }

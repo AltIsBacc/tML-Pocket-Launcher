@@ -461,7 +461,7 @@ internal object GameCrashReports {
     fun shareRendering(context: Context): Uri {
         val folder = directory(context, requireNotNull(latestDiagnostics(context)))
         val cache = File(context.cacheDir, "game-diagnostics").apply { mkdirs() }
-        val file = archiveRun(folder, RenderDiagnosticReport.describe(folder), cache, "render-diagnostics.txt")
+        val file = archiveRun(folder, RenderDiagnosticReport.describe(folder, context.resources), cache, "render-diagnostics.txt")
         return androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.controlpacks", file)
     }
 

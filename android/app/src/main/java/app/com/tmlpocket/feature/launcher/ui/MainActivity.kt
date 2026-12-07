@@ -347,7 +347,7 @@ class MainActivity : ComponentActivity() {
                 } else null
                 crashWorker.execute {
                     val result = runCatching {
-                        if (method == "renderDiagnostics.share") GameCrashReports.shareRendering(applicationContext)
+                        if (method == "renderDiagnostics.share") GameCrashReports.shareRendering(controller.settings.localizedContext())
                         else if (method == "gameDiagnostics.share") GameCrashReports.shareRun(applicationContext)
                         else if (method == "crashReport.shareLauncher") LauncherDiagnostics.archive(applicationContext)
                         else GameCrashReports.archive(applicationContext,

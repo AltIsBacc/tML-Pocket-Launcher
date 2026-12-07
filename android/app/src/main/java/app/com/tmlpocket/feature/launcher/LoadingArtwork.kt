@@ -23,6 +23,8 @@ import java.io.File
 import java.io.IOException
 
 internal object LoadingArtwork {
+    class InvalidFile(val messageKey: String) : IOException(messageKey)
+
     fun custom(context: Context, background: Boolean = false) =
         File(context.noBackupFilesDir, if (background) "launch-background" else "launch-animation")
 
@@ -38,7 +40,7 @@ internal object LoadingArtwork {
                     val length = src.read(buffer)
                     if (length < 0) break
                     size += length
-                    require(size <= 32L * 1024 * 1024) { "动图不能超过 32 MiB" }
+                    if (size > 32L * 1024 * 1024) throw InvalidFile("文件不能超过 32 MiB")
                     out.write(buffer, 0, length)
                 }
             } }
@@ -55,8 +57,9 @@ internal object LoadingArtwork {
                 BitmapFactory.decodeFile(temp.path, bounds)
                 val supported = bounds.outMimeType in setOf("image/gif", "image/webp") ||
                     (background && bounds.outMimeType in setOf("image/jpeg", "image/png"))
-                require(supported &&
-                    bounds.outWidth > 0 && bounds.outHeight > 0) { if (background) "请选择支持的背景文件" else "请选择 GIF、WebP 或 MP4 文件" }
+                if (!supported || bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    throw InvalidFile(if (background) "请选择支持的背景文件" else "请选择 GIF、WebP 或 MP4 文件")
+                }
                 if (Build.VERSION.SDK_INT >= 28) {
                     decode(ImageDecoder.createSource(temp), 256)
                 } else {
