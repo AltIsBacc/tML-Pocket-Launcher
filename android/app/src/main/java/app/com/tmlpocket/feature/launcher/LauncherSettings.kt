@@ -64,10 +64,9 @@ class LauncherSettings(private val context: Context) {
                     for (key in INSTANCE_FIELDS) if (preferences.has(key)) result.put(key, preferences.get(key))
                 }
                 if (result.opt("gameFrameRateCap") !in FRAME_RATE_CAPS) {
-                    result.put("gameFrameRateCap", PatchRepository(File(context.filesDir, "patches")).legacyFrameRateCap())
+                    result.put("gameFrameRateCap", PatchRepository(context).legacyFrameRateCap())
                 }
-                result.put("supportsSdl2", supportsSdl2)
-                if (!supportsSdl2 || result.optString("fna3dSdl") != "sdl2") result.put("fna3dSdl", "sdl3")
+                result.put("fna3dSdl", "sdl3")
                 result.put("dotnetRuntime", DotnetRuntime.select(result.optString("dotnetRuntime")).major)
                 if (!result.has("performanceProfile")) {
                     result.put("performanceProfile", legacyPerformanceProfile(result))
@@ -97,6 +96,9 @@ class LauncherSettings(private val context: Context) {
                 "controlTextureSource" -> require(value in listOf("drawn", "pe"))
                 "dotnetRuntime" -> require(DotnetRuntime.supported.any { it.major == value })
                 "cpuScheduling" -> require(value in listOf("system", "performance"))
+                "gameCores" -> require(value is String && (value in listOf("profile", "system") ||
+                    (value.length <= 512 && value.split(',').all { it.toIntOrNull() in 0..1023 })))
+                "steadyCores", "gpuHighClock", "turnipSysmem" -> require(value is Boolean)
                 "performanceProfile" -> require(value in PERFORMANCE_PROFILES)
                 "gameFrameRateCap" -> require(value in FRAME_RATE_CAPS)
                 "language" -> require(value in listOf("system", "zh-CN", "en", "ru", "es", "pt"))
@@ -127,7 +129,7 @@ class LauncherSettings(private val context: Context) {
                 "autoBackup" -> require(value is Boolean)
                 "glass" -> require(value is Number && value.toInt() in 25..50)
                 "touchOpacity" -> require(value is Number && value.toInt() in 20..100)
-                "fna3dSdl" -> require(value == "sdl3" || value == "sdl2" && supportsSdl2)
+                "fna3dSdl" -> require(value == "sdl3" || value == "sdl2")
                 "vulkanDriver" -> require(value == "system" || value == "turnip")
                 "rendererPlugin" -> require(value is String && RendererSelection.isValidIdentity(value))
                 "renderResolutionPercent" -> require(value is Number && value.toInt() in MIN_RENDER_RESOLUTION_PERCENT..MAX_RENDER_RESOLUTION_PERCENT)
@@ -168,6 +170,7 @@ class LauncherSettings(private val context: Context) {
                 else -> error("不支持的设置项：$key")
             }
             val normalized = when (key) {
+                "fna3dSdl" -> "sdl3"
                 "renderResolutionPercent", "customResolutionWidth", "customResolutionHeight", "managedHeapLimitMiB" -> (value as Number).toInt()
                 else -> value
             }
@@ -256,19 +259,12 @@ class LauncherSettings(private val context: Context) {
                 preferences.optString("rendererPlugin", "native") in setOf("native", "vulkan"))
                 "aggressive" else "default"
 
-        // The SDL2 FAudio and FNA3D binaries have 4 KiB ELF load segment alignment.
-        val supportsSdl2: Boolean by lazy {
-            android.os.Process.is64Bit() && android.os.Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a" &&
-                android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) == 4096L
-        }
-
-        fun usesSdl2(prefs: JSONObject) = supportsSdl2 && prefs.optString("fna3dSdl") == "sdl2"
-
         val INSTANCE_FIELDS = setOf(
             "fna3dSdl", "rendererPlugin", "vulkanDriver", "renderResolutionPercent", "fixed1080p",
             "customResolutionEnabled", "customResolutionWidth", "customResolutionHeight",
             "gameFrameRateCap", "highRefreshRate", "vulkanDiagnostics",
             "glesDiscardTargets", "textureMemorySaving", "textureOriginalsOnDisk", "managedMemoryMode", "managedHeapLimitMiB",
+            "gameCores", "steadyCores", "gpuHighClock", "turnipSysmem",
             "dotnetRuntime", "cpuScheduling", "performanceProfile", "adpfEnabled", "swappyEnabled", "fastModLoad", "modLoadFastPath",
             "launchArguments", "autoBackup", "controlTextureSource",
         )

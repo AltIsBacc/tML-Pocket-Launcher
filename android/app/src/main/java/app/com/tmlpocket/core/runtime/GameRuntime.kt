@@ -29,7 +29,7 @@ object GameRuntime {
     private val cryptoLoadLock = Any()
     private var cryptoLibraryLoaded = false
 
-    fun launch(context: Context, arguments: Array<String>) {
+    fun launch(context: Context, arguments: Array<String>, diagnose: Boolean = false) {
         val launcherSettings = LauncherSettings(context)
         val preferences = launcherSettings.read()
         val strings = launcherSettings.localizedContext(preferences)
@@ -66,7 +66,12 @@ object GameRuntime {
         setEnvironment("TML_SCREEN_HEIGHT_CM", (landscapeHeight * 2.54f / dpi).toString())
         setEnvironment("TML_SERVER_HOST", prepared.assemblyPath)
         setEnvironment("TML_SERVER_CRYPTO", File(prepared.runtimeRoot, runtime.cryptoLibrary).absolutePath)
-        val patchRepository = PatchRepository(File(context.filesDir, "patches"))
+        val patchRepository = PatchRepository(context)
+        val builtinOptions = patchRepository.builtinOptions()
+        setEnvironment("TML_BUILTIN_PATCH_SETTINGS", builtinOptions.toString())
+        setEnvironment("TML_LOG_PLATFORM_CONFIG", if (builtinOptions.optJSONObject("mobile-base")?.optBoolean("logPlatform", true) == false) "0" else "1")
+        setEnvironment("TML_EXTERNAL_PATCH_PLAN", patchRepository.code.plan(prepared.tmlVersion))
+        setEnvironment("TML_DISABLED_GAMEPLAY_SYSTEMS", patchRepository.disabledGameplaySystems().joinToString(","))
         val enabledBuiltinPatches = patchRepository.enabledBuiltinIds()
         if ("mobile-perf" in enabledBuiltinPatches) {
             val memInfo = ActivityManager.MemoryInfo()
@@ -104,6 +109,9 @@ object GameRuntime {
         val swappyEnabled = preferences.optBoolean("swappyEnabled", true)
         setEnvironment("TML_PERFORMANCE_PROFILE", performanceProfile)
         setEnvironment("TML_CPU_SCHEDULING", cpuScheduling)
+        setEnvironment("TML_GAME_CORES", preferences.optString("gameCores", "profile"))
+        setEnvironment("TML_STEADY_CORES", if (preferences.optBoolean("steadyCores")) "1" else "0")
+        setEnvironment("TML_GPU_HIGH_CLOCK", if (preferences.optBoolean("gpuHighClock")) "1" else "0")
         setEnvironment("TML_PERF_ADPF", if (adpfEnabled) "1" else "0")
         setEnvironment("TML_PERF_SWAPPY", if (swappyEnabled) "1" else "0")
         setEnvironment("TML_FAST_MOD_LOAD", if (preferences.optBoolean("fastModLoad", false)) "1" else "0")
@@ -163,13 +171,14 @@ object GameRuntime {
                 }
             }",
         )
+        // The game's FNA.dll calls the SDL2 ABI provided by sdl2-compat on SDL3.
         setEnvironment("FNA_PLATFORM_BACKEND", "SDL2")
         setEnvironment("FNA3D_OPENGL_FORCE_ES3", "1")
         setEnvironment("FNA3D_FORCE_DRIVER", "OpenGL")
         setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
-        val nativeSdl2 = context is app.com.tmlpocket.feature.game.Sdl2GameActivity
-        val supportsAstc = if (!nativeSdl2) applyRendererSelection(context, preferences) else false
-        val textureMemorySaving = !nativeSdl2 && supportsAstc && preferences.optBoolean("textureMemorySaving")
+        setEnvironment("TML_RENDER_DIAGNOSTICS", if (diagnose) "1" else "0")
+        val supportsAstc = applyRendererSelection(context, preferences, diagnose)
+        val textureMemorySaving = supportsAstc && preferences.optBoolean("textureMemorySaving")
         setEnvironment("TML_TEXTURE_MEMORY_SAVING", if (textureMemorySaving) "1" else "0")
         setEnvironment("TML_ASTC_ORIGINALS_ON_DISK", if (textureMemorySaving && preferences.optBoolean("textureOriginalsOnDisk", true)) "1" else "0")
         if (textureMemorySaving) {
@@ -363,7 +372,16 @@ object GameRuntime {
         Log.i(TAG, "Xiaomi CoreCLR startup profile enabled (store=$forStore, model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT}, managed thread stack=1 MiB)")
     }
 
-    private fun applyRendererSelection(context: Context, preferences: org.json.JSONObject): Boolean {
+    private fun enableTurnip(context: Context, preferences: org.json.JSONObject, dxvk: Boolean): Boolean {
+        val options = System.getenv("TU_DEBUG").orEmpty().split(',').filterTo(linkedSetOf()) { it.isNotBlank() }
+        // Preserve the Adreno DXVK tiled-frame workaround alongside the sysmem option.
+        if (dxvk) options.add("noubwc")
+        if (preferences.optBoolean("turnipSysmem")) options.add("sysmem")
+        if (options.isNotEmpty()) setEnvironment("TU_DEBUG", options.joinToString(","))
+        return TurnipDriver.enable(context)
+    }
+
+    private fun applyRendererSelection(context: Context, preferences: org.json.JSONObject, diagnose: Boolean): Boolean {
         val identity = preferences.optString("rendererPlugin", "native")
         if (identity == "native") {
             setEnvironment("TML_GLES_DISCARD_TARGETS", if (preferences.optBoolean("glesDiscardTargets")) "1" else "0")
@@ -371,7 +389,7 @@ object GameRuntime {
         }
         if (identity == RendererSelection.VULKAN) {
             if (preferences.optString("vulkanDriver", "system") == "turnip") {
-                if (TurnipDriver.enable(context)) {
+                if (enableTurnip(context, preferences, dxvk = false)) {
                     // Swappy resolves device functions from Android's system Vulkan loader.
                     setEnvironment("TML_PERF_SWAPPY", "0")
                     Log.i(TAG, "Vulkan driver: Turnip (SDL presentation)")
@@ -380,7 +398,7 @@ object GameRuntime {
             setEnvironment("FNA3D_FORCE_DRIVER", "Vulkan")
             setEnvironment("SDL_GPU_DRIVER", "vulkan")
             setEnvironment("TML_VULKAN_GLES_FALLBACK", "1")
-            setEnvironment("TML_VULKAN_DIAGNOSTICS", if (preferences.optBoolean("vulkanDiagnostics")) "1" else "0")
+            setEnvironment("TML_VULKAN_DIAGNOSTICS", if (diagnose || preferences.optBoolean("vulkanDiagnostics")) "1" else "0")
             Log.i(TAG, "Requesting SDL_GPU Vulkan with driver capability checks and GLES fallback")
             return true
         }
@@ -401,11 +419,7 @@ object GameRuntime {
                     System.load(File(staged.libraryDirectory, library).absolutePath)
                 }
                 if (preferences.optString("vulkanDriver", "system") == "turnip") {
-                    // Turnip reads TU_DEBUG during its first Vulkan instance, including the driver probe.
-                    // UBWC causes intermittent tiled frames with DXVK on Adreno 740.
-                    val options = System.getenv("TU_DEBUG").orEmpty().split(',').filter { it.isNotBlank() }
-                    setEnvironment("TU_DEBUG", (options + "noubwc").distinct().joinToString(","))
-                    if (TurnipDriver.enable(context)) setEnvironment("TML_PERF_SWAPPY", "0")
+                    if (enableTurnip(context, preferences, dxvk = true)) setEnvironment("TML_PERF_SWAPPY", "0")
                 }
             }
             RendererLaunchEnvironment.forRenderer(staged).forEach { (name, value) ->

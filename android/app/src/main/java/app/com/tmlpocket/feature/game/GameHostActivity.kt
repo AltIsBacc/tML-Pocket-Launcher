@@ -41,6 +41,9 @@ import app.com.tmlpocket.R
 import app.com.tmlpocket.core.platform.AndroidBridge
 import app.com.tmlpocket.core.platform.NativeCoreClr
 import app.com.tmlpocket.core.runtime.GameRuntime
+import app.com.tmlpocket.feature.launcher.ui.launcherColors
+import androidx.compose.ui.graphics.toArgb
+import app.com.tmlpocket.feature.launcher.LoadingArtwork
 import app.com.tmlpocket.feature.launcher.LauncherSettings
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CompletableFuture
@@ -88,7 +91,6 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     }
 
 
-    protected abstract val usesSdl2: Boolean
     protected abstract fun sdlSurface(): SurfaceView?
     protected abstract fun sdlLoadFailed(): Boolean
     protected abstract fun sdlEditorFocused(): Boolean
@@ -176,9 +178,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     @Suppress("DEPRECATION")
     private val launchProgress by lazy { intent.getParcelableExtra<ResultReceiver>("launchProgress") }
 
-    fun getLibraries() = if (usesSdl2)
-        arrayOf("SDL2_native", "FAudio_sdl2", "FNA3D_sdl2", "theorafile", "main")
-    else arrayOf("SDL3", "SDL2_compat", "FAudio_sdl3", "FNA3D_sdl3", "theorafile", "main")
+    fun getLibraries() = arrayOf("SDL3", "SDL2_compat", "FAudio_sdl3", "FNA3D_sdl3", "theorafile", "main")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         crashSession = intent.getStringExtra("crashSession")
@@ -230,43 +230,22 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             val density = resources.displayMetrics.density
             val padH = (24 * density).roundToInt()
             val padTop = (10 * density).roundToInt()
-            val danceWidth = (180 * density).roundToInt()
-            val danceHeight = (158 * density).roundToInt()
+            val artWidth = (180 * density).roundToInt()
+            val artHeight = (158 * density).roundToInt()
             val barWidth = (300 * density).roundToInt()
-            val danceView = object : android.widget.ImageView(this) {
-                init {
-                    scaleType = ScaleType.FIT_CENTER
-                    runCatching {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            val animDrawable = android.graphics.ImageDecoder.decodeDrawable(
-                                android.graphics.ImageDecoder.createSource(resources, R.raw.loading_anime_dance)
-                            )
-                            setImageDrawable(animDrawable)
-                            (animDrawable as? android.graphics.drawable.AnimatedImageDrawable)?.repeatCount =
-                                android.graphics.drawable.AnimatedImageDrawable.REPEAT_INFINITE
-                        } else {
-                            resources.openRawResource(R.raw.loading_anime_dance).use { stream ->
-                                setImageBitmap(android.graphics.BitmapFactory.decodeStream(stream))
-                            }
-                        }
-                    }
-                }
-                override fun onAttachedToWindow() {
-                    super.onAttachedToWindow()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.start()
-                    }
-                }
-                override fun onDetachedFromWindow() {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        (drawable as? android.graphics.drawable.AnimatedImageDrawable)?.stop()
-                    }
-                    super.onDetachedFromWindow()
-                }
+            val skin = preferences.optString("themeStyle", "liquid")
+            val dark = when (preferences.optString("theme")) {
+                "light" -> false
+                "dark", "tml" -> true
+                else -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
             }
+            val colors = if (skin == "liquid") null else launcherColors(skin, dark)
+            val artwork = LoadingArtwork.view(this, skin,
+                preferences.optBoolean("motion", true))
             val title = TextView(this).apply {
                 text = "TML Pocket Loading..."
-                setTextColor(0xFFF6F7FB.toInt())
+                setTextColor(colors?.onSurface?.toArgb() ?: 0xFFF6F7FB.toInt())
                 textSize = 20f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = Gravity.CENTER
@@ -275,19 +254,19 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 progress = startupLastPercent
-                progressTintList = android.content.res.ColorStateList.valueOf(0xFFFF8EC7.toInt())
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF232A42.toInt())
+                progressTintList = android.content.res.ColorStateList.valueOf(colors?.primary?.toArgb() ?: 0xFFFF8EC7.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(colors?.surfaceVariant?.toArgb() ?: 0xFF232A42.toInt())
             }
             val percentLabel = TextView(this).apply {
                 text = "$startupLastPercent%"
-                setTextColor(0xFFFFCBE5.toInt())
+                setTextColor(colors?.primary?.toArgb() ?: 0xFFFFCBE5.toInt())
                 textSize = 13f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = Gravity.CENTER
                 setPadding(padH, (6 * density).roundToInt(), padH, 0)
             }
             val label = TextView(this).apply {
-                setTextColor(0xFFA6B2D1.toInt())
+                setTextColor(colors?.onSurfaceVariant?.toArgb() ?: 0xFFA6B2D1.toInt())
                 textSize = 12f
                 gravity = Gravity.CENTER
                 maxLines = 2
@@ -297,8 +276,8 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setBackgroundColor(0xFF0E1322.toInt())
-                addView(danceView, LinearLayout.LayoutParams(danceWidth, danceHeight))
+                setBackgroundColor(if (colors != null && !dark) colors.background.copy(alpha = .78f).toArgb() else 0x38000000)
+                addView(artwork, LinearLayout.LayoutParams(artWidth, artHeight))
                 addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(progressBar, LinearLayout.LayoutParams(barWidth, (10 * density).roundToInt()))
                 addView(percentLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -307,9 +286,13 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             startupProgressBar = progressBar
             startupPercentText = percentLabel
             startupStatusText = label
-            startupView = container
+            val loadingScreen = FrameLayout(this).apply {
+                addView(LoadingArtwork.view(this@GameHostActivity, skin, preferences.optBoolean("motion", true), background = true))
+                addView(container)
+            }
+            startupView = loadingScreen
             addContentView(
-                container,
+                loadingScreen,
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
             )
         }
@@ -719,10 +702,11 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
 
     fun main() {
         try {
-            crashSession?.let { GameCrashReports.startGameLog(this, it) }
+            val diagnose = crashSession?.let { GameCrashReports.startGameLog(this, it) } ?: false
             GameRuntime.launch(
                 this,
                 (intent.getStringArrayExtra("launcherArguments") ?: emptyArray()),
+                diagnose,
             )
             if (!userRequestedExit) {
                 check(!startupVisible) { LauncherSettings(this).localizedContext().getString(R.string.game_exit_before_first_frame, latestDetail) }

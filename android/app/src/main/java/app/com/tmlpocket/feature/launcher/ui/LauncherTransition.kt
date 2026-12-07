@@ -1,10 +1,5 @@
 package app.com.tmlpocket.feature.launcher.ui
 
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
-import android.graphics.drawable.AnimatedImageDrawable
-import android.os.Build
-import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -31,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,57 +35,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import app.com.tmlpocket.R
+import app.com.tmlpocket.feature.launcher.LoadingArtwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
 @Composable
-internal fun DancingAnimeGirl(modifier: Modifier = Modifier) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0x44FF9AD5),
-                            Color(0x227C9CFF),
-                            Color.Transparent,
-                        )
-                    )
-                )
-        )
+internal fun LoadingAnimation(ui: LauncherUi, modifier: Modifier = Modifier, background: Boolean = false) {
+    val theme = ui.preferences.optString("themeStyle", "liquid")
+    val motion = ui.preferences.optBoolean("motion", true)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val version = if (background) ui.loadingBackgroundVersion else ui.loadingArtworkVersion
+    val hasCustom = remember(version, background) { LoadingArtwork.custom(context, background).isFile }
+    val glow = if (!background && theme == "liquid" && !hasCustom) Modifier.background(
+        Brush.radialGradient(listOf(Color(0x44FF9AD5), Color(0x227C9CFF), Color.Transparent))
+    ) else Modifier
+    key(theme, motion, version, background) {
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                ImageView(ctx).apply {
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    runCatching {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            val drawable = ImageDecoder.decodeDrawable(
-                                ImageDecoder.createSource(ctx.resources, R.raw.loading_anime_dance)
-                            )
-                            setImageDrawable(drawable)
-                            (drawable as? AnimatedImageDrawable)?.apply {
-                                repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                                start()
-                            }
-                        } else {
-                            ctx.resources.openRawResource(R.raw.loading_anime_dance).use { stream ->
-                                setImageBitmap(BitmapFactory.decodeStream(stream))
-                            }
-                        }
-                    }
-                }
-            },
-            onRelease = { imageView ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    (imageView.drawable as? AnimatedImageDrawable)?.stop()
-                }
-                imageView.setImageDrawable(null)
-            },
+            modifier = modifier.then(glow),
+            factory = { LoadingArtwork.view(it, theme, motion, background) },
+            onRelease = { if (it is android.webkit.WebView) it.destroy() },
         )
     }
 }
@@ -132,29 +98,31 @@ internal fun GameLoadingScreen(ui: LauncherUi) {
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "launchProgress",
     )
+    val skin = ui.preferences.optString("themeStyle", "liquid")
+    val liquid = skin == "liquid"
+    val colors = MaterialTheme.colorScheme
+    val trackShape = RoundedCornerShape(if (skin == "tml") 2.dp else 999.dp)
     val displayPercent = (animatedFraction * 100f).roundToInt().coerceIn(0, 100)
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF0A0D18), Color(0xFF141A2E), Color(0xFF0B0E17))
-                )
-            )
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
+        LoadingAnimation(ui, Modifier.fillMaxSize(), background = true)
+        Spacer(Modifier.fillMaxSize().background(if (liquid) Color.Black.copy(alpha = .22f)
+            else colors.background.copy(alpha = if (colors.background.luminance() > .5f) .78f else .28f)))
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(horizontal = 32.dp),
         ) {
-            DancingAnimeGirl(Modifier.size(width = 186.dp, height = 164.dp))
+            LoadingAnimation(ui, Modifier.size(width = 186.dp, height = 164.dp))
             Spacer(Modifier.height(10.dp))
             Text(
                 text = "TML Pocket Loading...",
-                color = Color(0xFFF6F7FB),
+                color = if (liquid) Color(0xFFF6F7FB) else colors.onSurface,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.4.sp,
@@ -165,21 +133,21 @@ internal fun GameLoadingScreen(ui: LauncherUi) {
                     Modifier
                         .fillMaxWidth()
                         .height(11.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xFF232A42))
+                        .clip(trackShape)
+                        .background(if (liquid) Color(0xFF232A42) else colors.surfaceVariant)
                 ) {
                     Box(
                         Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(animatedFraction.coerceAtLeast(0.02f))
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(trackShape)
                             .background(
                                 Brush.horizontalGradient(
-                                    colors = listOf(
+                                    colors = if (liquid) listOf(
                                         Color(0xFFFF8EC7),
                                         Color(0xFFA78BFA),
                                         Color(0xFF60D5FF),
-                                    )
+                                    ) else listOf(colors.outline, colors.primary)
                                 )
                             )
                     )
@@ -192,7 +160,7 @@ internal fun GameLoadingScreen(ui: LauncherUi) {
                 ) {
                     Text(
                         text = description.ifBlank { "Preparing game..." },
-                        color = Color(0xFFA6B2D1),
+                        color = if (liquid) Color(0xFFA6B2D1) else colors.onSurfaceVariant,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -200,7 +168,7 @@ internal fun GameLoadingScreen(ui: LauncherUi) {
                     )
                     Text(
                         text = "$displayPercent%",
-                        color = Color(0xFFFFCBE5),
+                        color = if (liquid) Color(0xFFFFCBE5) else colors.primary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     )

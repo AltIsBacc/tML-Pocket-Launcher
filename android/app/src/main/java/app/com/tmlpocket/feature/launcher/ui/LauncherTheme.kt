@@ -13,11 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun LauncherTheme(preferences: JSONObject, content: @Composable () -> Unit) {
-    val dark = when (preferences.optString("theme")) { "dark","tml" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-    val skin = preferences.optString("themeStyle", "liquid")
+internal fun launcherColors(skin: String, dark: Boolean): ColorScheme {
     // Background, panel, selected control, primary ink, secondary ink, edge and accent from the launcher skins.
     val palette = when (skin) {
         "tml" -> if (dark) listOf(0x131b37,0x212b4f,0x34477e,0xf1f5ff,0xbec9ee,0x465889,0xa9c6ff)
@@ -30,13 +26,21 @@ internal fun LauncherTheme(preferences: JSONObject, content: @Composable () -> U
     val (bg,panel,selected,ink,muted) = palette
     val edge = palette[5]
     val accent = palette.last()
-    val colors = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+    return (if (dark) darkColorScheme() else lightColorScheme()).copy(
         background = bg, surface = panel, surfaceContainer = panel, surfaceContainerLow = panel,
         surfaceContainerHigh = panel, surfaceContainerHighest = selected, surfaceVariant = selected,
         primary = accent, onPrimary = if (dark) bg else Color.White, secondary = accent, outline = edge,
         outlineVariant = edge, onBackground = ink,onSurface = ink,onSurfaceVariant = muted,secondaryContainer = selected,
         primaryContainer = selected, onSecondaryContainer = ink, onPrimaryContainer = ink,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LauncherTheme(preferences: JSONObject, content: @Composable () -> Unit) {
+    val dark = when (preferences.optString("theme")) { "dark","tml" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+    val skin = preferences.optString("themeStyle", "liquid")
+    val colors = launcherColors(skin, dark)
     fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal) =
         TextStyle(fontSize = size.sp, lineHeight = height.sp, fontWeight = weight)
     val shape = RoundedCornerShape(if (skin == "tml") 6.dp else 16.dp)

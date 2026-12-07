@@ -41,6 +41,8 @@ internal class LauncherUi(
     private val dispatch: suspend (String, JSONObject) -> Any,
 ) : ControlUi {
     var state by mutableStateOf(initial)
+    var loadingBackgroundVersion by mutableIntStateOf(0)
+    var loadingArtworkVersion by mutableIntStateOf(0)
     var wallpaperVersion by mutableIntStateOf(0)
     var updateCheck by mutableIntStateOf(0)
     val history = mutableStateListOf<SessionEntry>()
@@ -175,7 +177,7 @@ internal class LauncherUi(
         guidedSetupPePackage = null
         guidedSetupStage = GuidedSetupStage.Idle
     }
-    var requiredPatches by mutableStateOf(true)
+    var patchScope by mutableStateOf("game")
     var settingSection by mutableStateOf("性能与运行")
     val launchHistory = mutableStateListOf<String>()
     private var currentDetail by mutableStateOf("")

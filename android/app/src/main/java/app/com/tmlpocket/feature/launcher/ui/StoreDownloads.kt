@@ -462,18 +462,6 @@ internal fun StoreDownloadsPage(ui: LauncherUi) {
                         StoreAction(onClick = { confirmClear = true }) { Text(ui.t("删除所有记录")) }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column {
-                    Text(ui.t("渲染器插件（ARM64）"), style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (name in listOf("GL4ES", "DXVK", "ANGLE", "MobileGL", "MobileGlues")) {
-                            TextButton(onClick = {
-                                ui.open("https://github.com/FireworkSky/tML-Pocket-Renderers/releases/latest/download/tml-${name.lowercase()}-arm64.apk")
-                            }) { Text(name) }
-                        }
-                    }
-                }
-            }
             if (tasks.isEmpty())
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(
