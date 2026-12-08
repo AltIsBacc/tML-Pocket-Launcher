@@ -781,7 +781,7 @@ internal fun StoreWorkshopDownload(
         when {
             task?.status == "queued" -> ui.t("排队中")
             task?.status == "running" -> {
-                val progress = ui.state.optInt("progress", -1)
+                val progress = queue.liveTask(task.id)?.optInt("progress", -1) ?: -1
                 if (progress >= 0) "$progress%" else ui.t("下载中")
             }
             checking -> ui.t("正在读取…")

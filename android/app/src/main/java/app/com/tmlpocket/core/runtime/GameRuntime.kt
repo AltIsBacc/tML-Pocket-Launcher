@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import android.util.Log
+import app.com.tmlpocket.feature.installation.GameInstances
 import app.com.tmlpocket.feature.installation.TouchDrawings
 import app.com.tmlpocket.R
 import app.com.tmlpocket.BuildConfig
@@ -99,6 +100,8 @@ object GameRuntime {
         setEnvironment("TML_DESKTOP_SETTINGS_STYLE_PATH", settingsStylePath)
         setEnvironment("TML_MOBILE_CONTROL_ART", prepared.controlArtDirectory)
         setEnvironment("TML_LAYOUT_CONTROL_ART", prepared.layoutArtDirectory)
+        setEnvironment("TML_CONTROL_TEXTURE_SOURCE", preferences.optString("controlTextureSource", "drawn"))
+        setEnvironment("TML_CONTROL_TEXTURE_SOURCE_PATH", GameInstances.controlTextureSourceFile(File(prepared.userDataDirectory)).absolutePath)
         setEnvironment("TML_DRAWN_CONTROL_ART", TouchDrawings.load(context).prepareGame(context, prepared.controlArtDirectory).absolutePath)
         setEnvironment("TML_ANDROID_CACHE", context.cacheDir.absolutePath)
         val performanceProfile = preferences.optString("performanceProfile")

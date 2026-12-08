@@ -41,6 +41,8 @@ internal class LauncherUi(
     private val dispatch: suspend (String, JSONObject) -> Any,
 ) : ControlUi {
     var state by mutableStateOf(initial)
+    val terrariaResourceReady get() = state.optBoolean("terrariaResourceReady")
+    fun operationRunning(name: String) = state.optBoolean("operationBusy") && state.optString("operation") == name
     var loadingBackgroundVersion by mutableIntStateOf(0)
     var loadingArtworkVersion by mutableIntStateOf(0)
     var wallpaperVersion by mutableIntStateOf(0)
@@ -142,6 +144,7 @@ internal class LauncherUi(
     }
 
     fun startGuidedPeConvert(pkg: JSONObject?) {
+        if (!terrariaResourceReady || guidedSetupStage == GuidedSetupStage.ConvertingPe) return
         val pkgName = pkg?.optString("packageName")?.takeIf { it.isNotBlank() }
         guidedSetupPePackage = null
         guidedSetupStage = GuidedSetupStage.ConvertingPe

@@ -170,7 +170,7 @@ public sealed class MobileChatSystem : MobileSystem
 			else if (layout.Send.Contains(pointer.ToPoint())) { Submit(); }
 			else if (layout.Input.Contains(pointer.ToPoint())) {
 				if (!Main.drawingPlayerChat) { Main.OpenPlayerChat(); Main.chatText = string.Empty; }
-				MobileTextInputSystem.Focus(this, layout.Input);
+				MobileTextInputSystem.Focus(this, layout.Input, fieldClick: true);
 			}
 			else for (int i = 0; i < 3; i++) {
 				MobileControlAction action = i == 0 ? MobileControlAction.Chat : i == 1 ? MobileControlAction.MapStyle : MobileControlAction.Map;

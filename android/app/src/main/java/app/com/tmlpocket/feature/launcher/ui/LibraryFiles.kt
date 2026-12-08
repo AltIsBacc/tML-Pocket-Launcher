@@ -40,6 +40,11 @@ private val importKinds = listOf(
     "backup-import" to "导入备份",
 )
 
+private fun isTerrariaImport(kind: String) = kind == "terraria" || kind == "terraria-steam" || kind == "terraria-gog"
+
+private fun LauncherUi.fileOperationReady(kind: String) =
+    if (isTerrariaImport(kind)) terrariaResourceReady else !state.optBoolean("busy")
+
 @Composable
 internal fun LibraryImports(ui: LauncherUi) {
     LibraryList {
@@ -126,7 +131,7 @@ internal fun LibraryImportMenu(ui: LauncherUi) {
 @Composable
 internal fun LibraryImportButton(ui: LauncherUi, kind: String, label: String = "导入", onComplete: () -> Unit = {}) {
     var show by rememberSaveable { mutableStateOf(false) }
-    LibraryButton(ui.t(label), !ui.state.optBoolean("busy")) { show = true }
+    LibraryButton(ui.t(label), ui.fileOperationReady(kind)) { show = true }
     var showSteam by rememberSaveable { mutableStateOf(false) }
     if (show) LibraryImportPicker(ui,kind,{ show = false }) {
         if (kind == "terraria-steam") showSteam = true
@@ -350,7 +355,9 @@ internal fun LibraryFilePicker(
                 Text(ui.t("文件名"), fontSize = 12.sp)
                 CompactInputField(ui.t("导出文件名"), name, !pending, Modifier.weight(1f)) { name = it.take(128) }
             }
-            if (pending) Text(ui.t(ui.state.libraryString("message")), fontSize = 12.sp)
+            val terrariaImport = isTerrariaImport(kind)
+            val handlingSelection = pending && (!terrariaImport || ui.operationRunning("import"))
+            if (handlingSelection) Text(ui.t(ui.state.libraryString("message")), fontSize = 12.sp)
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 val summary = when {
@@ -364,9 +371,14 @@ internal fun LibraryFilePicker(
                     FileIcon(R.drawable.launcher_arrow, ui.t("上一页文件"), !pending && offset > 0, reverse = true) { offset = (offset - 100).coerceAtLeast(0) }
                     FileIcon(R.drawable.launcher_arrow, ui.t("下一页文件"), !pending && listing?.optBoolean("hasMore") == true) { offset += 100 }
                 }
-                LibrarySurfaceButton(ui.t(if (pending) "取消任务" else "取消"), onClick = { if (pending) ui.action("cancel") else onDismiss() },
-                    modifier = Modifier.height(38.dp), compact = true)
-                Button(enabled = !pending && listing != null && (if (destinationMode) !needsName || name.isNotBlank() else selected.isNotEmpty()), onClick = {
+                LibrarySurfaceButton(ui.t(if (pending) "取消任务" else "取消"), enabled = !pending || handlingSelection, onClick = {
+                    if (!pending) onDismiss()
+                    else if (terrariaImport) ui.action("cancel", params("operation" to "import"))
+                    else ui.action("cancel")
+                }, modifier = Modifier.height(38.dp), compact = true)
+                Button(enabled = !pending && ui.fileOperationReady(kind) && listing != null &&
+                    (if (destinationMode) !needsName || name.isNotBlank() else selected.isNotEmpty()), onClick = {
+                        if (pending || !ui.fileOperationReady(kind)) return@Button
                         pending = true
                         scope.launch {
                             try {

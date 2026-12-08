@@ -22,6 +22,11 @@ internal static class MobileTouchInput
     private static readonly object Sync = new();
     private static readonly SingleTouchMouse tapMouse = new();
     private static bool tapMouseEnabled, captureMirroredControls;
+    private static Terraria.UI.UIState sampledPage;
+    private static MobileModPopupTouch.Sample? pagePointer;
+
+    internal static MobileModPopupTouch.Sample? PointerForPage(Terraria.UI.UIState page) =>
+        page != null && ReferenceEquals(sampledPage, page) ? pagePointer : null;
     private static readonly Dictionary<int, Vector2> presses = new(), releases = new(), deferredReleases = new();
     private static readonly HashSet<int> invalidEdges = new(), deferredInvalidEdges = new();
     private static readonly Dictionary<int, Vector2> latestMotion = new();
@@ -101,6 +106,8 @@ internal static class MobileTouchInput
     {
         lock (Sync) {
             tapMouseEnabled = captureMirroredControls = false;
+            sampledPage = null;
+            pagePointer = null;
             tapMouse.Reset();
             presses.Clear(); releases.Clear(); invalidEdges.Clear(); latestMotion.Clear();
             Volatile.Write(ref pendingEdges, 0);
@@ -136,7 +143,7 @@ internal static class MobileTouchInput
             else latestMotion.Remove(id);
             // The first DOWN after closing an Android dialog can precede the
             // next PlayerInput poll. Arm the same menu route before recording it.
-            if (Main.gameMenu && Main.hasFocus && state == TouchLocationState.Pressed) {
+            if ((Main.gameMenu || Main.inFancyUI) && Main.hasFocus && state == TouchLocationState.Pressed) {
                 bool mirrored = MobileTrackpad.RefreshTouchMouseMode();
                 ConfigureTapMouse(MobileTrackpad.WantsTapMouse, mirrored);
             }
@@ -164,7 +171,7 @@ internal static class MobileTouchInput
     }
 
     private static void SyncTapMousePage() => tapMouse.SetMenuPage(Main.gameMenu ? Main.menuMode : null,
-        Main.gameMenu && Main.menuMode == 888 ? Main.MenuUI?.CurrentState : null);
+        Main.gameMenu && Main.menuMode == 888 ? Main.MenuUI?.CurrentState : Main.inFancyUI ? Main.InGameUI?.CurrentState : null);
 
     private static void ConfigureTapMouse(bool enabled, bool mirrored)
     {
@@ -178,6 +185,9 @@ internal static class MobileTouchInput
 
     internal static (Vector2 Position, bool Pressed)? SampleTapMouse(bool enabled, bool mirrored = false)
     {
+        var previous = pagePointer;
+        sampledPage = null;
+        pagePointer = null;
         if (!enabled && !tapMouseEnabled) return null;
         lock (Sync) {
             ConfigureTapMouse(enabled, mirrored);
@@ -185,8 +195,17 @@ internal static class MobileTouchInput
             SyncTapMousePage();
             // Keep the event stream authoritative while a finger owns the menu.
             // A hardware mouse or gamepad can take over once queued edges drain.
-            bool retainMenuPointer = Main.gameMenu && !PlayerInput.UsingGamepad && HardwareInputActive() == 0;
-            return tapMouse.Sample(retainMenuPointer);
+            bool retainMenuPointer = (Main.gameMenu || Main.inFancyUI) && !PlayerInput.UsingGamepad && HardwareInputActive() == 0;
+            var sample = tapMouse.Sample(retainMenuPointer);
+            if (retainMenuPointer && sample is { } touch) {
+                sampledPage = Main.gameMenu ? Main.MenuUI?.CurrentState : Main.InGameUI?.CurrentState;
+                bool wasDown = previous is { } last && ReferenceEquals(last.Target, sampledPage)
+                    && last.Phase is MobileModPopupTouch.Phase.Down or MobileModPopupTouch.Phase.Hold;
+                var phase = touch.Pressed ? (wasDown ? MobileModPopupTouch.Phase.Hold : MobileModPopupTouch.Phase.Down)
+                    : (wasDown ? MobileModPopupTouch.Phase.Up : MobileModPopupTouch.Phase.Hover);
+                pagePointer = new(MobileJoystickInput.ScaleTouchPosition(touch.Position), phase, sampledPage);
+            }
+            return sample;
         }
     }
 
@@ -235,7 +254,7 @@ internal static class MobileTouchInput
                 // gestures measure drag slop from that same down edge.
                 bool startsOnHud = MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(Normalized(press.Value));
                 var position = press.Value;
-                if (!startsOnHud && !MobileTrackpad.Enabled && !StargazingTouch.Active && !MobileJoystickInput.AimRightClickMode
+                if (!startsOnHud && !MobileTrackpad.Enabled && !StargazingTouch.Active && !MobileJoystickInput.AimRightClickMode && !MobileJoystickInput.AimOnlyWorld
                     && scratchContacts.TryGetValue(press.Key, out var touch)
                     && touch.State is TouchLocationState.Pressed or TouchLocationState.Moved
                     && touch.Position != press.Value

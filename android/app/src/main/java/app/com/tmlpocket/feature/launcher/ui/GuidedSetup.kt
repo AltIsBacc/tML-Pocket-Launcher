@@ -63,7 +63,7 @@ internal fun GuidedSetupPeDialog(ui: LauncherUi, detected: JSONObject) {
             }
         },
         confirmButton = {
-            LauncherButton(onClick = { ui.startGuidedPeConvert(detected) }, highlighted = true) {
+            LauncherButton(onClick = { ui.startGuidedPeConvert(detected) }, enabled = ui.terrariaResourceReady, highlighted = true) {
                 Text(ui.t("转换资源"))
             }
         },
@@ -72,17 +72,18 @@ internal fun GuidedSetupPeDialog(ui: LauncherUi, detected: JSONObject) {
 
 @Composable
 internal fun FullScreenPeConversionScreen(ui: LauncherUi) {
+    val converting = ui.operationRunning("terraria.mobile.convert")
     BackHandler {
-        ui.action("cancel", params("operation" to "terraria.mobile.convert"))
+        if (converting) ui.action("cancel", params("operation" to "terraria.mobile.convert"))
     }
-    val rawProgress = ui.state.optInt("progress", -1)
+    val rawProgress = if (converting) ui.state.optInt("progress", -1) else -1
     val clampedProgress = rawProgress.coerceIn(0, 100)
     val animatedFraction by animateFloatAsState(
         targetValue = if (rawProgress < 0) 0.05f else clampedProgress / 100f,
         animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
         label = "peConversionProgress",
     )
-    val detail = ui.state.optString("message").ifBlank { ui.t("正在准备转换 Terraria PE 资源…") }
+    val detail = if (converting) ui.state.libraryString("message") else ""
     val liquid = LocalLauncherSkin.current == "liquid"
     val accent = MaterialTheme.colorScheme.primary
     val trackShape = RoundedCornerShape(50)
@@ -137,7 +138,7 @@ internal fun FullScreenPeConversionScreen(ui: LauncherUi) {
                         )
                     }
                     Text(
-                        ui.t(detail),
+                        ui.t(detail.ifBlank { "正在准备转换 Terraria PE 资源…" }),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -173,6 +174,7 @@ internal fun FullScreenPeConversionScreen(ui: LauncherUi) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         TextButton(
+                            enabled = converting,
                             onClick = { ui.action("cancel", params("operation" to "terraria.mobile.convert")) }
                         ) {
                             Text(ui.t("取消"))

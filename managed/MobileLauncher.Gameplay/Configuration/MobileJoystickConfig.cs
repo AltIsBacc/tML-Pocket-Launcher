@@ -9,6 +9,7 @@ namespace MobileJoystick;
 public enum MobileControlLayoutMode { Simple, Advanced, Custom }
 public enum MobileHotbarOrientation { Vertical, Horizontal }
 public enum MobileTargetLockPriority { Nearest, NearCursor }
+public enum MobileAimMode { ByCategory = 0, AimAndUse = 1 }
 public enum MobileCursorStyle {
 	Vanilla = 0,
 	DottedDiagonalCross = 2,
@@ -162,6 +163,12 @@ public class MobileJoystickConfig
 	// larger body size than the old 0.65-0.9 multipliers produced.
 	public float UIFontScale { get; set; } = 1.18f;
 
+	private float modUiScale = MobileUiScale.Default;
+	public float ModUiScale {
+		get => modUiScale;
+		set => modUiScale = float.IsFinite(value) ? MobileUiScale.Preference(MathF.Round(value * 100f) / 100f) : MobileUiScale.Default;
+	}
+
 	public int EdgePadding { get; set; } = 18;
 
 
@@ -181,15 +188,21 @@ public class MobileJoystickConfig
 
 	public float CursorOpacity { get; set; } = 1f;
 
+	public MobileAimMode AimMode { get; set; } = MobileAimMode.ByCategory;
+
+	public bool WeaponSmartCursor { get; set; } = true;
+	public bool ToolSmartCursor { get; set; } = true;
+	public bool PlaceableSmartCursor { get; set; } = false;
+
 	public MobileCursorStyle CursorStyle { get; set; } = MobileCursorStyle.Vanilla;
 
 	[JsonProperty]
 	private int CursorSizeVersion { get; set; }
 
-	internal const int DefaultCursorThickness = 40;
+	internal const int DefaultCursorThickness = 36;
 	public int CursorThickness { get; set; } = DefaultCursorThickness;
 
-	internal const float DefaultCursorSize = 40f;
+	internal const float DefaultCursorSize = 36f;
 
 	public float AimReticleSize { get; set; } = DefaultCursorSize;
 
@@ -211,6 +224,7 @@ public class MobileJoystickConfig
 	{
 		AppContext.SetSwitch("MobileLauncher.ShowMouseCursor", ShowMouseCursor || MobileTouchInput.UsingKeyboardMouse);
 		if (!Enum.IsDefined(TargetLockPriority)) TargetLockPriority = MobileTargetLockPriority.Nearest;
+		if (!Enum.IsDefined(AimMode)) AimMode = MobileAimMode.ByCategory;
 		if (!Enum.IsDefined(CursorStyle)) CursorStyle = MobileCursorStyle.Vanilla;
 		EdgePadding = Math.Clamp(EdgePadding, 0, 96);
 		CursorSensitivity = Math.Clamp(CursorSensitivity, .25f, 3f);

@@ -6,7 +6,6 @@ import android.system.OsConstants
 import app.com.tmlpocket.feature.installation.GamePackageInstaller
 import app.com.tmlpocket.feature.installation.MobileTerrariaPackage
 import app.com.tmlpocket.feature.installation.GameStorage
-import app.com.tmlpocket.feature.launcher.LauncherSettings
 import app.com.tmlpocket.feature.mods.LegacyTouchMod
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -196,7 +195,7 @@ object AssetBootstrap {
             terrariaDirectory = installed.terrariaRoot.absolutePath,
             terrariaSource = installed.terrariaSource,
             controlArtDirectory = controlArt?.absolutePath.orEmpty(),
-            layoutArtDirectory = installer.layoutControlArt(LauncherSettings(context).read().optString("controlTextureSource"))?.absolutePath.orEmpty(),
+            layoutArtDirectory = installer.layoutControlArt("pe")?.absolutePath.orEmpty(),
             userDataDirectory = userData.absolutePath,
         )
     }

@@ -627,6 +627,10 @@ UI: {
 	LauncherLayerSector: Sector
 	LauncherLayerSectorSelected: Selected sector
 	LauncherLayerIndicator: Touch indicator
+	ControlTextureSource: Control textures
+	DefaultTextures: Default textures
+	MobileTextures: Mobile textures
+	MobileTexturesUnavailable: Mobile textures (convert PE assets first)
 	LauncherControlPacks: Launcher control packs
 	PackOpenFolder: Open control pack folder
 	PackRefresh: Refresh source list
@@ -647,6 +651,7 @@ UI: {
 	Advanced: Advanced
 	Aim: Aim
 	AimAndUse: Aim and use
+	AimByCategory: By category
 	MouseLeftClick: Left click
 	MouseRightClick: Right click
 	MouseMiddleClick: Middle mouse button
@@ -1066,6 +1071,8 @@ UI: {
 	OpaqueTooltips: Opaque tooltips
 	Open: Open
 	OpenUse: Open / Use
+	DepositSelected: Deposit
+	TakeSelected: Take
 	Other: Other
 	Pants: Pants
 	Parallax: Parallax
@@ -1172,6 +1179,7 @@ UI: {
 		'''
 	UIFontSize: UI font size
 	UIScale: UI scale
+	ModUIScale: Mod UI scale
 	UnableToSaveSettings: Unable to save settings
 	Unbind: Unbound
 	Unbound: Unbound

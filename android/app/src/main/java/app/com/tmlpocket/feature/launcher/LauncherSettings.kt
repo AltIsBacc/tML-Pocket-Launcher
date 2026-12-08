@@ -59,7 +59,7 @@ class LauncherSettings(private val context: Context) {
                 result.remove("threadStackMiB")
                 result.remove("renderScale")
                 result.remove("controlTextureSource")
-                val preferences = runCatching { GameStorage(context).instances().preferences() }.getOrNull()
+                val preferences = runCatching { GameStorage(context).instances().preferences(withControlTextureSource = true) }.getOrNull()
                 if (preferences != null) {
                     for (key in INSTANCE_FIELDS) if (preferences.has(key)) result.put(key, preferences.get(key))
                 }
@@ -204,13 +204,17 @@ class LauncherSettings(private val context: Context) {
                 }
             }
         }
-        if (INSTANCE_FIELDS.any { patch.has(it) }) {
+        if (patch.has("controlTextureSource")) {
+            GameStorage(context).instances().saveControlTextureSource(result.getString("controlTextureSource"))
+            if (patch.length() == 1) return result
+        }
+        if (INSTANCE_FIELDS.any { it != "controlTextureSource" && patch.has(it) }) {
             val instances = GameStorage(context).instances()
             val scoped = instances.preferences()
             if ((patch.has("textureMemorySaving") || patch.has("rendererPlugin")) && !scoped.has("managedMemoryMode")) {
                 scoped.put("managedMemoryMode", result.getString("managedMemoryMode"))
             }
-            for (key in INSTANCE_FIELDS) if (patch.has(key)) scoped.put(key, result.get(key))
+            for (key in INSTANCE_FIELDS) if (key != "controlTextureSource" && patch.has(key)) scoped.put(key, result.get(key))
             if (resolutionTouched) {
                 scoped.put("fixed1080p", result.optBoolean("fixed1080p"))
                 scoped.put("customResolutionEnabled", result.optBoolean("customResolutionEnabled"))

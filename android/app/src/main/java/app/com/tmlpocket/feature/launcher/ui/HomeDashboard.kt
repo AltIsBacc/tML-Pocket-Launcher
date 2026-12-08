@@ -56,6 +56,9 @@ internal fun LaunchDock(ui: LauncherUi, narrow: Boolean) {
     val source = state.libraryString("terrariaSource")
     val sourceName = when (source) { "android" -> "Terraria PE"; "gog" -> "GOG"; else -> "Steam" }
     val openSources = { ui.gameTab = "terraria"; ui.navigate("games") }
+    val gameReady = state.optBoolean("ready")
+    val canPrepareAssets = !gameReady && version.isNotEmpty() && !state.optBoolean("peContentMismatch") &&
+        state.libraryString("terraria").isEmpty() && ui.terrariaResourceReady
     Row(Modifier.fillMaxWidth().then(if (LocalLauncherSkin.current == "liquid") Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp) else Modifier).heightIn(min = if (narrow) 64.dp else 68.dp)
         .then(if (LocalLauncherSkin.current == "liquid") Modifier.launcherGlass(GlassRole.Dock, 34.dp, capsule = true)
             else Modifier.background(colors.surface,shape).border(2.dp,if (lightTml) Color(0xff8b9bb6) else colors.outline,shape))
@@ -90,11 +93,11 @@ internal fun LaunchDock(ui: LauncherUi, narrow: Boolean) {
             Icon(painterResource(R.drawable.launcher_chevron),null,Modifier.size(13.dp),tint = colors.primary)
         }
         LauncherButton(onClick = {
-            if (state.optBoolean("ready")) ui.action("launch")
+            if (gameReady) ui.action("launch")
             else ui.startGuidedSetup()
-        },enabled = !state.optBoolean("launchBlocked",state.optBoolean("busy")), highlighted = true,modifier = Modifier.width(if(narrow) 128.dp else 140.dp)) {
+        },enabled = canPrepareAssets || !state.optBoolean("launchBlocked",state.optBoolean("busy")), highlighted = true,modifier = Modifier.width(if(narrow) 128.dp else 140.dp)) {
             Icon(painterResource(R.drawable.launcher_play),null,Modifier.size(15.dp))
-            Text(ui.t(if (state.optBoolean("ready")) "启动游戏" else "准备游戏"),fontWeight = FontWeight.SemiBold,maxLines = 1)
+            Text(ui.t(if (gameReady) "启动游戏" else "准备游戏"),fontWeight = FontWeight.SemiBold,maxLines = 1)
         }
     }
 }
