@@ -70,7 +70,7 @@ object GameRuntime {
         val builtinOptions = patchRepository.builtinOptions()
         setEnvironment("TML_BUILTIN_PATCH_SETTINGS", builtinOptions.toString())
         setEnvironment("TML_LOG_PLATFORM_CONFIG", if (builtinOptions.optJSONObject("mobile-base")?.optBoolean("logPlatform", true) == false) "0" else "1")
-        setEnvironment("TML_EXTERNAL_PATCH_PLAN", patchRepository.code.plan(prepared.tmlVersion))
+        setEnvironment("TML_EXTERNAL_PATCH_PLAN", patchRepository.codePlan(prepared.tmlVersion))
         setEnvironment("TML_DISABLED_GAMEPLAY_SYSTEMS", patchRepository.disabledGameplaySystems().joinToString(","))
         val enabledBuiltinPatches = patchRepository.enabledBuiltinIds()
         if ("mobile-perf" in enabledBuiltinPatches) {
