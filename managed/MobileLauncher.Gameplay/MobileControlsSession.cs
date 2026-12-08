@@ -82,6 +82,7 @@ public sealed class MobileControlsSession : IDisposable
         hooks.Add(new ILHook(typeof(Main).GetMethod("LoadSettings", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance), MobileUiScale.LoadPreference));
         Hook(typeof(ModContent), "Load", (LoadHook)AfterLoad, typeof(CancellationToken));
         Hook(typeof(ModLoader), "Unload", (UnloadHook)BeforeUnload);
+        Hook(typeof(SystemLoader), "UpdateUI", (Action<Action<GameTime>, GameTime>)UpdateModUI, typeof(GameTime));
         Hook(typeof(SystemLoader), "PostUpdateInput", (Action<Action>)PostInput);
         Hook(typeof(SystemLoader), "ModifyInterfaceLayers",
             (Action<Action<List<GameInterfaceLayer>>, List<GameInterfaceLayer>>)ModifyLayers, typeof(List<GameInterfaceLayer>));
@@ -153,16 +154,29 @@ public sealed class MobileControlsSession : IDisposable
             Get<MobileJoystickSystem>().PostUpdateInput();
         }
         next();
-        if (ready)
+        if (ready) {
             foreach (var system in loaded)
                 if (system is not (MobileJoystickSystem or MobileAssignedKeybinds)) system.PostUpdateInput();
+        }
+    }
+
+    private void UpdateModUI(Action<GameTime> next, GameTime time)
+    {
+        if (!ready) { next(time); return; }
+        using var scale = new MobileUiScale.ModScope(true);
+        using var pointer = new MobileModPopupTouch.PointerScope(true, Main.UIScale, customPanel: true);
+        next(time);
+        MobileModPopupTouch.CompleteWithdrawal(null);
     }
 
     private void ModifyLayers(Action<List<GameInterfaceLayer>> next, List<GameInterfaceLayer> layers)
     {
+        if (!ready) { next(layers); return; }
+        MobileUiScale.RememberBaseLayers(layers);
         next(layers);
-        if (!ready) return;
+        MobileUiScale.IdentifyModLayers(layers);
         foreach (var system in loaded) system.ModifyInterfaceLayers(layers);
+        MobileExternalUiSystem.CaptureLayerOrder(layers);
         PublishInventoryOpen(inventoryWorldActive && !Main.gameMenu && Main.playerInventory);
     }
 

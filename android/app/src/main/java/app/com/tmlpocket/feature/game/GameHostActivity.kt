@@ -427,6 +427,12 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         AndroidBridge.postImeVisibility(visible, dismissed)
     }
 
+    fun onGameEditorDone() {
+        // Enter is already queued in SDL. A user-dismissal event here could
+        // close chat before Terraria reads the committed message.
+        if (gameImeRequested) requestGameIme(0)
+    }
+
     fun onSoftKeyboardBack() {
         // On Android 9 and 10 the fullscreen SDL window has no IME visibility insets.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && shouldShowTextInput()) {

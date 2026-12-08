@@ -4,18 +4,30 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.com.tmlpocket.R
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -62,11 +74,22 @@ private const val TASK_HISTORY_LIMIT = 200
 internal class StoreDownloads(private val prefs: SharedPreferences, private val ui: LauncherUi) {
     val tasks = mutableStateListOf<StoreTask>()
     var focused by mutableStateOf<Long?>(null)
-    var cancelling by mutableStateOf<Long?>(null)
+    val cancelling = mutableStateMapOf<Long, Boolean>()
+    var simultaneousDownloads by mutableIntStateOf(prefs.getInt("simultaneousDownloads", 3).coerceIn(1, 5))
         private set
+
+    fun changeDownloadLimit(count: Int) {
+        require(count in 1..5)
+        simultaneousDownloads = count
+        prefs.edit().putInt("simultaneousDownloads", count).apply()
+    }
+
+    fun liveTask(id: Long): JSONObject? =
+        ui.state.optJSONObject("activeDownloads")?.optJSONObject(id.toString())
 
     val installed = mutableStateListOf<Pair<String, String>>()
     private var sequence = 0L
+    var guidedDownloadId: Long? = null
 
     init {
         val saved = runCatching { JSONArray(prefs.getString("tasks", "[]")) }.getOrNull()
@@ -174,18 +197,18 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
                 }
         }
 
-    fun enqueue(method: String, params: JSONObject, name: String, source: String) {
+    fun enqueue(method: String, params: JSONObject, name: String, source: String): Long? {
         require(method in methods)
         val show = method != "workshop.download" || params.optInt("appId") != 1281930
         matching(method, params)?.let {
             if (show) focused = it.id
-            return
+            return it.id
         }
         if (tasks.size >= TASK_HISTORY_LIMIT) {
             val oldest = tasks.indexOfFirst { !it.active && it.status != "paused" }
             if (oldest < 0) {
                 ui.notify(ui.t("下载任务列表已满，请先完成或取消任务。"))
-                return
+                return null
             }
             tasks.removeAt(oldest)
         }
@@ -201,6 +224,7 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
         tasks.add(task)
         save()
         if (show) focused = task.id
+        return task.id
     }
 
     fun enqueueModUpdates(updates: List<Pair<String, JSONObject>>) {
@@ -256,31 +280,31 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
         val current = tasks.find { it.id == task.id } ?: return
         if (current.status == "queued") {
             replace(current.copy(status = if (current.resumable) "paused" else "cancelled"))
-        } else if (current.status == "running" && cancelling != task.id) {
-            cancelling = task.id
+        } else if (current.status == "running" && liveTask(task.id)?.optBoolean("canCancel") == true && task.id !in cancelling) {
+            cancelling[task.id] = true
             try {
                 ui.request("cancel", params("operation" to task.method, "taskId" to task.id))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                cancelling = null
+                cancelling.remove(task.id)
                 ui.notify(ui.t(e.message.orEmpty()))
             }
         }
     }
 
-    suspend fun runQueue() {
+    private fun nextTask(): StoreTask? {
+        if (!ui.state.optBoolean("downloadAdmissionOpen") ||
+            ui.state.optString("activeInstance").isBlank() ||
+            tasks.count { it.status == "running" } >= simultaneousDownloads
+        ) return null
+        return tasks.firstOrNull { it.status == "queued" }
+    }
+
+    suspend fun runQueue(): Unit = coroutineScope {
         while (true) {
-            val task =
-                snapshotFlow {
-                        if (
-                            ui.state.optBoolean("busy") ||
-                                ui.state.optString("activeInstance").isBlank()
-                        )
-                            null
-                        else tasks.firstOrNull { it.status == "queued" }
-                    }
-                    .first { it != null } ?: continue
+            snapshotFlow { nextTask()?.id }.first { it != null }
+            val task = nextTask() ?: continue
             if (
                 task.instance.isNotEmpty() && ui.state.optString("activeInstance") != task.instance
             ) {
@@ -288,42 +312,38 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
                 continue
             }
             replace(task.copy(status = "running"))
-            try {
-                val result =
-                    ui.request(task.method, JSONObject(task.args.toString()).put("taskId", task.id))
-                        as? JSONObject
-                val modId = result?.takeUnless { it.isNull("modId") }?.optString("modId").orEmpty()
-                replace(
-                    task.copy(
-                        status = "completed",
-                        modId = modId,
-                        downloadedBytes = result?.optLong("downloadedBytes") ?: 0,
-                    )
-                )
-                if (modId.isNotBlank()) installed.add(task.instance to modId)
-                ui.notify(ui.t("{name} 已下载、校验并安装。").replace("{name}", task.name), "任务")
-                if (task.method == "download" && ui.guidedSetupStage == GuidedSetupStage.DownloadingTml) {
-                    if (focused == task.id) focused = null
-                    ui.onGuidedTmlReady()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val error = e.message ?: "下载未完成，请重试。"
-                val cancelled =
-                    cancelling == task.id && ("取消" in error || error.contains("cancel", true))
-                val status =
-                    if (cancelled) {
-                        if (task.resumable) "paused" else "cancelled"
-                    } else "failed"
-                replace(task.copy(status = status, message = error))
-                if (task.method == "download" && ui.guidedSetupStage == GuidedSetupStage.DownloadingTml) {
-                    ui.guidedSetupStage = GuidedSetupStage.ChooseTml
-                }
-                if (!cancelled) ui.notify(ui.t(error))
-            } finally {
-                cancelling = null
+            launch(start = CoroutineStart.UNDISPATCHED) { runTask(task) }
+        }
+    }
+
+    private suspend fun runTask(task: StoreTask) {
+        try {
+            val result = ui.request(task.method, JSONObject(task.args.toString()).put("taskId", task.id)) as? JSONObject
+            val modId = result?.takeUnless { it.isNull("modId") }?.optString("modId").orEmpty()
+            replace(task.copy(status = "completed", modId = modId, downloadedBytes = result?.optLong("downloadedBytes") ?: 0))
+            if (modId.isNotBlank()) installed.add(task.instance to modId)
+            ui.notify(ui.t("{name} 已下载、校验并安装。").replace("{name}", task.name), "任务")
+            if (task.method == "download" && ui.guidedSetupStage == GuidedSetupStage.DownloadingTml && guidedDownloadId == task.id) {
+                if (focused == task.id) focused = null
+                ui.onGuidedTmlReady()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val error = e.message ?: "下载未完成，请重试。"
+            val cancelled = task.id in cancelling && ("取消" in error || error.contains("cancel", true))
+            val status = when {
+                !cancelled -> "failed"
+                task.resumable -> "paused"
+                else -> "cancelled"
+            }
+            replace(task.copy(status = status, message = error))
+            if (task.method == "download" && ui.guidedSetupStage == GuidedSetupStage.DownloadingTml && guidedDownloadId == task.id) {
+                ui.guidedSetupStage = GuidedSetupStage.ChooseTml
+            }
+            if (!cancelled) ui.notify(ui.t(error))
+        } finally {
+            cancelling.remove(task.id)
         }
     }
 }
@@ -452,12 +472,13 @@ internal fun StoreDownloadsPage(ui: LauncherUi) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         ui.t("下载任务"),
                         Modifier.weight(1f).tutorialTarget(TutorialStep.Tasks),
                         style = MaterialTheme.typography.titleLarge,
                     )
+                    DownloadLimitMenu(ui.t("同时下载数量"), queue.simultaneousDownloads, queue::changeDownloadLimit)
                     if (tasks.any { !it.active })
                         StoreAction(onClick = { confirmClear = true }) { Text(ui.t("删除所有记录")) }
                 }
@@ -509,6 +530,42 @@ internal fun StoreDownloadsPage(ui: LauncherUi) {
     }
 }
 
+@Composable
+private fun DownloadLimitMenu(label: String, selected: Int, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var anchorWidth by remember { mutableIntStateOf(0) }
+    var roomBelow by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    Box(Modifier.onGloballyPositioned { anchor ->
+        anchorWidth = anchor.size.width
+        val bottom = kotlin.math.ceil(anchor.positionInRoot().y).toInt() + anchor.size.height
+        roomBelow = anchor.findRootCoordinates().size.height - bottom
+    }) {
+        StoreAction(onClick = { open = true }) { Text("$label $selected ▾") }
+        val maxHeight = with(density) {
+            (roomBelow - 2 * LauncherSelectMenuGap.roundToPx()).coerceAtLeast(0).toDp()
+        }
+        LauncherSelectMenu(open, { open = false }, Modifier.width(with(density) { anchorWidth.toDp() })
+            .heightIn(max = maxHeight).selectableGroup()) {
+            for (count in 1..5) {
+                val active = count == selected
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 32.dp).clip(MaterialTheme.shapes.small)
+                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                        .selectable(active, role = Role.RadioButton) {
+                            onSelect(count)
+                            open = false
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(count.toString(), style = MaterialTheme.typography.labelLarge,
+                        color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+    }
+}
+
 private val statusLabels =
     mapOf(
         "queued" to "等待下载",
@@ -525,10 +582,9 @@ private fun TaskContents(ui: LauncherUi, task: StoreTask, compact: Boolean) {
     val queue = LocalStoreDownloads.current
     val scope = rememberCoroutineScope()
     val running = task.status == "running"
-    val current =
-        running && ui.state.optBoolean("busy") && ui.state.optString("operation") == task.method
-    val percent = if (current) ui.state.optInt("progress", -1) else -1
-    val message = if (current) ui.state.optString("message") else task.message
+    val current = if (running) queue.liveTask(task.id) else null
+    val percent = current?.optInt("progress", -1) ?: -1
+    val message = current?.optString("message") ?: task.message
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier.fillMaxWidth(),
@@ -589,14 +645,12 @@ private fun TaskContents(ui: LauncherUi, task: StoreTask, compact: Boolean) {
                     if (task.status == "failed") MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        val canCancel =
-            task.status == "queued" ||
-                running && (!task.resumable || ui.state.optBoolean("downloadCanPause"))
+        val canCancel = task.status == "queued" || current?.optBoolean("canCancel") == true
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (canCancel)
                 StoreAction(
                     onClick = { scope.launch { queue.cancel(task) } },
-                    enabled = queue.cancelling != task.id,
+                    enabled = task.id !in queue.cancelling,
                 ) {
                     Text(ui.t(if (task.resumable) "暂停" else "取消任务"))
                 }

@@ -117,6 +117,7 @@ private fun LibraryEditions(ui: LauncherUi) {
     val installed = ui.state.optJSONArray("installedTerraria").objects()
     val sources = listOf("steam" to "Steam", "gog" to "GOG", "android" to ui.t("Android 版"))
     val ready = !ui.state.optBoolean("busy")
+    val resourceReady = ui.terrariaResourceReady
     var openingGog by remember { mutableStateOf(false) }
     fun openStore(source: String) {
         if (source != "gog") {
@@ -194,13 +195,13 @@ private fun LibraryEditions(ui: LauncherUi) {
                             Text(version ?: ui.t(if (id == "android" && inspection == null) "未知版本" else "未安装"),
                                 Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = (13*unit).sp)
-                            LibrarySurfaceButton(ui.t(if (id == "android" || local != null) "管理" else "安装游戏"), enabled = ready,
+                            LibrarySurfaceButton(ui.t(if (id == "android" || local != null) "管理" else "安装游戏"), enabled = ready || resourceReady,
                                 onClick = { dialog = id }, modifier = Modifier.widthIn(min = (70*unit).dp).height(if (compact) 26.dp else 30.dp), compact = true)
                         }
                     }
                     if (i < 2) {
                         EditionAction(ui.t("登录") + " " + label, R.drawable.library_login, color, Color.White, ready && (id != "gog" || !openingGog)) { openStore(id) }
-                        EditionAction(ui.t("本地导入"), R.drawable.library_folder, paper, ink, ready) { importing = id }
+                        EditionAction(ui.t("本地导入"), R.drawable.library_folder, paper, ink, resourceReady) { importing = id }
                     } else {
                         val active = activePackage.isNotEmpty() && detected?.optString("packageName") == activePackage
                         val multiple = compatible.size > 1
@@ -211,7 +212,7 @@ private fun LibraryEditions(ui: LauncherUi) {
                         }
                         EditionAction(ui.t(action), if (available) R.drawable.library_unlock else R.drawable.library_lock,
                             if (available) color else paper, if (available) Color.White else ink,
-                            ready && available && (multiple || !active)) {
+                            resourceReady && available && (multiple || !active)) {
                             if (multiple) dialog = id else detected?.let(::useEdition)
                         }
                         val hint = when {
@@ -243,7 +244,7 @@ private fun LibraryEditions(ui: LauncherUi) {
                     }
                 }
                 if (source != "android") {
-                    LibraryButton(ui.t("本地导入"), ready) { dialog = ""; importing = source }
+                    LibraryButton(ui.t("本地导入"), resourceReady) { dialog = ""; importing = source }
                     LibraryButton(ui.t("登录并下载"), ready && (source != "gog" || !openingGog)) { dialog = ""; openStore(source) }
                 } else {
                     if (packages.size > 1) LibraryChoice(ui.t("切换 Terraria 版本"), selected?.optString("packageName").orEmpty(),
@@ -253,7 +254,7 @@ private fun LibraryEditions(ui: LauncherUi) {
                     else Text(ui.t("本机未检测到支持的 Terraria 手机版。"))
                     LibraryButton(ui.t("重新检测"), ready) { revision++ }
                     if (packages.isEmpty()) LibraryButton(ui.t("前往 Google Play")) { ui.action("terraria.mobile.openStore") }
-                    else if (selected != null) LibraryButton(ui.t("使用 Android 版"), ready && available && selected.optString("status") == "unity" && selected.optString("packageName") != activePackage) {
+                    else if (selected != null) LibraryButton(ui.t("使用 Android 版"), resourceReady && available && selected.optString("status") == "unity" && selected.optString("packageName") != activePackage) {
                         dialog = ""
                         useEdition(selected)
                     }
@@ -463,10 +464,11 @@ internal fun LibraryCatalog(ui: LauncherUi, onClose: (() -> Unit)? = null, back:
                     }
                     LibraryCard(release.optString("name"), subtitle) {
                         LibraryConfirm(ui, "下载并安装", "tModLoader $tag", ui.t("{size}官方发行包。独立安装并设为当前版本；同版本重新安装只替换该版本文件。保留模组与存档。").replace("{size}", "")) {
-                            if (ui.guidedSetupStage == GuidedSetupStage.ChooseTml) {
+                            val taskId = downloads.enqueue("download", params("id" to id), "tModLoader $tag", provider)
+                            if (taskId != null && ui.guidedSetupStage == GuidedSetupStage.ChooseTml) {
+                                downloads.guidedDownloadId = taskId
                                 ui.guidedSetupStage = GuidedSetupStage.DownloadingTml
                             }
-                            downloads.enqueue("download", params("id" to id), "tModLoader $tag", provider)
                         }
                     }
                 }

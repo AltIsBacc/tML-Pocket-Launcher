@@ -102,14 +102,20 @@ internal static class MobileMouseButtons
 
 	internal static IDisposable Install()
 		=> new Hook(typeof(Mouse).GetMethod(nameof(Mouse.GetState), Type.EmptyTypes),
-			(Func<Func<MouseState>, MouseState>)ReadMouse);
+			(Func<Func<MouseState>, MouseState>)ReadMouse, new DetourConfig("app.com.tmlpocket.ui.mouse"));
 
 	internal static void BeginFrame() { previous = active; active = Buttons.None; controlPointer = null; maskTouchLeft = rightSnapshot = false; }
 	internal static void Reset() { active = previous = heldControlButtons = Buttons.None; controlPointer = lastPointer = null; maskTouchLeft = rightSnapshot = false; }
 
+	[ThreadStatic] internal static MouseState? ScopedUiMouse;
+
+	internal static MouseState WithUiPointer(MouseState state, Vector2 point, bool down)
+		=> new((int)point.X, (int)point.Y, state.ScrollWheelValue, down ? ButtonState.Pressed : ButtonState.Released,
+			state.MiddleButton, state.RightButton, state.XButton1, state.XButton2);
+
 	private static Buttons SnapshotButtons => active | (rightSnapshot ? Buttons.Right : Buttons.None);
 	private static MouseState ReadMouse(Func<MouseState> original)
-		=> Merge(original(), SnapshotButtons);
+		=> ScopedUiMouse ?? Merge(original(), SnapshotButtons);
 
 	private static MouseState Merge(MouseState state, Buttons buttons)
 	{
@@ -137,7 +143,7 @@ internal static class MobileMouseButtons
 		if (selectionPoint is { } point) PositionPointer(point);
 		active = heldControlButtons | InputDeviceHud.ApplyMouse() | (middle ? Buttons.Middle : Buttons.None) | (both ? Buttons.Left | Buttons.Right : Buttons.None);
 		// SDL can keep reporting its primary touch as a left click while another HUD finger remains.
-		maskTouchLeft = MobileTrackpad.EmulatesTouchMouse && MobileJoystickInput.CanUseWorldItem
+		maskTouchLeft = MobileWorldInteraction.MaskAimTouchMouse || MobileTrackpad.EmulatesTouchMouse && MobileJoystickInput.CanUseWorldItem
 			&& (MobileJoystickInput.HasAnyControlTouch || MobileJoystickInput.SuppressReleasedAimMouse || previous != Buttons.None)
 			&& !PlayerInput.Triggers.Current.MouseLeft;
 		// World interaction already publishes the logical right-click edges, including repeats.

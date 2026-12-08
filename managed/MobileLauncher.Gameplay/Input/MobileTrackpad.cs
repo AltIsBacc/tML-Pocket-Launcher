@@ -43,9 +43,11 @@ internal static class MobileTrackpad
     internal static Vector2 WheelPointer => Enabled || parkDirectPointer && directPointerFinger != NoContact
         ? ScreenPosition : MobileMouseButtons.LastPointer;
     internal static bool Enabled => !usingSdlMouse && !MobileTouchInput.UsingKeyboardMouse && MobileJoystickConfig.Instance?.ShowMouseCursor == true;
-    internal static bool WantsTapMouse => Main.hasFocus && !Enabled &&
+    private static bool DirectModPage => MobileExternalUiSystem.IsFullScreenModPage(Main.gameMenu ? Main.MenuUI : Main.InGameUI)
+        && MobileJoystickConfig.Instance is { EnableMobileControls: true, EnableTouchInput: true };
+    internal static bool WantsTapMouse => Main.hasFocus && (!Enabled || DirectModPage) &&
         (usingSdlMouse || MobileJoystickConfig.Instance is { EnableTouchInput: true } config
-            && (Main.gameMenu || config.SingleTapLeftClick)
+            && (Main.gameMenu || Main.inFancyUI || config.SingleTapLeftClick)
             && !MobileMenuSystem.UsesDirectEditorTouch && switchingContacts.Count == 0);
     internal static bool RefreshTouchMouseMode() => usingSdlMouse = TouchMouseEnabled() != 0;
     internal static TouchCollection ControlContacts { get; private set; } = EmptyContacts;
@@ -88,7 +90,11 @@ internal static class MobileTrackpad
             return telescope;
         }
         var directMouse = MobileTouchInput.SampleTapMouse(WantsTapMouse, mirrored: usingSdlMouse);
-        if (!Enabled && Main.hasFocus && !MobileMenuSystem.UsesDirectEditorTouch && !Main.gameMenu) {
+        if (DirectModPage) {
+            ClearGesture();
+            return directMouse;
+        }
+        if (!Enabled && Main.hasFocus && !MobileMenuSystem.UsesDirectEditorTouch && !Main.gameMenu && !Main.inFancyUI) {
             var directTouches = MobileTouchInput.GetState();
             // Keep the release reserved across repeated polls of the same sample.
             pointerControlFingers.RemoveWhere(id => !ContainsContact(directTouches, id));
@@ -185,7 +191,8 @@ internal static class MobileTrackpad
             bool down = touch.State is TouchLocationState.Pressed or TouchLocationState.Moved;
             if (down) activeContacts++;
             if (!directControls.TryGetValue(touch.Id, out bool direct) && down) {
-                direct = MobileJoystickInput.StartsOnDirectControl(touch)
+                direct = MobileExternalUiSystem.HitsModPopup(MobileJoystickInput.ScaleTouchPosition(touch.Position))
+                    || MobileJoystickInput.StartsOnDirectControl(touch)
                     || MobileJoystickInput.AimOnlyWorld && Main.LocalPlayer.talkNPC < 0 && !MobileExternalUiSystem.BlocksInventory(MobileJoystickInput.ScaleTouchPosition(touch.Position))
                     && !MobileChatSystem.BlocksControl(MobileJoystickInput.ScaleTouchPosition(touch.Position));
                 directControls[touch.Id] = direct;

@@ -627,6 +627,10 @@ UI: {
 	LauncherLayerSector: 扇区
 	LauncherLayerSectorSelected: 选中扇区
 	LauncherLayerIndicator: 触摸指示器
+	ControlTextureSource: 材质切换
+	DefaultTextures: 默认材质
+	MobileTextures: 手机版材质
+	MobileTexturesUnavailable: 手机版材质（需先转换 PE 资源）
 	LauncherControlPacks: 启动器控件包
 	PackOpenFolder: 打开控件包文件夹
 	PackRefresh: 刷新来源列表
@@ -647,6 +651,7 @@ UI: {
 	Advanced: 高级
 	Aim: 瞄准
 	AimAndUse: 瞄准并使用
+	AimByCategory: 按类别
 	MouseLeftClick: 左键
 	MouseRightClick: 右键
 	MouseMiddleClick: 鼠标中键
@@ -1072,6 +1077,8 @@ UI: {
 	OpaqueTooltips: 不透明提示框
 	Open: 打开
 	OpenUse: 打开 / 使用
+	DepositSelected: 存放
+	TakeSelected: 拿走
 	Other: 其他
 	Pants: 裤子
 	Parallax: 背景视差
@@ -1178,6 +1185,7 @@ UI: {
 		'''
 	UIFontSize: 界面字体大小
 	UIScale: 界面比例
+	ModUIScale: 模组界面比例
 	UnableToSaveSettings: 无法保存设置
 	Unbind: 取消绑定
 	Unbound: 未绑定

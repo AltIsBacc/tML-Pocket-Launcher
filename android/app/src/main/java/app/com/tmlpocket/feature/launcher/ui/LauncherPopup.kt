@@ -292,6 +292,8 @@ internal fun Modifier.blockPopupInput(blocked: Boolean): Modifier = if (!blocked
         awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
     }
 
+internal val LauncherSelectMenuGap = 5.dp
+
 @Composable
 internal fun LauncherSelectMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     var retained by remember { mutableStateOf(false) }
@@ -299,7 +301,7 @@ internal fun LauncherSelectMenu(expanded: Boolean, onDismissRequest: () -> Unit,
     SideEffect { if (expanded) retained = true }
     val motion = popupMotion(expanded, false, false) { retained = false }
     val density = LocalDensity.current
-    val margin = with(density) { 5.dp.roundToPx() }
+    val margin = with(density) { LauncherSelectMenuGap.roundToPx() }
     var above by remember { mutableStateOf(false) }
     val position = remember(margin) {
         object : PopupPositionProvider {
