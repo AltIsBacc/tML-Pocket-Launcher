@@ -71,6 +71,18 @@ internal static class MobileTrackpad
     internal static (Vector2 Position, bool Pressed)? Sample()
     {
         RefreshTouchMouseMode();
+        if (InputDeviceHud.HasTargets || InputDeviceHud.CapturedThisSample) {
+            var remaining = MobileTouchInput.GetState();
+            if (InputDeviceHud.CapturedThisSample && !MobileTouchInput.UsingKeyboardMouse) {
+                if (!Enabled) parkDirectPointer = true;
+                if (remaining.Count == 0) {
+                    MobileTouchInput.SampleTapMouse(WantsTapMouse, mirrored: usingSdlMouse);
+                    ClearGesture();
+                    SetScreenPosition(MobileMouseButtons.LastPointer);
+                    return (cursor * (Bounds - Vector2.One), InputDeviceHud.TouchLeftDown);
+                }
+            }
+        }
         if (StargazingTouch.Sample() is { } telescope) {
             MobileTouchInput.SampleTapMouse(false);
             ClearGesture();
@@ -98,7 +110,7 @@ internal static class MobileTrackpad
             }
             if (MobileTouchInput.UsingKeyboardMouse || PlayerInput.UsingGamepad) parkDirectPointer = false;
             if (parkDirectPointer && otherTouch is { } other) {
-                if (pointerControlFingers.Count != 0 || other.Id == directPointerFinger) {
+                if (InputDeviceHud.CapturedThisSample || pointerControlFingers.Count != 0 || other.Id == directPointerFinger) {
                     // SDL can still mirror the wheel finger. Route the independent UI finger itself.
                     directPointerFinger = other.Id;
                     SetScreenPosition(MobileJoystickInput.ScaleTouchPosition(other.Position));

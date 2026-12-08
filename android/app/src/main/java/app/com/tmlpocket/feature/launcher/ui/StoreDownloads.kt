@@ -475,7 +475,7 @@ internal fun StoreDownloadsPage(ui: LauncherUi) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         ui.t("下载任务"),
-                        Modifier.weight(1f),
+                        Modifier.weight(1f).tutorialTarget(TutorialStep.Tasks),
                         style = MaterialTheme.typography.titleLarge,
                     )
                     DownloadLimitMenu(ui.t("同时下载数量"), queue.simultaneousDownloads, queue::changeDownloadLimit)

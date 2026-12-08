@@ -235,6 +235,7 @@ internal fun LibraryFilePicker(
             "terraria-steam" -> "Steam 资源 · ZIP"
             "terraria-gog" -> "GOG 安装包 · .sh"
             "image" -> "背景 · PNG / JPG / WebP"
+            "vulkan-driver" -> "Vulkan 驱动 · ZIP"
             "backup-import" -> "导入存档备份 · ZIP"
             "backup-export" -> "导出存档备份 · ZIP"
             "export" -> "导出模组包 · JSON"

@@ -6,6 +6,8 @@ import app.com.tmlpocket.core.runtime.DotnetRuntime
 import android.content.pm.PackageInfo
 import android.content.res.Resources
 import android.telephony.TelephonyManager
+import app.com.tmlpocket.feature.renderers.ImportedVulkanDrivers
+import app.com.tmlpocket.feature.renderers.TurnipDriver
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -231,17 +233,19 @@ internal class LauncherController(private val context: Context) {
         val result = JSONObject()
         for (key in data.keys()) result.put(key, data.get(key))
         val preferences = currentPreferences()
-        val runtime = data.optJSONObject("runtimeAvailability")?.optBoolean(preferences.optString("dotnetRuntime")) == true
+        val effectiveRuntime = DotnetRuntime.forLaunch(preferences.optString("dotnetRuntime")) { data.optBoolean("net11Installed") }
+        val runtime = data.optJSONObject("runtimeAvailability")?.optBoolean(effectiveRuntime.major) == true
         val memInfo = readMemoryInfo()
         return result
             .put("runtime", runtime)
             .put("ready", data.optBoolean("ready") && runtime)
+            .put("effectiveRuntime", effectiveRuntime.major)
             .put("releaseSource", client.source.label)
             .put("systemLocale", context.resources.configuration.locales[0].toLanguageTag())
             .put("busy", busy)
             .put("operationBusy", operationBusy)
             .put("terrariaResourceReady", terrariaResourceReady)
-            .put("launchBlocked", busy && (!canLaunchDuringTransfer || concurrentLaunch != null || handedOff))
+            .put("launchBlocked", busy && (data.optBoolean("androidNeedsInitialization") || !canLaunchDuringTransfer || concurrentLaunch != null || handedOff))
             .put("activeDownloads", JSONObject().apply { downloads.forEach { (id, task) -> put(id.toString(), task.snapshot()) } })
             .put("downloadAdmissionOpen", downloadAdmissionOpen)
             .put("launchMessage", launchMessage)
@@ -279,6 +283,7 @@ internal class LauncherController(private val context: Context) {
             val installed = if (instance.isEmpty()) null else runCatching { mods.list() }.onFailure {
                 Log.w("tMLPocketLauncher", "Could not refresh installed mods on resume", it)
             }.getOrNull()
+            val freshPackages = if (instance.isEmpty()) null else runCatching { packageStatus() }.getOrNull()
             val freshEffects = runCatching {
                 EngineEffectsConfig.read(gameStorage.userData(), recommendedEngineTier())
             }.getOrNull()
@@ -286,6 +291,10 @@ internal class LauncherController(private val context: Context) {
                 if (closed) return@post
                 val prefsUpdated = freshPrefs != null && preferencesVersion.get() == prefsVersion
                 if (prefsUpdated) cachedPreferences = freshPrefs
+                if (!busy && freshPackages != null && data.optString("activeInstance") == instance) {
+                    data.remove("androidPackage")
+                    for (key in freshPackages.keys()) data.put(key, freshPackages.get(key))
+                }
                 if (!busy && installed != null && data.optString("activeInstance") == instance) {
                     data.put("mods", installed)
                 }
@@ -403,7 +412,7 @@ internal class LauncherController(private val context: Context) {
                                     val art = installer.layoutControlArt(settings.read().optString("controlTextureSource"))
                                     MobileControlArtPreview.read(context, art)
                                 }
-                                "terraria.mobile.inspect" -> MobileTerrariaPackage.inspect(context)
+                                "terraria.mobile.inspect" -> MobileTerrariaPackage.inspect(context, installer)
                                     .put("targetTml", MobileTerrariaPackage.TARGET_TML)
                                 else -> steamDetails.details(params.optBoolean("refresh"))
                             }
@@ -475,7 +484,10 @@ internal class LauncherController(private val context: Context) {
                     }
                     preferencesVersion.incrementAndGet()
                     try {
-                        settings.save(patch).also { cachedPreferences = it }
+                        settings.save(patch).also {
+                            cachedPreferences = it
+                            if (patch.has("vulkanDriver")) TurnipDriver.clearCrashFallback(context, patch.getString("vulkanDriver"))
+                        }
                     } finally {
                         preferencesVersion.incrementAndGet()
                     }
@@ -515,7 +527,7 @@ internal class LauncherController(private val context: Context) {
         if (busy && name == "launch.check" && !gameRunning()) {
             val token = AtomicBoolean(false)
             val canStart = synchronized(downloadGate) {
-                if (!canLaunchDuringTransfer || concurrentLaunch != null || handedOff) false
+                if (data.optBoolean("androidNeedsInitialization") || !canLaunchDuringTransfer || concurrentLaunch != null || handedOff) false
                 else {
                     concurrentLaunch = token
                     true
@@ -537,7 +549,7 @@ internal class LauncherController(private val context: Context) {
                 return
             }
         }
-        if (busy && !(name == "terraria.mobile.convert" && terrariaResourceReady)) {
+        if (busy && !(name in setOf("terraria.mobile.use", "terraria.mobile.convert") && terrariaResourceReady)) {
             if (name == "state" || name == "refresh") reply(Result.success(snapshot()))
             else reply(Result.failure(IllegalStateException("已有任务正在执行，请等待或取消")))
             return
@@ -569,6 +581,7 @@ internal class LauncherController(private val context: Context) {
                     "controls.packs.apply",
                     "storage.enable",
                     "launch.check",
+                    "terraria.mobile.use",
                     "terraria.mobile.convert",
                     "terraria.select",
                     "terraria.uninstall",
@@ -772,13 +785,15 @@ internal class LauncherController(private val context: Context) {
                     true
                 }
                 "terraria.uninstall" -> {
-                    installer.uninstallTerraria(TerrariaSource.fromId(params.getString("source")), cancelled, ::progress)
+                    val source = TerrariaSource.fromId(params.getString("source"))
+                    installer.uninstallTerraria(source, cancelled, ::progress)
+                    if (source == TerrariaSource.ANDROID) MobileTerrariaConverter.clearTextureCache(context)
                     true
                 }
-                "terraria.mobile.convert" -> {
+                "terraria.mobile.use", "terraria.mobile.convert" -> {
                     val packageName = params.optString("packageName").takeIf { it.isNotBlank() }
                     val info = MobileTerrariaPackage.requireInstalled(context, packageName)
-                    prepareMobileTerraria(cancelled, info)
+                    installer.selectMobilePackage(info.packageName)
                     true
                 }
                 "launch.check" -> checkLaunch(params, cancelled)
@@ -944,16 +959,34 @@ internal class LauncherController(private val context: Context) {
     private fun checkLaunch(params: JSONObject, cancelled: () -> Boolean): JSONObject {
         val instance = instances.activeId()
         require(!params.has("instance") || params.getString("instance") == instance) { "当前游戏实例已更改，请重新打开布局编辑器" }
-        if (DotnetRuntime.select(settings.read().optString("dotnetRuntime")) == DotnetRuntime.NET11_ARM64) {
-            check(AssetBootstrap.net11Installed(context)) { "请在设置 → 游戏与运行中下载 .NET 11 运行时" }
-        }
         launchProgress("resources", "正在检查游戏资源…")
         backups.recover()
-        val installed =
+        val available = packageStatus()
+        if (available.isNull("terraria")) {
+            if (installer.terrariaSource() == TerrariaSource.ANDROID) return JSONObject().put("missingTerrariaPe", true)
+            error("请检查当前实例选择的 Terraria 资源与 tModLoader 版本")
+        }
+        if (available.optBoolean("androidNeedsInitialization")) {
+            check(!available.isNull("tml")) { "请检查当前实例选择的 Terraria 资源与 tModLoader 版本" }
+            launchProgress("resources", "正在准备 Android 版资源…")
+            prepareMobileTerraria(cancelled, MobileTerrariaPackage.requireInstalled(context, available.getString("androidPackage")))
+        }
+        var installed =
             currentInstallation() ?: error("请检查当前实例选择的 Terraria 资源与 tModLoader 版本")
         if (installed.terrariaSource == TerrariaSource.ANDROID) {
             launchProgress("resources", "正在检查手机版触控资源…")
             try {
+                val info = MobileTerrariaPackage.requireInstalled(context, installer.mobileTerrariaPackageName())
+                val fingerprint = MobileTerrariaPackage.fingerprint(info)
+                // Old full-XNB imports remain usable until the installed Android game changes.
+                val sourceUpdated = installed.mobileApk?.substringBeforeLast(':')?.let {
+                    it != fingerprint.substringBeforeLast(':')
+                } == true
+                if (sourceUpdated || MobileTerrariaConverter.needsProfileRefresh(context, installed.terrariaRoot, fingerprint) ||
+                    MobileTerrariaPackage.completeControlArt(context, installed.terrariaRoot) == null) {
+                    prepareMobileTerraria(cancelled, info)
+                    installed = currentInstallation() ?: error("请检查当前实例选择的 Terraria 资源与 tModLoader 版本")
+                }
                 MobileTerrariaPackage.requireLaunchArt(
                     settings.localizedContext(), installed, installer
                 )
@@ -1021,6 +1054,7 @@ internal class LauncherController(private val context: Context) {
                             "terraria",
                             "terraria-steam",
                             "terraria-gog",
+                            "vulkan-driver",
                             "tml",
                             "mod",
                             "texture",
@@ -1039,6 +1073,7 @@ internal class LauncherController(private val context: Context) {
                     val limit =
                         when (kind) {
                             "mod", "texture" -> 1024L * 1024 * 1024
+                            "vulkan-driver" -> ImportedVulkanDrivers.MAX_BYTES
                             "patch" -> 16L * 1024 * 1024
                             "pack" -> 1024L * 1024
                             else -> 8L * 1024 * 1024 * 1024
@@ -1108,6 +1143,7 @@ internal class LauncherController(private val context: Context) {
                             }
                         }
                         "texture" -> app.com.tmlpocket.feature.mods.DownloadedTextures(gameStorage.userData()).importZip(file)
+                        "vulkan-driver" -> ImportedVulkanDrivers(context).install(file, cancelled)
                         "mod" -> mods.importFile(file)
                         "patch" -> {
                             val filename = if (uri.scheme == "file") File(requireNotNull(uri.path)).name else
@@ -1281,6 +1317,9 @@ internal class LauncherController(private val context: Context) {
         return fetch(client, release)
     }
 
+    private fun packageStatus() =
+        installer.launcherStatus(instances.versionId(), MobileTerrariaPackage.installedPackages(context))
+
     private fun readState(): Pair<JSONObject, Pair<Long, JSONObject>> {
         val userData = gameStorage.userData()
         if (!gameRunning()) {
@@ -1291,7 +1330,7 @@ internal class LauncherController(private val context: Context) {
             AssetBootstrap.migrateTouchMod(userData)
             migratedTouchMod = userData
         }
-        val packages = installer.launcherStatus(instances.versionId())
+        val packages = packageStatus()
         val prefsVersion = preferencesVersion.get()
         val preferences = settings.read()
         val optionalNet11 = DotnetRuntime.NET11_ARM64 in DotnetRuntime.supported
@@ -1307,6 +1346,10 @@ internal class LauncherController(private val context: Context) {
             .put("net11DownloadSupported", optionalNet11)
             .put("net11Installed", net11Installed)
             .put("modDevelopmentInstalled", modDevelopment.installed)
+            .put("customVulkanSupported", TurnipDriver.compatible)
+            .put("customVulkanDrivers", JSONArray(ImportedVulkanDrivers(context).list().map { driver ->
+                JSONObject().put("id", driver.id).put("name", driver.name)
+            }))
             .put("instances", instances.list())
             .put("activeInstance", instances.activeId())
             .put("runtimeAvailability", runtimeAvailability)
@@ -1335,19 +1378,19 @@ internal class LauncherController(private val context: Context) {
                     if (cancelled()) return@convertInstalled false
                     val (label, value) = when (stage) {
                         "extract" -> "正在提取 Terraria PE 资源…" to 0
-                        "assets" -> "正在转换贴图、字体和音效（$current/$total）…" to (5 + current * 55 / total)
-                        "music" -> "正在转换音乐（$current/$total）…" to (60 + current * 29 / total)
-                        else -> "正在校验转换资源…" to 90
+                        "assets" -> "正在准备字体和音效（$current/$total）…" to (5 + current * 55 / total)
+                        "music" -> "正在准备音乐（$current/$total）…" to (60 + current * 29 / total)
+                        else -> "正在校验 Android 版资源…" to 90
                     }
                     progress(label, value)
                     true
                 }
-                check(MobileTerrariaPackage.installed(context, info.packageName)?.let(MobileTerrariaPackage::fingerprint) == fingerprint) {
-                    "转换期间 Terraria PE 已更新，请重新转换"
+                check(MobileTerrariaPackage.fingerprint(MobileTerrariaPackage.requireInstalled(context, info.packageName)) == fingerprint) {
+                    "准备期间 Android 版已更新，请重试"
                 }
             }
         }
-        check(!cancelled()) { "资源转换已取消" }
+        check(!cancelled()) { "资源准备已取消" }
         installer.selectTerraria(TerrariaSource.ANDROID)
     }
 
@@ -1407,6 +1450,7 @@ internal class LauncherController(private val context: Context) {
         main.post {
             if (!closed) {
                 message = translated
+                if (method == "launch.check") launchMessage = translated
                 percent = value
                 emit()
             }

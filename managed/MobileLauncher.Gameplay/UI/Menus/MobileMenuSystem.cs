@@ -153,7 +153,8 @@ public partial class MobileMenuSystem : MobileSystem
 		MobileControlAction.Unbound, MobileControlAction.ZoomOut, MobileControlAction.SwitchLoadout,
 		MobileControlAction.ToggleGameControls, MobileControlAction.TogglePointerMode, MobileControlAction.PerformanceDisplay, MobileControlAction.ShowKeyboard,
 		MobileControlAction.PreviousHotbarSlot, MobileControlAction.NextHotbarSlot,
-		MobileControlAction.MouseMiddle, MobileControlAction.MouseLeftAndRight, MobileControlAction.Dash
+		MobileControlAction.MouseMiddle, MobileControlAction.MouseLeftAndRight, MobileControlAction.Dash,
+		MobileControlAction.KeyboardPanel, MobileControlAction.MousePanel
 	};
 	private bool draggingLeftStick, draggingRightStick;
 	private Vector2 dragStartPointer;
@@ -2343,6 +2344,8 @@ public partial class MobileMenuSystem : MobileSystem
 		MobileControlAction.TogglePointerMode => T("TogglePointerMode"),
 		MobileControlAction.PerformanceDisplay => T("PerformanceDisplay"),
 		MobileControlAction.ShowKeyboard => T("ShowKeyboard"),
+		MobileControlAction.KeyboardPanel => T("KeyboardPanel"),
+		MobileControlAction.MousePanel => T("MousePanel"),
 		MobileControlAction.MouseMiddle => T("MouseMiddleClick"),
 		MobileControlAction.MouseLeftAndRight => T("MouseLeftAndRightClick"),
 		MobileControlAction.Dash => T("Dash"),
