@@ -123,6 +123,7 @@ internal static class MobileTouchInput
         keyboardFingers.Clear();
         capturedKeyboardSample.Clear();
         MobileKeyboardButton.Clear();
+        InputDeviceHud.ResetContacts();
         MobilePerformanceHud.ClearBounds();
         sampled = false; cached = default;
     }
@@ -143,7 +144,7 @@ internal static class MobileTouchInput
             if (tapMouseEnabled && Main.hasFocus) {
                 SyncTapMousePage();
                 bool reserved = state == TouchLocationState.Pressed &&
-                    (MobileKeyboardButton.Hit(new Vector2(x, y)) ||
+                    (InputDeviceHud.Hit(new Vector2(x, y)) || MobileKeyboardButton.Hit(new Vector2(x, y)) ||
                      MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(new Vector2(x, y)) ||
                      MobileJoystickInput.StartsOnDirectControl(new TouchLocation(id, state, position)));
                 tapMouse.Record(id, state, position, reserved, captureMirroredControls);
@@ -233,7 +234,7 @@ internal static class MobileTouchInput
             } else {
                 // Controls need the original hit-test position, and telescope
                 // gestures measure drag slop from that same down edge.
-                bool startsOnHud = MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(Normalized(press.Value));
+                bool startsOnHud = InputDeviceHud.Hit(Normalized(press.Value)) || MobilePerformanceHud.CanGrab && MobilePerformanceHud.Drag.Hit(Normalized(press.Value));
                 var position = press.Value;
                 if (!startsOnHud && !MobileTrackpad.Enabled && !StargazingTouch.Active && !MobileJoystickInput.AimRightClickMode
                     && scratchContacts.TryGetValue(press.Key, out var touch)
@@ -259,6 +260,7 @@ internal static class MobileTouchInput
     // negative ints. UI consumers reserve negative IDs for mouse/no contact.
     private static TouchCollection NormalizeContacts(TouchCollection touches)
     {
+        InputDeviceHud.CapturedThisSample = false;
         scratchResult.Clear();
         scratchPresent.Clear();
         hudFingerThisSample = null;
@@ -271,6 +273,7 @@ internal static class MobileTouchInput
 
     private static TouchCollection NormalizeContactsFromDictionary(Dictionary<int, TouchLocation> contacts)
     {
+        InputDeviceHud.CapturedThisSample = false;
         scratchResult.Clear();
         scratchPresent.Clear();
         hudFingerThisSample = null;
@@ -285,6 +288,10 @@ internal static class MobileTouchInput
     {
         if (touch.State == TouchLocationState.Invalid) return;
         scratchPresent.Add(touch.Id);
+        if (InputDeviceHud.Consume(touch.Id, touch.State, Normalized(touch.Position))) {
+            capturedKeyboardSample.Add(touch.Id);
+            return;
+        }
         if (touch.State == TouchLocationState.Pressed && Main.hasFocus && MobileKeyboardButton.Hit(Normalized(touch.Position))
             && keyboardFingers.Add(touch.Id)) MobileTextInputSystem.ShowKeyboard();
         if (keyboardFingers.Contains(touch.Id)) {
@@ -306,6 +313,7 @@ internal static class MobileTouchInput
     private static TouchCollection FinalizeNormalizedContacts()
     {
         HasRawContacts = scratchPresent.Count > 0;
+        InputDeviceHud.FinishSample(scratchPresent);
         if (MobilePerformanceHud.Drag.Finger is int owner && !scratchPresent.Contains(owner)) MobilePerformanceHud.Drag.End();
         if (keyboardFingers.Count > 0) keyboardFingers.IntersectWith(scratchPresent);
         if (contactIds.Count > 0) {
@@ -336,7 +344,7 @@ internal static class MobileTouchInput
 
     internal static void SyncCursorSwitch()
     {
-        bool show = UsingKeyboardMouse || MobileJoystickConfig.Instance?.ShowMouseCursor == true;
+        bool show = UsingKeyboardMouse || InputDeviceHud.MouseVisible || MobileJoystickConfig.Instance?.ShowMouseCursor == true;
         AppContext.SetSwitch("MobileLauncher.ShowMouseCursor", show);
     }
 
@@ -351,12 +359,14 @@ internal static class MobileTouchInput
     {
         cancelled = !Main.hasFocus;
         if (cancelled) { id = -1; return false; }
+        TouchCollection touches = GetState();
+        if (id < 0 && touches.Count == 0 && InputDeviceHud.ReadPanelPointer(ref position, out bool panelDown))
+            return panelDown && (acceptsPress == null || acceptsPress(position));
         if (MobileTrackpad.Enabled && !MobileMenuSystem.UsesDirectEditorTouch && !MobileTitleEditor.Active) {
             id = -1;
             suppressMouseUntilRelease = false;
             return MobileTrackpad.ReadPointer(ref position);
         }
-        TouchCollection touches = GetState();
         if (HasRawContacts) suppressMouseUntilRelease = true;
         bool captured = id >= 0;
         if (!captured) foreach (var touch in touches) {

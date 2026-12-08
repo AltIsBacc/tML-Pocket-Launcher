@@ -935,6 +935,12 @@ UI: {
 	PreviousHotbarSlot: Scroll wheel up
 	NextHotbarSlot: Scroll wheel down
 	PerformanceDisplay: Performance display
+	KeyboardPanel: Keyboard panel
+	MousePanel: Mouse panel
+	PerformanceHudDetail: Performance display detail
+	HudMinimal: Minimal
+	HudStandard: Standard
+	HudDetailed: Detailed
 	PerformanceMean: Avg frame time
 	PerformanceWorst: Slowest frame
 	PerformanceResolution: Render resolution

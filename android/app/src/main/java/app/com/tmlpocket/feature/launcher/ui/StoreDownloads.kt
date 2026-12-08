@@ -455,7 +455,7 @@ internal fun StoreDownloadsPage(ui: LauncherUi) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         ui.t("下载任务"),
-                        Modifier.weight(1f),
+                        Modifier.weight(1f).tutorialTarget(TutorialStep.Tasks),
                         style = MaterialTheme.typography.titleLarge,
                     )
                     if (tasks.any { !it.active })

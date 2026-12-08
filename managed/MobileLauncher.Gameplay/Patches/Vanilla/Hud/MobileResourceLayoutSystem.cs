@@ -612,6 +612,9 @@ public class MobileResourceLayoutSystem : MobileSystem
 
 	private static bool infoAlignmentAvailable;
 	private static int infoRowsBesideMap;
+	private static Rectangle lastInfoBounds;
+	private static ulong lastInfoDraw;
+	internal static Rectangle VisibleInfoBounds => Main.GameUpdateCount - lastInfoDraw <= 1 ? lastInfoBounds : Rectangle.Empty;
 	private static Point infoBelowMap;
 	private readonly record struct InfoGeometry(Rectangle Bounds, Point FirstIcon, int FirstRows, Point NextOffset);
 
@@ -741,6 +744,8 @@ public class MobileResourceLayoutSystem : MobileSystem
 			: source;
 		if (MobileMenuSystem.DrawingEditorHud && MobileInventorySystem.HasVisibleWorldInfo)
 			MobileMenuSystem.RecordHudRegion(region, placed);
+		lastInfoBounds = placed;
+		lastInfoDraw = Main.GameUpdateCount;
 		float textScale = placed.Width / (float)source.Width;
 		float scale = RegionPixels(region, width, height) * textScale;
 		Vector2 icon = placed.TopLeft() + (info.FirstIcon.ToVector2() - source.TopLeft()) * textScale;

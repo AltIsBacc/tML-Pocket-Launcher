@@ -209,6 +209,7 @@ public sealed class MobileChatSystem : MobileSystem
 	private bool ReadChatPointer(ref Vector2 point, out bool cancelled)
 	{
 		cancelled = false;
+		if (pointerId < 0 && InputDeviceHud.ReadPanelPointer(ref point, out bool panelDown)) return panelDown;
 		if (MobileTrackpad.Enabled) {
 			pointerId = -1;
 			return MobileTrackpad.ReadPointer(ref point);

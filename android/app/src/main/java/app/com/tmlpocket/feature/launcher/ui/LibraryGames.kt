@@ -1,6 +1,9 @@
 package app.com.tmlpocket.feature.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
@@ -112,7 +115,7 @@ private fun LibraryEditions(ui: LauncherUi) {
     var importing by rememberSaveable { mutableStateOf("") }
     var packageName by rememberSaveable { mutableStateOf("") }
     val installed = ui.state.optJSONArray("installedTerraria").objects()
-    val sources = listOf("steam" to "Steam", "gog" to "GOG", "android" to "Terraria PE")
+    val sources = listOf("steam" to "Steam", "gog" to "GOG", "android" to ui.t("Android 版"))
     val ready = !ui.state.optBoolean("busy")
     var openingGog by remember { mutableStateOf(false) }
     fun openStore(source: String) {
@@ -133,15 +136,26 @@ private fun LibraryEditions(ui: LauncherUi) {
             }
         }
     }
-    val converting = !ready && ui.state.optString("operation") == "terraria.mobile.convert"
-    val conversionProgress = if (converting) ui.state.optInt("progress", -1) else null
+    val activePackage = ui.state.libraryString("androidPackage")
     val packages = inspection?.optJSONArray("packages").objects()
-    val detected = packages.firstOrNull { it.optString("status") == "unity" }
-    val available = detected != null && inspection?.libraryString("targetTml").orEmpty().isNotEmpty()
-    LaunchedEffect(revision, ui.state.optInt("packageRevision")) {
+    val compatible = packages.filter { it.optString("status") == "unity" }
+    val detected = compatible.firstOrNull { it.optString("packageName") == activePackage } ?: compatible.firstOrNull() ?: packages.firstOrNull()
+    val selected = packages.find { it.optString("packageName") == packageName } ?: detected
+    val available = compatible.isNotEmpty() && inspection?.libraryString("targetTml").orEmpty().isNotEmpty()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) revision++ }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    fun useEdition(pkg: JSONObject) {
+        if (ui.guidedSetupActive) ui.startGuidedAndroidSetup(pkg)
+        else ui.action("terraria.mobile.use", params("packageName" to pkg.getString("packageName")))
+    }
+    LaunchedEffect(revision, ui.state.optLong("packageRevision")) {
         try { inspection = ui.request("terraria.mobile.inspect") as JSONObject; inspectFailed = false }
         catch (e: CancellationException) { throw e }
-        catch (_: Exception) { inspectFailed = true }
+        catch (_: Exception) { inspection = null; inspectFailed = true }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val screen = LocalConfiguration.current.screenWidthDp
@@ -152,7 +166,7 @@ private fun LibraryEditions(ui: LauncherUi) {
         val cardHeight = maxOf(234f, 267*unit).dp
         val rows = (sources.size + columns - 1) / columns
         val gridShape = MaterialTheme.shapes.small
-        LazyVerticalGrid(GridCells.Fixed(columns), modifier = Modifier.heightIn(max = cardHeight * rows + 4.dp * rows)
+        LazyVerticalGrid(GridCells.Fixed(columns), modifier = Modifier.tutorialTarget(TutorialStep.Assets).heightIn(max = cardHeight * rows + 4.dp * rows)
             .border(2.dp, MaterialTheme.colorScheme.outline, gridShape),
             contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -176,10 +190,11 @@ private fun LibraryEditions(ui: LauncherUi) {
                             Text(label, color = ink, fontSize = (21*unit).sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(local?.libraryString("version") ?: ui.t("未安装"),
+                            val version = if (id == "android") detected?.libraryString("version") else local?.libraryString("version")
+                            Text(version ?: ui.t(if (id == "android" && inspection == null) "未知版本" else "未安装"),
                                 Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = (13*unit).sp)
-                            LibrarySurfaceButton(ui.t(if (local == null) "安装游戏" else "管理"), enabled = ready,
+                            LibrarySurfaceButton(ui.t(if (id == "android" || local != null) "管理" else "安装游戏"), enabled = ready,
                                 onClick = { dialog = id }, modifier = Modifier.widthIn(min = (70*unit).dp).height(if (compact) 26.dp else 30.dp), compact = true)
                         }
                     }
@@ -187,13 +202,25 @@ private fun LibraryEditions(ui: LauncherUi) {
                         EditionAction(ui.t("登录") + " " + label, R.drawable.library_login, color, Color.White, ready && (id != "gog" || !openingGog)) { openStore(id) }
                         EditionAction(ui.t("本地导入"), R.drawable.library_folder, paper, ink, ready) { importing = id }
                     } else {
-                        EditionAction(ui.t("转换资源"), if (available) R.drawable.library_unlock else R.drawable.library_lock,
-                            if (available) color else paper, if (available) Color.White else ink, ready && available, progress = conversionProgress) {
-                            if (ui.guidedSetupActive) ui.startGuidedPeConvert(detected)
-                            else ui.action("terraria.mobile.convert", params("packageName" to detected?.getString("packageName")))
+                        val active = activePackage.isNotEmpty() && detected?.optString("packageName") == activePackage
+                        val multiple = compatible.size > 1
+                        val action = when {
+                            multiple -> "切换 Terraria 版本"
+                            active -> "当前使用"
+                            else -> "使用 Android 版"
                         }
-                        val hint = if (inspectFailed) "安装包检查失败，请重新检测" else if (inspection == null) "正在检查本机安装包…" else if (available) "已检测到可转换的安装包"
-                            else if (packages.isEmpty()) "安装手机版后可转换资源" else "当前安装包或转换配置不受支持"
+                        EditionAction(ui.t(action), if (available) R.drawable.library_unlock else R.drawable.library_lock,
+                            if (available) color else paper, if (available) Color.White else ink,
+                            ready && available && (multiple || !active)) {
+                            if (multiple) dialog = id else detected?.let(::useEdition)
+                        }
+                        val hint = when {
+                            inspectFailed -> "安装包检查失败，请重新检测"
+                            inspection == null -> "正在检查本机安装包…"
+                            available -> if (detected?.optBoolean("prepared") == true) "Android 版资源已就绪" else "首次启动游戏时初始化资源"
+                            packages.isEmpty() -> "本机未检测到支持的 Terraria 手机版。"
+                            else -> "此 APK 未包含 Terraria PE 转换配置。"
+                        }
                         EditionAction(ui.t(hint), null, paper, ink, true) { dialog = id }
                     }
                 }
@@ -210,7 +237,7 @@ private fun LibraryEditions(ui: LauncherUi) {
                     Text(current.optString("version"))
                     if (current.optBoolean("hasPeTextures")) Text(ui.t("带 PE 纹理"))
                     if (current.optBoolean("active")) Text(ui.t("当前使用"))
-                    else LibraryButton(ui.t("使用此版本"), ready) { ui.action("terraria.select", params("source" to source)); dialog = "" }
+                    else if (source != "android") LibraryButton(ui.t("使用此版本"), ready) { ui.action("terraria.select", params("source" to source)); dialog = "" }
                     LibraryConfirm(ui, "卸载", label, ui.t("删除此版本的游戏资源。存档和模组会保留。"), ready) {
                         ui.action("terraria.uninstall", params("source" to source)); dialog = ""
                     }
@@ -219,22 +246,17 @@ private fun LibraryEditions(ui: LauncherUi) {
                     LibraryButton(ui.t("本地导入"), ready) { dialog = ""; importing = source }
                     LibraryButton(ui.t("登录并下载"), ready && (source != "gog" || !openingGog)) { dialog = ""; openStore(source) }
                 } else {
-                    val selected = packages.find { it.optString("packageName") == packageName } ?: detected ?: packages.firstOrNull()
                     if (packages.size > 1) LibraryChoice(ui.t("切换 Terraria 版本"), selected?.optString("packageName").orEmpty(),
-                        packages.map { it.optString("packageName") to it.optString("packageName") }) { packageName = it }
+                        packages.map { it.getString("packageName") to (ui.t(if (it.optString("channel") == "google-play-jp") "日版" else "国际版") + " · " + it.getString("version")) }) { packageName = it }
                     if (selected != null) Text(ui.t("已检测到 Terraria {version}，共 {count} 个 APK。")
                         .replace("{version}", selected.optString("version")).replace("{count}", selected.optInt("apkCount").toString()))
-                    else Text(ui.t("本机未检测到 Google Play 版 Terraria PE。"))
+                    else Text(ui.t("本机未检测到支持的 Terraria 手机版。"))
                     LibraryButton(ui.t("重新检测"), ready) { revision++ }
-                    if (conversionProgress != null) Surface(shape = RoundedCornerShape(7.dp), color = Color.Transparent) {
-                        ConversionProgress(ui.t("转换资源"), conversionProgress, MaterialTheme.colorScheme.primary)
-                    } else if (packages.isEmpty()) LibraryButton(ui.t("前往 Google Play")) { ui.action("terraria.mobile.openStore") }
-                    else LibraryButton(ui.t("转换资源"), ready && available && selected?.optString("status") == "unity") {
+                    if (packages.isEmpty()) LibraryButton(ui.t("前往 Google Play")) { ui.action("terraria.mobile.openStore") }
+                    else if (selected != null) LibraryButton(ui.t("使用 Android 版"), ready && available && selected.optString("status") == "unity" && selected.optString("packageName") != activePackage) {
                         dialog = ""
-                        if (ui.guidedSetupActive) ui.startGuidedPeConvert(selected)
-                        else ui.action("terraria.mobile.convert", params("packageName" to selected?.optString("packageName")))
+                        useEdition(selected)
                     }
-                    if (converting) LibraryButton(ui.t("取消")) { ui.action("cancel") }
                 }
             } }, confirmButton = { TextButton(onClick = { dialog = "" }) { Text(ui.t("关闭")) } })
     }
@@ -248,34 +270,8 @@ private fun LibraryEditions(ui: LauncherUi) {
 }
 
 @Composable
-private fun ConversionProgress(label: String, progress: Int, ink: Color) {
-    val percent = progress.coerceIn(0, 100)
-    val fraction by androidx.compose.animation.core.animateFloatAsState(percent / 100f, label = "conversion")
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelLarge)
-            if (progress >= 0) Text("$percent%", color = ink,
-                fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-        }
-        val track = ink.copy(alpha = .14f)
-        val bar = Modifier.fillMaxWidth().height(6.dp)
-        if (progress < 0) LinearProgressIndicator(modifier = bar, color = ink, trackColor = track)
-        else LinearProgressIndicator(progress = { fraction }, modifier = bar, color = ink,
-            trackColor = track, gapSize = 0.dp, drawStopIndicator = {})
-    }
-}
-
-@Composable
-private fun ColumnScope.EditionAction(label: String, icon: Int?, background: Color, ink: Color, enabled: Boolean, progress: Int? = null, run: () -> Unit) {
+private fun ColumnScope.EditionAction(label: String, icon: Int?, background: Color, ink: Color, enabled: Boolean, run: () -> Unit) {
     val unit = (LocalConfiguration.current.screenWidthDp * .00114f).coerceIn(.8f,1.8f)
-    if (progress != null) {
-        Surface(modifier = Modifier.fillMaxWidth().weight(1.05f), shape = RoundedCornerShape(7.dp),
-            color = background) {
-            ConversionProgress(label, progress, ink)
-        }
-        return
-    }
     Surface(onClick = run, enabled = enabled, color = background, contentColor = ink, shape = RoundedCornerShape(7.dp),
         modifier = Modifier.fillMaxWidth().weight(1.05f).then(if (enabled) Modifier else Modifier.drawWithCache {
             val stroke = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
@@ -386,7 +382,7 @@ internal fun LibraryCatalog(ui: LauncherUi, onClose: (() -> Unit)? = null, back:
     }
     val listState = rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
-        LauncherPanel(Modifier.fillMaxWidth()) {
+        LauncherPanel(Modifier.fillMaxWidth().tutorialTarget(TutorialStep.Versions)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(ui.t("tModLoader 发行版本"), style = MaterialTheme.typography.titleMedium)

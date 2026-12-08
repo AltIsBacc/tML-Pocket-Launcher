@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Badge, Button, SettingRow, Switch } from '../../components/ui';
 import { Select } from '../../components/form-controls';
 import { MemoryAllocationSetting } from './memory-allocation';
+import { useNativeFileBrowser } from './files';
 import { useGameActions } from '../game-actions';
 import { nativeRequest } from '../../native/bridge';
 import type { NativePreferences } from '../../native/models';
@@ -311,6 +312,7 @@ export function NativeRuntimeSettings() {
 }
 
 export function NativeRenderingSettings() {
+  const { browse } = useNativeFileBrowser();
   const { t } = useTranslation();
   const { nativeState, notify } = useGameActions();
   const rendererOptions = nativeState?.renderers?.length
@@ -420,6 +422,16 @@ export function NativeRenderingSettings() {
             <Switch label={t('节省纹理内存（实验）')} checked={nativeState?.preferences.textureMemorySaving === true}
               onChange={(textureMemorySaving) => void nativeRequest('settings.save', { preferences: { textureMemorySaving } })
                 .catch((error: Error) => notify(t(error.message)))} />
+          </SettingRow>
+        )}
+        {(rendererSelection === 'vulkan' || rendererOptions.some(r => r.identity === rendererSelection && r.backend === 'dxvk')) && nativeState?.customVulkanSupported && (
+          <SettingRow title={t('Vulkan 驱动')} description={t('选择 ZIP 根目录含 meta.json 的 AdrenoTools 驱动包。导入后在上方选择驱动，下次启动游戏时生效。')}>
+            <Select label={t('Vulkan 驱动')} value={preferences?.vulkanDriver ?? 'system'}
+              options={[[ 'system', t('系统驱动（默认）') ], [ 'turnip', t('Turnip（实验性，仅兼容 Adreno）') ],
+                ...(nativeState.customVulkanDrivers ?? []).map(d => [d.id, d.name] as const)]}
+              onChange={(vulkanDriver) => save({ vulkanDriver })} />
+            <Button onClick={() => browse({ kind: 'vulkan-driver', choose: files => nativeRequest('import', { kind: 'vulkan-driver', files }),
+              complete: () => notify(t('文件已导入并校验。')) })}>{t('导入驱动 ZIP')}</Button>
           </SettingRow>
         )}
         {preferences?.vulkanDriver === 'turnip' && (rendererSelection === 'vulkan' ||
