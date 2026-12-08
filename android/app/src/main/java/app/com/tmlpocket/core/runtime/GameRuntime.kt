@@ -38,8 +38,18 @@ object GameRuntime {
             strings.getString(R.string.launch_prepare),
             52,
         )
-        val runtime = DotnetRuntime.select(preferences.optString("dotnetRuntime"))
-        val prepared = AssetBootstrap.prepare(context, arguments, runtime)
+        val runtime = DotnetRuntime.forLaunch(preferences.optString("dotnetRuntime")) { AssetBootstrap.net11Installed(context) }
+        var lastProgress = ""
+        val prepared = AssetBootstrap.prepare(context, arguments, runtime) { stage, current, total ->
+            val pct = if (total > 0) (current.toLong() * 100 / total).toInt().coerceIn(0, 100) else 0
+            val detail = if (stage == "assets") strings.getString(R.string.launch_pe_warm, pct)
+                else strings.getString(R.string.launch_pe_read)
+            if (detail != lastProgress) {
+                AndroidBridge.setStartupStatus(strings.getString(R.string.launch_ready), detail, 52 + pct / 11)
+                lastProgress = detail
+            }
+            true
+        }
         loadAndroidCryptoProvider(prepared.runtimeRoot, runtime)
         AndroidBridge.setStartupStatus(
             strings.getString(R.string.launch_ready),
@@ -91,6 +101,8 @@ object GameRuntime {
         setEnvironment("TML_MOD_DEVELOPMENT_REFS", ModDevelopmentPack(context.filesDir).references.absolutePath)
         setEnvironment("TML_TMODLOADER_ASSEMBLY", prepared.tmlAssembly)
         setEnvironment("TML_ANDROID_CONTENT", prepared.contentDirectory)
+        if (prepared.textureCacheDirectory != null) setEnvironment("TML_PE_TEXTURE_CACHE", prepared.textureCacheDirectory)
+        else Os.unsetenv("TML_PE_TEXTURE_CACHE")
         setEnvironment("TML_ANDROID_TERRARIA_ROOT", prepared.terrariaDirectory)
         val settingsStylePath = when (prepared.terrariaSource.name) {
             "STEAM", "GOG" -> File(prepared.userDataDirectory, "mobile-settings-style.txt").absolutePath
@@ -380,7 +392,7 @@ object GameRuntime {
         if (dxvk) options.add("noubwc")
         if (preferences.optBoolean("turnipSysmem")) options.add("sysmem")
         if (options.isNotEmpty()) setEnvironment("TU_DEBUG", options.joinToString(","))
-        return TurnipDriver.enable(context)
+        return TurnipDriver.enable(context, preferences.getString("vulkanDriver"))
     }
 
     private fun applyRendererSelection(context: Context, preferences: org.json.JSONObject, diagnose: Boolean): Boolean {
@@ -389,12 +401,12 @@ object GameRuntime {
             return true
         }
         if (identity == RendererSelection.VULKAN) {
-            if (preferences.optString("vulkanDriver", "system") == "turnip") {
+            if (preferences.optString("vulkanDriver", "system") != "system") {
                 if (enableTurnip(context, preferences, dxvk = false)) {
                     // Swappy resolves device functions from Android's system Vulkan loader.
                     setEnvironment("TML_PERF_SWAPPY", "0")
-                    Log.i(TAG, "Vulkan driver: Turnip (SDL presentation)")
-                } else Log.w(TAG, "Turnip unavailable; requesting system Vulkan")
+                    Log.i(TAG, "Vulkan driver: ${preferences.optString("vulkanDriver")} (SDL presentation)")
+                } else Log.w(TAG, "Selected Vulkan driver unavailable; requesting system Vulkan")
             }
             setEnvironment("FNA3D_FORCE_DRIVER", "Vulkan")
             setEnvironment("SDL_GPU_DRIVER", "vulkan")
@@ -416,7 +428,7 @@ object GameRuntime {
                 for (library in staged.backend.requiredLibraries) {
                     System.load(File(staged.libraryDirectory, library).absolutePath)
                 }
-                if (preferences.optString("vulkanDriver", "system") == "turnip") {
+                if (preferences.optString("vulkanDriver", "system") != "system") {
                     if (enableTurnip(context, preferences, dxvk = true)) setEnvironment("TML_PERF_SWAPPY", "0")
                 }
             }

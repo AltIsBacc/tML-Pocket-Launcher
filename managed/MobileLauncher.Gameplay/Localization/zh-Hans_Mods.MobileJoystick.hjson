@@ -935,6 +935,12 @@ UI: {
 	PreviousHotbarSlot: 鼠标滚轮向上
 	NextHotbarSlot: 鼠标滚轮向下
 	PerformanceDisplay: 性能显示
+	KeyboardPanel: 键盘面板
+	MousePanel: 鼠标面板
+	PerformanceHudDetail: 性能显示详细程度
+	HudMinimal: 精简
+	HudStandard: 标准
+	HudDetailed: 详细
 	PerformanceMean: 平均帧时间
 	PerformanceWorst: 最慢帧
 	PerformanceResolution: 渲染分辨率

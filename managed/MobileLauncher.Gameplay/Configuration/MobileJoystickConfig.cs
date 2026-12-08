@@ -128,6 +128,7 @@ public class MobileJoystickConfig
 	public bool UseMobileMinimap { get; set; } = true;
 
 	public bool LargeMinimap { get; set; }
+	public int PerformanceHudDetail { get; set; } = 1;
 
 	public MobileControlLayoutMode ControlLayout { get; set; } = DefaultControlLayout;
 
@@ -144,6 +145,10 @@ public class MobileJoystickConfig
 	public float EditorToolbarScale { get; set; } = 1f;
 	public float? EditorToolbarX { get; set; }
 	public float? EditorToolbarY { get; set; }
+
+	internal readonly record struct PanelPlacement(float X, float Y, float Scale);
+	[JsonProperty] internal PanelPlacement? KeyboardPanelPlacement { get; set; }
+	[JsonProperty] internal PanelPlacement? MousePanelPlacement { get; set; }
 
 	internal const string DefaultLayoutPackId = "8b8f1128-28f4-3589-bcc0-03eb263eb309";
 	internal bool IsDefaultLayoutPack => ActiveLayoutPackId == DefaultLayoutPackId;

@@ -292,7 +292,10 @@ public partial class MobileInventorySystem : MobileSystem
 			break;
 		}
 		if (touchId >= 0 && !touchInput) { pointerDown = false; touchId = -1; pointerCancelled = true; }
-		if (trackpadEnabled) {
+		if (touchId < 0 && !touchInput && InputDeviceHud.ReadPanelPointer(ref pointer, out bool panelDown)) {
+			pointerDown = panelDown;
+			pointerNeedsRelease = false;
+		} else if (trackpadEnabled) {
 			bool cursorDown = MobileTrackpad.ReadPointer(ref pointer);
 			if (!cursorDown) pointerNeedsRelease = false;
 			pointerDown = cursorDown && !pointerNeedsRelease;

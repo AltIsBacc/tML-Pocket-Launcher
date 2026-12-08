@@ -113,7 +113,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		orig(player);
 	}
 
-	private static bool HideNativeCursor => !PlayerInput.UsingGamepad && !MobileTouchInput.UsingKeyboardMouse && (MobileJoystickConfig.Instance?.ShowMouseCursor != true || MobileJoystickInput.AimOnlyWorld || MobileJoystickInput.HasButtonAimContact);
+	private static bool HideNativeCursor => !InputDeviceHud.MouseVisible && !PlayerInput.UsingGamepad && !MobileTouchInput.UsingKeyboardMouse && (MobileJoystickConfig.Instance?.ShowMouseCursor != true || MobileJoystickInput.AimOnlyWorld || MobileJoystickInput.HasButtonAimContact);
 	private static bool drawTitleCursor;
 	private static bool CanDrawNativeCursor => !HideNativeCursor && (!Main.gameMenu || drawTitleCursor);
 	private static void DrawNativeCursor(On_Main.orig_DrawCursor orig, Vector2 bonus, bool smart)
@@ -139,6 +139,7 @@ public partial class MobileJoystickSystem : MobileSystem
 	private static void DrawTitleCursor(On_Main.orig_Draw orig, Main main, GameTime time)
 	{
 		controlsDrawnInLayer = false;
+		InputDeviceHud.BeginDraw();
 		MobileHotbarDrawn = false;
 		if (MobileWorldInteraction.CombatRight) {
 			// NPC chat and interactive projectiles also consume mouse clicks during drawing.
@@ -162,6 +163,7 @@ public partial class MobileJoystickSystem : MobileSystem
 			finally { Main.spriteBatch.End(); }
 		}
 		MobileKeyboardButton.Draw(Main.spriteBatch);
+		InputDeviceHud.Draw(Main.spriteBatch);
 		if (!Main.gameMenu || HideNativeCursor || PlayerInput.UsingGamepad || TextureAssets.Cursors[0]?.IsLoaded != true) return;
 		Vector2 cursor = MobileTouchInput.UsingKeyboardMouse && !MobileTrackpad.Enabled
 			? new Vector2(Main.mouseX, Main.mouseY)
@@ -283,6 +285,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		foreach (MobileControlButton layoutButton in layout.Buttons) {
 			var button = layoutButton;
 			if (inventoryOverlay ? !MobileJoystickInput.ShowOnInventoryOverlay(button) : !MobileJoystickInput.IsButtonAvailable(button)) continue;
+			InputDeviceHud.RecordButton(button);
 			var grapple = MobileJoystickInput.ActiveGrapple;
 			bool aimingHook = button.Action == MobileControlAction.Grapple && grapple.Active
 				&& grapple.Button.Id == button.Id && grapple.Button.Center == button.Center;

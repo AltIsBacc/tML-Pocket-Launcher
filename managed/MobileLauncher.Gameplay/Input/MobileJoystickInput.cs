@@ -59,7 +59,9 @@ public enum MobileControlAction
 	MouseLeftAndRight,
 	MapAlphaDown,
 	MapAlphaUp,
-	Dash
+	Dash,
+	KeyboardPanel,
+	MousePanel
 }
 
 internal readonly struct MobileControlButton
@@ -548,8 +550,7 @@ internal static partial class MobileJoystickInput
 			PlayerInput.Triggers.JustPressed.MouseLeft = false;
 		}
 		ReadModContacts?.Invoke(Contacts);
-		bool zoomButtonTouched = ReadMinimapZoomContacts();
-		if (UpdateScreenPinch(config) || zoomButtonTouched) {
+		if (UpdateScreenPinch(config)) {
 			HasAnyControlTouch = true;
 			Main.mouseLeft = PlayerInput.Triggers.Current.MouseLeft = false;
 			PlayerInput.Triggers.JustPressed.MouseLeft = false;
@@ -661,7 +662,7 @@ internal static partial class MobileJoystickInput
 
 	private static bool HitsDirectControl(MobileTouchContact contact, MobileControlLayout layout, bool pointerControlsOnly = false)
 	{
-		if (MobileMinimapSystem.ZoomButtonAt(contact.Position) >= 0 || HitsHudControl(contact.Position, layout, pointerControlsOnly)) return true;
+		if (HitsHudControl(contact.Position, layout, pointerControlsOnly)) return true;
 		if (pointerControlsOnly || !MobileJoystickSystem.MobileHotbarDrawn || Main.playerInventory || Main.hideUI || ControlsHidden || Main.mapFullscreen) return false;
 		MobileHotbarLayout hotbar = MobileJoystickLayout.CreateHotbarLayout(MobileJoystickConfig.Instance);
 		for (int i = 0; i < 10; i++) {
@@ -1141,6 +1142,8 @@ internal static partial class MobileJoystickInput
 			MobileMouseButtons.PositionPointer(MobileTrackpad.WheelPointer);
 		MobileMouseButtons.Scroll(SampleWheel(direction, Environment.TickCount64));
 		if (WasActionPressed(MobileControlAction.ShowKeyboard)) MobileTextInputSystem.ShowKeyboard();
+		if (WasActionPressed(MobileControlAction.KeyboardPanel)) InputDeviceHud.KeyboardOpen = !InputDeviceHud.KeyboardOpen;
+		if (WasActionPressed(MobileControlAction.MousePanel)) InputDeviceHud.MouseOpen = !InputDeviceHud.MouseOpen;
 		if (WasActionPressed(MobileControlAction.TogglePointerMode)) TogglePointerMode();
 		if (WasActionPressed(MobileControlAction.PerformanceDisplay)) {
 			MobilePerformanceHud.Cycle();

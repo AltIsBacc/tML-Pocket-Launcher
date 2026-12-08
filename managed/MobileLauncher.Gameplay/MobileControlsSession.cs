@@ -69,6 +69,10 @@ public sealed class MobileControlsSession : IDisposable
 
     private void Install()
     {
+        var textureDirectory = Environment.GetEnvironmentVariable("TML_PE_TEXTURE_CACHE");
+        if (!string.IsNullOrEmpty(textureDirectory))
+            PeTextureSource.Install(textureDirectory, hooks);
+
         // The touch patch asks for this sample even before mod content finishes loading.
         AppContext.SetData(TrackpadInputKey, (Func<(Vector2 Position, bool Pressed)?>)MobileTrackpad.Sample);
         AppContext.SetData("MobileLauncher.MapRightClick", (Func<Vector2?>)MobileJoystickInput.ConsumeMapRightClick);
