@@ -1,5 +1,6 @@
 package app.com.tmlpocket.feature.game
 
+import app.com.tmlpocket.feature.launcher.launcherThemeStyle
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.hardware.input.InputManager
@@ -233,7 +234,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             val artWidth = (180 * density).roundToInt()
             val artHeight = (158 * density).roundToInt()
             val barWidth = (300 * density).roundToInt()
-            val skin = preferences.optString("themeStyle", "liquid")
+            val skin = preferences.launcherThemeStyle
             val dark = when (preferences.optString("theme")) {
                 "light" -> false
                 "dark", "tml" -> true
@@ -426,6 +427,12 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         AndroidBridge.postImeVisibility(visible, dismissed)
     }
 
+    fun onGameEditorDone() {
+        // Enter is already queued in SDL. A user-dismissal event here could
+        // close chat before Terraria reads the committed message.
+        if (gameImeRequested) requestGameIme(0)
+    }
+
     fun onSoftKeyboardBack() {
         // On Android 9 and 10 the fullscreen SDL window has no IME visibility insets.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && shouldShowTextInput()) {
@@ -485,7 +492,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     }
 
     fun hideStartupStatus() {
-        app.com.tmlpocket.feature.renderers.TurnipDriver.markFirstFrame(this)
+        app.com.tmlpocket.feature.renderers.TurnipDriver.markFirstFrame()
         crashSession?.let { GameCrashReports.firstFrame(this, it) }
         startupVisible = false
         removeStartupView()

@@ -219,7 +219,8 @@ internal static class MobileJoystickLayout
 
 	private static MobileControlLayout AddMapOpacityButtons(MobileControlLayout layout, int width, int height)
 	{
-		var anchors = layout.Buttons.Where(b => IsToolbarButton(b) && b.Center.X >= width * .5f && b.Center.Y < height * .25f)
+		var anchors = layout.Buttons.Where(b => IsToolbarButton(b) && b.Action is not (MobileControlAction.KeyboardPanel or MobileControlAction.MousePanel)
+			&& b.Center.X >= width * .5f && b.Center.Y < height * .25f)
 			.OrderBy(b => b.Center.X).Take(2).ToArray();
 		if (anchors.Length < 2) return layout;
 		var buttons = new List<MobileControlButton>(layout.Buttons);
@@ -314,6 +315,7 @@ internal static class MobileJoystickLayout
 		}
 
 		buttons.Add(CreatePerformanceButton(config, width, height));
+		AddDeviceButtons(config, buttons, width, height);
 		if (config.ShowTopButtons) {
 			for (int i = 0; i < 3; i++) {
 				Rectangle bounds = GetToolbarButton(config, i, width, height);
@@ -405,6 +407,7 @@ internal static class MobileJoystickLayout
 		if (!buttons.Exists(button => button.Action == MobileControlAction.PerformanceDisplay ||
 			button.Launcher?.Type == "button" && button.Launcher.String("keycode") == "ACTION_PerformanceDisplay"))
 			buttons.Add(CreatePerformanceButton(config, width, height));
+		if (config.IsDefaultLayoutPack) AddDeviceButtons(config, buttons, width, height);
 		SpaceCustomToolbar(buttons, width, height);
 		return new MobileControlLayout(move, moveRadius, aim, aimRadius, buttons.ToArray(), scale, sticks);
 	}
@@ -488,6 +491,7 @@ internal static class MobileJoystickLayout
 		MobileControlAction.MapStyle or MobileControlAction.MapAlphaCycle => "MapStyle",
 		MobileControlAction.Settings or MobileControlAction.ToggleGameControls => "Settings",
 		MobileControlAction.TogglePointerMode or MobileControlAction.PerformanceDisplay or MobileControlAction.ShowKeyboard
+			or MobileControlAction.KeyboardPanel or MobileControlAction.MousePanel
 			or MobileControlAction.PreviousHotbarSlot or MobileControlAction.NextHotbarSlot or MobileControlAction.MouseMiddle or MobileControlAction.MouseLeftAndRight
 			or MobileControlAction.Dash => "PhoneTealCircle",
 		MobileControlAction.Chat => "ChatBubble",
@@ -510,6 +514,7 @@ internal static class MobileJoystickLayout
 	}
 
 	internal static bool IsToolbarButton(MobileControlButton button) => button.Action is MobileControlAction.Chat
+		or MobileControlAction.KeyboardPanel or MobileControlAction.MousePanel
 		or MobileControlAction.Map or MobileControlAction.MapStyle or MobileControlAction.PerformanceDisplay
 		or MobileControlAction.MapAlphaDown or MobileControlAction.MapAlphaUp
 		|| button.Launcher?.String("keycode") is "ACTION_Chat" or "ACTION_Map" or "ACTION_MapStyle" or "ACTION_PerformanceDisplay";
@@ -531,6 +536,17 @@ internal static class MobileJoystickLayout
 			buttons[i] = button with { Center = new(Math.Max(span * .5f, right - span * .5f), centerY) };
 			right -= span;
 		}
+	}
+
+	private static void AddDeviceButtons(MobileJoystickConfig config, List<MobileControlButton> buttons, int width, int height)
+	{
+		void Add(MobileControlAction action, int slot, string keycode) {
+			if (buttons.Exists(b => b.Action == action || b.Launcher?.String("keycode") == keycode)) return;
+			var box = GetToolbarButton(config, slot, width, height);
+			buttons.Add(new(action, GetDefaultTexture(action), MobileHotbarLayout.ButtonCenter(box), box.Width * .5f));
+		}
+		Add(MobileControlAction.KeyboardPanel, -3, "ACTION_KeyboardPanel");
+		Add(MobileControlAction.MousePanel, -2, "ACTION_MousePanel");
 	}
 
 	public static Rectangle GetToolbarButton(MobileJoystickConfig config, int index, int width, int height)

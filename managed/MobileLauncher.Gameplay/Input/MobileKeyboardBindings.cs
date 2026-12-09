@@ -36,6 +36,7 @@ internal static class MobileKeyboardBindings
 	private static KeyboardState ReadKeyboard(Func<KeyboardState> original)
 	{
 		KeyboardState keyboard = original();
+		keyboard = InputDeviceHud.MergeKeys(keyboard);
 		return backAsEscape && keyboard.IsKeyUp(Keys.Escape)
 			? Merge(keyboard, singleEscape) : keyboard;
 	}
@@ -130,6 +131,7 @@ internal static class MobileKeyboardBindings
 		if ((merged || previouslyMerged) && !MobileJoystickInput.ShouldUseControls(MobileJoystickConfig.Instance)) Reset();
 		backAsEscape = TakeAndroidBack() != 0 && Main.hasFocus && !RouteBack();
 		MobileMouseButtons.BeginFrame();
+		if (InputDeviceHud.KeyboardOpen || InputDeviceHud.MouseOpen) MobileTouchInput.RefreshInputMode();
 		orig(self);
 		previousPhysical = merged ? physical : Main.oldKeyState;
 		previouslyMerged = merged;

@@ -1,5 +1,6 @@
 package app.com.tmlpocket.feature.launcher.ui
 
+import app.com.tmlpocket.feature.launcher.launcherThemeStyle
 import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -34,7 +35,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import app.com.tmlpocket.feature.renderers.TurnipDriver
 import app.com.tmlpocket.BuildConfig
 import androidx.compose.ui.res.painterResource
 import app.com.tmlpocket.R
@@ -100,6 +100,7 @@ internal fun Choice(ui: LauncherUi, label: String, value: String, choices: Map<S
 }
 
 private val settingDescriptions = mapOf(
+    "自定义 Vulkan 驱动" to "选择 ZIP 根目录含 meta.json 的 AdrenoTools 驱动包。导入后在上方选择驱动，下次启动游戏时生效。",
     "界面动效" to "减少动态效果，保留操作反馈。",
     "启动前校验" to "检查实际资源、模组依赖和补丁目标版本。",
     ".NET 运行时" to "按实例保存，重启游戏后生效。",
@@ -178,7 +179,7 @@ private fun AppearanceSettings(ui: LauncherUi) {
         SettingsHeading(ui.t("界面外观"))
         Choice(ui, "界面语言", p.optString("language","system"), mapOf("system" to "跟随系统", "zh-CN" to "简体中文", "en" to "English", "ru" to "Русский", "es" to "Español", "pt" to "Português")) { ui.save("language",it) }
         ThemeModeRow(ui)
-        Choice(ui, "主题样式", p.optString("themeStyle","liquid"), mapOf("liquid" to "液态玻璃","tml" to "泰拉风","default" to "玻璃风"), before = { if (p.optString("themeStyle","liquid") == "liquid") LiquidControls(ui) }) { ui.save("themeStyle",it) }
+        Choice(ui, "主题样式", p.launcherThemeStyle, mapOf("liquid" to "液态玻璃","tml" to "泰拉风","default" to "玻璃风"), before = { if (p.launcherThemeStyle == "liquid") LiquidControls(ui) }) { ui.save("themeStyle",it) }
         Choice(ui, "启动器方向", p.optString("orientation","landscape"), mapOf("portrait" to "竖屏","landscape" to "横屏")) { ui.save("orientation",it) }
         SettingToggle(ui,"motion","界面动效",true)
         AnimationSettings(ui)
@@ -721,9 +722,9 @@ private fun RuntimeSettings(ui: LauncherUi) {
     var editArgs by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("unknown") }
     LaunchedEffect(ui.state) { status = runCatching { ui.request("system.childProcessLimit").toString() }.getOrDefault("unknown") }
-    EngineEffectsSettings(ui)
-    Spacer(Modifier.height(12.dp))
     PerformanceSettings(ui)
+    Spacer(Modifier.height(12.dp))
+    EngineEffectsSettings(ui)
     Spacer(Modifier.height(12.dp))
     SettingsPanel {
         SettingsHeading(ui.t("游戏与运行"))
@@ -742,7 +743,9 @@ private fun RuntimeSettings(ui: LauncherUi) {
                 val fpsCap = p.optInt("gameFrameRateCap", 60)
                 val fpsCapText = if (fpsCap == 0) "unlimited" else "${fpsCap} FPS"
                 val rendererName = p.optString("rendererPlugin", "native")
-                val vkDriverSuffix = if (rendererName == "vulkan") " (${p.optString("vulkanDriver", "system")})" else ""
+                val driverId = p.optString("vulkanDriver", "system")
+                val driverName = ui.state.optJSONArray("customVulkanDrivers").objects().find { it.optString("id") == driverId }?.optString("name") ?: driverId
+                val vkDriverSuffix = if (rendererName == "vulkan") " ($driverName)" else ""
                 val report = buildString {
                     appendLine("Device: $deviceLine")
                     if (totalRamMiB > 0) appendLine("RAM: ${formatMiB(totalRamMiB)} total (${formatMiB(availRamMiB)} free)")
@@ -882,15 +885,17 @@ private fun RendererSettings(ui: LauncherUi) {
         if (renderer in setOf("native","vulkan") || isAngle) SettingToggle(ui,"textureMemorySaving","节省纹理内存（实验）")
         val dxvk = rendererOptions.any { it.optString("identity") == renderer && it.optString("backend") == "dxvk" }
         if (renderer == "vulkan" || dxvk) {
-            val compatible by produceState(false) {
-                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { TurnipDriver.compatible }
-            }
+            val compatible = ui.state.optBoolean("customVulkanSupported")
             val drivers = linkedMapOf("system" to "系统驱动（默认）")
             if (compatible) drivers["turnip"] = "Turnip（实验性，仅兼容 Adreno）"
-            val currentContext = LocalContext.current
+            if (compatible) ui.state.optJSONArray("customVulkanDrivers").objects().forEach {
+                drivers[it.getString("id")] = it.getString("name")
+            }
             Choice(ui, "Vulkan 驱动", p.optString("vulkanDriver", "system").takeIf { it in drivers } ?: "system", drivers) {
-                TurnipDriver.clearCrashFallback(currentContext)
                 ui.save("vulkanDriver", it)
+            }
+            if (compatible) SettingsRow(ui, "自定义 Vulkan 驱动") {
+                LibraryImportButton(ui, "vulkan-driver", "导入驱动 ZIP")
             }
             if (compatible && p.optString("vulkanDriver") == "turnip")
                 SettingToggle(ui,"turnipSysmem","Turnip 系统内存渲染（实验）")

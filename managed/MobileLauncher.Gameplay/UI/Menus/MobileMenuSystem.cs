@@ -153,7 +153,8 @@ public partial class MobileMenuSystem : MobileSystem
 		MobileControlAction.Unbound, MobileControlAction.ZoomOut, MobileControlAction.SwitchLoadout,
 		MobileControlAction.ToggleGameControls, MobileControlAction.TogglePointerMode, MobileControlAction.PerformanceDisplay, MobileControlAction.ShowKeyboard,
 		MobileControlAction.PreviousHotbarSlot, MobileControlAction.NextHotbarSlot,
-		MobileControlAction.MouseMiddle, MobileControlAction.MouseLeftAndRight, MobileControlAction.Dash
+		MobileControlAction.MouseMiddle, MobileControlAction.MouseLeftAndRight, MobileControlAction.Dash,
+		MobileControlAction.KeyboardPanel, MobileControlAction.MousePanel
 	};
 	private bool draggingLeftStick, draggingRightStick;
 	private Vector2 dragStartPointer;
@@ -167,7 +168,6 @@ public partial class MobileMenuSystem : MobileSystem
 	private static bool CanChooseSettingsStyle => !string.IsNullOrEmpty(SettingsStylePath);
 	private static bool? preferOriginalSettings;
 	internal static bool PreferOriginalSettings => CanChooseSettingsStyle && (preferOriginalSettings ??= ReadSettingsStyle());
-	internal static int PauseButtonCount(int actionCount) => actionCount + (CanChooseSettingsStyle ? 1 : 0);
 	private static string T(string key) => MobileSettingsCatalog.Text(key);
 
 	private static bool ReadSettingsStyle()
@@ -181,20 +181,6 @@ public partial class MobileMenuSystem : MobileSystem
 		}
 	}
 
-	private static void ToggleSettingsStyle()
-	{
-		bool original = !PreferOriginalSettings;
-		string pending = SettingsStylePath + ".tmp";
-		try {
-			System.IO.File.WriteAllText(pending, original ? "original" : "mobile");
-			System.IO.File.Move(pending, SettingsStylePath, overwrite: true);
-			preferOriginalSettings = original;
-		}
-		catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) {
-			MobileControlsSession.Logger.Error("Could not save settings style", ex);
-			Main.NewText(T("SettingsCouldNotBeSavedCheckFilePermissionsAndRetry"), Color.OrangeRed);
-		}
-	}
 	internal static bool EditingCustomControls {
 		get {
 			if (!Main.ingameOptionsWindow) return false;
@@ -590,7 +576,7 @@ public partial class MobileMenuSystem : MobileSystem
 		// Keep the track under the finger while a UI-size change is being dragged.
 		if (page != Page.Settings || slider == null)
 			layout = new MobileMenuLayout(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight, page != Page.Pause,
-				PauseButtonCount(pauseActions.Length), editorTools: page is Page.TouchEditor or Page.InterfaceEditor);
+				pauseActions.Length, editorTools: page is Page.TouchEditor or Page.InterfaceEditor);
 		sb.End();
 		Begin(sb);
 		try {
@@ -622,17 +608,6 @@ public partial class MobileMenuSystem : MobileSystem
 
 	private void DrawPause(SpriteBatch sb)
 	{
-		if (CanChooseSettingsStyle) {
-			Rectangle styleButton = layout.PauseButton(pauseActions.Length);
-			bool chinese = Terraria.Localization.Language.ActiveCulture == Terraria.Localization.GameCulture.FromCultureName(Terraria.Localization.GameCulture.CultureName.Chinese);
-			string label = PreferOriginalSettings
-				? (chinese ? "设置样式：原版" : "Settings style: Original")
-				: (chinese ? "设置样式：移动版" : "Settings style: Mobile");
-			MobileMenuFrame.DrawTexture(sb, MobileMenuFrame.MenuTexture("PauseButton"), styleButton,
-				styleButton.Contains(pointer.ToPoint()) ? new Color(230, 238, 255) : Color.White, layout.Scale, 12);
-			Label(sb, label, styleButton, .9f, true, display: true);
-			if (Hit(styleButton)) ToggleSettingsStyle();
-		}
 		foreach (MobilePauseAction action in pauseActions) {
 			int i = Array.IndexOf(pauseActions, action);
 			Rectangle r = layout.PauseButton(i);
@@ -926,7 +901,7 @@ public partial class MobileMenuSystem : MobileSystem
 	{
 		if (pauseEditorView) {
 			var editorLayout = layout;
-			layout = new MobileMenuLayout(width, height, false, PauseButtonCount(pauseActions.Length));
+			layout = new MobileMenuLayout(width, height, false, pauseActions.Length);
 			bool blocked = editorInputBlocked;
 			editorInputBlocked = true;
 			try {
@@ -1738,16 +1713,8 @@ public partial class MobileMenuSystem : MobileSystem
 			nameHeight += 48;
 		}
 		bool showInInventory = MobileJoystickInput.InventoryVisibilitySetting(control);
-		int inventoryY = 58 + nameHeight;
-		bool show = DrawCustomToggleRow(sb, panel, inventoryY, "ShowInInventory", "BackpackIcon", showInInventory, withReset: true);
-		var reset = PropertyAt(panel, 211, inventoryY + 4, 78, 34);
-		DrawEditorSurface(sb, reset, control.ShowInInventory == null);
-		Label(sb, T("Defaults"), reset, .6f, true);
-		if (Hit(reset) && control.ShowInInventory.HasValue) {
-			control.ShowInInventory = null;
-			RecordCustomEdit();
-		}
-		else if (show != showInInventory) {
+		bool show = DrawCustomToggleRow(sb, panel, 58 + nameHeight, "ShowInInventory", "BackpackIcon", showInInventory);
+		if (show != showInInventory) {
 			control.ShowInInventory = show;
 			RecordCustomEdit();
 		}
@@ -1854,12 +1821,12 @@ public partial class MobileMenuSystem : MobileSystem
 		return null;
 	}
 
-	private bool DrawCustomToggleRow(SpriteBatch sb, Rectangle panel, int y, string label, string glyph, bool enabled, bool withReset = false)
+	private bool DrawCustomToggleRow(SpriteBatch sb, Rectangle panel, int y, string label, string glyph, bool enabled)
 	{
 		Rectangle row = PropertyAt(panel, 10, y, 420, 42);
 		DrawEditorSurface(sb, row, true);
 		NativeControlTheme.Glyph(sb, glyph, new Vector2(row.X + 24 * layout.Scale, row.Center.Y), 28 * layout.Scale, Color.White);
-		Label(sb, T(label), PropertyAt(panel, 54, y, withReset ? 152 : 220, 42), .68f);
+		Label(sb, T(label), PropertyAt(panel, 54, y, 220, 42), .68f);
 		MobileMenuFrame.ToggleBounds(row, layout.Scale, out Rectangle off, out Rectangle on);
 		MobileMenuFrame.Draw(sb, Texture("EditorButton"), new Rectangle(off.X, off.Y, off.Width + on.Width, off.Height), Color.White, layout.Scale, 8);
 		MobileMenuFrame.Draw(sb, Texture(enabled ? "ToggleOn" : "ToggleOff"), enabled ? on : off, Color.White, layout.Scale, 8);
@@ -2377,6 +2344,8 @@ public partial class MobileMenuSystem : MobileSystem
 		MobileControlAction.TogglePointerMode => T("TogglePointerMode"),
 		MobileControlAction.PerformanceDisplay => T("PerformanceDisplay"),
 		MobileControlAction.ShowKeyboard => T("ShowKeyboard"),
+		MobileControlAction.KeyboardPanel => T("KeyboardPanel"),
+		MobileControlAction.MousePanel => T("MousePanel"),
 		MobileControlAction.MouseMiddle => T("MouseMiddleClick"),
 		MobileControlAction.MouseLeftAndRight => T("MouseLeftAndRightClick"),
 		MobileControlAction.Dash => T("Dash"),
@@ -2825,9 +2794,10 @@ public partial class MobileMenuSystem : MobileSystem
 		Label(sb, item.Label, new Rectangle(panel.X+8,panel.Y+4,panel.Width-16,(int)(46*layout.Scale)), .8f,true);
 		for (int i = 0; i < item.Choices.Length; i++) {
 			Rectangle r = new(panel.X+(int)(10*layout.Scale),panel.Y+(int)((50+i*rowStep)*layout.Scale),panel.Width-(int)(20*layout.Scale),(int)((rowStep-6)*layout.Scale));
-			Nine(sb, (int)item.Read() == i ? "CreationOptionSelected" : "CreationOption", r, Color.White, 8);
+			bool enabled = item.ChoiceEnabled?.Invoke(i) ?? true;
+			Nine(sb, (int)item.Read() == i ? "CreationOptionSelected" : "CreationOption", r, enabled ? Color.White : Color.Gray, 8);
 			Label(sb, item.Choices[i], r, .8f, true);
-			if (Hit(r)) { Change(item,i); dropdown=null; break; }
+			if (enabled && Hit(r)) { Change(item,i); dropdown=null; break; }
 		}
 		if (!consumed && released && !panel.Contains(pointer.ToPoint())) { dropdown = null; consumed = true; }
 	}

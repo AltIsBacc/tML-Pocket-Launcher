@@ -72,7 +72,7 @@ internal fun SettingsWorkspace(ui:LauncherUi, content:@Composable (Boolean) -> U
     val keyword = query.trim()
     val rail = @Composable { modifier:Modifier ->
         Column(modifier,verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().height(36.dp).background(colors.surfaceVariant.copy(alpha=.5f),shape)
+            Row(Modifier.fillMaxWidth().height(36.dp).tutorialTarget(TutorialStep.SearchSettings).background(colors.surfaceVariant.copy(alpha=.5f),shape)
                 .border(1.dp,colors.onSurfaceVariant,shape).padding(horizontal=10.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                 Icon(painterResource(R.drawable.launcher_search),null,Modifier.size(14.dp))
@@ -89,7 +89,7 @@ internal fun SettingsWorkspace(ui:LauncherUi, content:@Composable (Boolean) -> U
                 categories.forEach { (name,icon) ->
                     val active=keyword.isEmpty() && ui.settingSection==name
                     val base=if(compact) Modifier else Modifier.fillMaxWidth()
-                    Row(base.height(if(compact) 36.dp else 40.dp)
+                    Row(base.then(if (name == "游戏渲染") Modifier.tutorialTarget(TutorialStep.Rendering) else Modifier).height(if(compact) 36.dp else 40.dp)
                         .then(if(active) Modifier.background(colors.primaryContainer,shape).border(2.dp,colors.primary,shape)
                             else if(compact) Modifier.background(colors.surface,shape).border(1.dp,colors.outline,shape) else Modifier)
                         .clickable { query="";ui.settingSection=name }.padding(horizontal=10.dp),

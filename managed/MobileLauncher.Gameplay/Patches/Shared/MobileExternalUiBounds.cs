@@ -26,10 +26,15 @@ public sealed partial class MobileExternalUiSystem
 				AddBounds(result, adapter.Name, adapter.Bounds, screen, adapter.Id, adapter.ModName);
 		foreach (var panel in drawingLegacyBounds) AddBounds(result, panel.Name, panel.Bounds, screen, modName: panel.ModName);
 
-		foreach (var panel in drawingInterfaces)
-			if (ReferenceEquals(panel.Interface.CurrentState, panel.State))
-				CollectTerrariaChildren(result, panel.State, panel.LayerName, panel.Scale, screen, PanelOwner(panel.State, panel.LayerName));
-		CollectImproveBounds(result, screen);
+		foreach (var panel in drawingRoots) {
+			if (!panel.Available) continue;
+			var root = panel.Root;
+			string owner = PanelOwner(root, panel.LayerName);
+			if (panel.Interface == null && !IsViewportContainer(root, root, panel.Scale)) {
+				var b = root.GetDimensions();
+				AddBounds(result, panel.LayerName, MobileSpriteLayerLayout.ScreenBounds(root, ScreenBounds(b.X, b.Y, b.Width, b.Height, panel.Scale)), screen, modName: owner);
+			} else CollectTerrariaChildren(result, root, panel.LayerName, panel.Scale, screen, owner);
+		}
 		CollectSilkyBounds(result, screen);
 		// Fading messages are useful in the layout preview, but do not own touches.
 		if (!forControls && MobileChatSystem.TryGetClosedHistoryBounds(screen, out var history))

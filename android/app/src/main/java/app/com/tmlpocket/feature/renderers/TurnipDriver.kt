@@ -55,30 +55,35 @@ object TurnipDriver {
         }
     }
 
-    private external fun prepare(nativeDir: String, driverDir: String): Boolean
+    private external fun prepare(nativeDir: String, driverDir: String, libraryName: String): Boolean
 
-    private fun pendingMarker(context: Context): File =
-        File(File(context.codeCacheDir, DRIVER_TAG), ".launch-pending")
+    @Volatile private var activeMarker: File? = null
 
-    fun markFirstFrame(context: Context) {
-        runCatching { pendingMarker(context).delete() }
+    private fun pendingMarker(context: Context, id: String): File =
+        if (id == "turnip") File(File(context.codeCacheDir, DRIVER_TAG), ".launch-pending")
+        else File(context.codeCacheDir, "$id.launch-pending")
+
+    fun markFirstFrame() {
+        activeMarker?.delete()
+        activeMarker = null
     }
 
-    fun clearCrashFallback(context: Context) {
-        runCatching { pendingMarker(context).delete() }
+    fun clearCrashFallback(context: Context, id: String) {
+        if (id == "turnip" || ImportedVulkanDrivers(context).find(id) != null) pendingMarker(context, id).delete()
     }
 
-    fun enable(context: Context): Boolean {
+    fun enable(context: Context, id: String): Boolean {
         if (!compatible) return false
-        val dir = File(context.codeCacheDir, DRIVER_TAG)
-        val pending = pendingMarker(context)
+        val imported = if (id == "turnip") null else ImportedVulkanDrivers(context).find(id) ?: return false
+        val dir = imported?.library?.parentFile ?: File(context.codeCacheDir, DRIVER_TAG)
+        val pending = pendingMarker(context, id)
         if (pending.isFile && runCatching { pending.readText().trim() == Build.FINGERPRINT }.getOrDefault(false)) {
             Log.w("tMLPocketTurnip", "Turnip crashed before first frame on previous launch; falling back to system Vulkan")
             return false
         }
-        val driver = File(dir, "libvulkan_freedreno.so")
+        val driver = imported?.library ?: File(dir, "libvulkan_freedreno.so")
         return try {
-            if (!driver.isFile) {
+            if (imported == null && !driver.isFile) {
                 check(dir.isDirectory || dir.mkdirs())
                 val tmp = File.createTempFile("driver", ".tmp", dir)
                 try {
@@ -93,8 +98,9 @@ object TurnipDriver {
             Os.setenv("MESA_DISK_CACHE_DATABASE", "1", false)
             Os.setenv("MESA_SHADER_CACHE_DIR", context.cacheDir.absolutePath, false)
             System.loadLibrary("tml_turnip")
-            val ok = prepare(context.applicationInfo.nativeLibraryDir + "/", dir.absolutePath + "/")
-            if (ok) runCatching { pending.writeText(Build.FINGERPRINT) }
+            pending.writeText(Build.FINGERPRINT)
+            val ok = prepare(context.applicationInfo.nativeLibraryDir + "/", dir.absolutePath + "/", driver.name)
+            if (ok) activeMarker = pending else pending.delete()
             ok
         } catch (failure: LinkageError) {
             Log.w("tMLPocketTurnip", "Turnip loader unavailable", failure)

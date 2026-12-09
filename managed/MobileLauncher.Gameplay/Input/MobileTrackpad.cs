@@ -43,9 +43,11 @@ internal static class MobileTrackpad
     internal static Vector2 WheelPointer => Enabled || parkDirectPointer && directPointerFinger != NoContact
         ? ScreenPosition : MobileMouseButtons.LastPointer;
     internal static bool Enabled => !usingSdlMouse && !MobileTouchInput.UsingKeyboardMouse && MobileJoystickConfig.Instance?.ShowMouseCursor == true;
-    internal static bool WantsTapMouse => Main.hasFocus && !Enabled &&
+    private static bool DirectModPage => MobileExternalUiSystem.IsFullScreenModPage(Main.gameMenu ? Main.MenuUI : Main.InGameUI)
+        && MobileJoystickConfig.Instance is { EnableMobileControls: true, EnableTouchInput: true };
+    internal static bool WantsTapMouse => Main.hasFocus && (!Enabled || DirectModPage) &&
         (usingSdlMouse || MobileJoystickConfig.Instance is { EnableTouchInput: true } config
-            && (Main.gameMenu || config.SingleTapLeftClick)
+            && (Main.gameMenu || Main.inFancyUI || config.SingleTapLeftClick)
             && !MobileMenuSystem.UsesDirectEditorTouch && switchingContacts.Count == 0);
     internal static bool RefreshTouchMouseMode() => usingSdlMouse = TouchMouseEnabled() != 0;
     internal static TouchCollection ControlContacts { get; private set; } = EmptyContacts;
@@ -69,6 +71,18 @@ internal static class MobileTrackpad
     internal static (Vector2 Position, bool Pressed)? Sample()
     {
         RefreshTouchMouseMode();
+        if (InputDeviceHud.HasTargets || InputDeviceHud.CapturedThisSample) {
+            var remaining = MobileTouchInput.GetState();
+            if (InputDeviceHud.CapturedThisSample && !MobileTouchInput.UsingKeyboardMouse) {
+                if (!Enabled) parkDirectPointer = true;
+                if (remaining.Count == 0) {
+                    MobileTouchInput.SampleTapMouse(WantsTapMouse, mirrored: usingSdlMouse);
+                    ClearGesture();
+                    SetScreenPosition(MobileMouseButtons.LastPointer);
+                    return (cursor * (Bounds - Vector2.One), InputDeviceHud.TouchLeftDown);
+                }
+            }
+        }
         if (StargazingTouch.Sample() is { } telescope) {
             MobileTouchInput.SampleTapMouse(false);
             ClearGesture();
@@ -76,7 +90,11 @@ internal static class MobileTrackpad
             return telescope;
         }
         var directMouse = MobileTouchInput.SampleTapMouse(WantsTapMouse, mirrored: usingSdlMouse);
-        if (!Enabled && Main.hasFocus && !MobileMenuSystem.UsesDirectEditorTouch && !Main.gameMenu) {
+        if (DirectModPage) {
+            ClearGesture();
+            return directMouse;
+        }
+        if (!Enabled && Main.hasFocus && !MobileMenuSystem.UsesDirectEditorTouch && !Main.gameMenu && !Main.inFancyUI) {
             var directTouches = MobileTouchInput.GetState();
             // Keep the release reserved across repeated polls of the same sample.
             pointerControlFingers.RemoveWhere(id => !ContainsContact(directTouches, id));
@@ -92,7 +110,7 @@ internal static class MobileTrackpad
             }
             if (MobileTouchInput.UsingKeyboardMouse || PlayerInput.UsingGamepad) parkDirectPointer = false;
             if (parkDirectPointer && otherTouch is { } other) {
-                if (pointerControlFingers.Count != 0 || other.Id == directPointerFinger) {
+                if (InputDeviceHud.CapturedThisSample || pointerControlFingers.Count != 0 || other.Id == directPointerFinger) {
                     // SDL can still mirror the wheel finger. Route the independent UI finger itself.
                     directPointerFinger = other.Id;
                     SetScreenPosition(MobileJoystickInput.ScaleTouchPosition(other.Position));
@@ -173,7 +191,8 @@ internal static class MobileTrackpad
             bool down = touch.State is TouchLocationState.Pressed or TouchLocationState.Moved;
             if (down) activeContacts++;
             if (!directControls.TryGetValue(touch.Id, out bool direct) && down) {
-                direct = MobileJoystickInput.StartsOnDirectControl(touch)
+                direct = MobileExternalUiSystem.HitsModPopup(MobileJoystickInput.ScaleTouchPosition(touch.Position))
+                    || MobileJoystickInput.StartsOnDirectControl(touch)
                     || MobileJoystickInput.AimOnlyWorld && Main.LocalPlayer.talkNPC < 0 && !MobileExternalUiSystem.BlocksInventory(MobileJoystickInput.ScaleTouchPosition(touch.Position))
                     && !MobileChatSystem.BlocksControl(MobileJoystickInput.ScaleTouchPosition(touch.Position));
                 directControls[touch.Id] = direct;
