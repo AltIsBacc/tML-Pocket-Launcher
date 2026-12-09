@@ -1146,7 +1146,7 @@ private fun AboutSection(ui: LauncherUi) {
     }
     if(sheet=="诊断日志") SettingsSheet(ui,sheet,"读取本机最近的运行日志。",{ sheet="" }) { DiagnosticLogs(ui) }
     if(sheet=="开源与许可") LauncherAlertDialog({ sheet="" },title={ Text(ui.t(sheet)) },text={ Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        listOf("Animate UI: MIT + Commons Clause。","Inspira UI: MIT。","SteamKit2: LGPL-2.1-only。未修改的独立程序集，源码来自 SteamRE/SteamKit。",
+        listOf("SteamKit2: LGPL-2.1-only。未修改的独立程序集，源码来自 SteamRE/SteamKit。",
             "RotatingartLauncher 触摸、显示、帧率、控制台与联机适配：GPL-3.0，源码位于 external/tML-Pocket-Patches。MobileJoystick 作者为 yu，游戏补丁源码和素材来源见 managed/MobileLauncher.Gameplay。",
             "完整许可文件随 APK 提供。").forEach { Text(ui.t(it)) }
     } },confirmButton={ SettingAction(ui,"关闭") { sheet="" } })
