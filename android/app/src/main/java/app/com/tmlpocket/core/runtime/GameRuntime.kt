@@ -2,9 +2,11 @@ package app.com.tmlpocket.core.runtime
 
 import android.app.ActivityManager
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.system.Os
 import android.util.Log
+import android.view.Display
 import app.com.tmlpocket.feature.installation.GameInstances
 import app.com.tmlpocket.feature.installation.TouchDrawings
 import app.com.tmlpocket.R
@@ -23,6 +25,7 @@ import app.com.tmlpocket.feature.renderers.RendererPluginRepository
 import app.com.tmlpocket.feature.renderers.TurnipDriver
 import app.com.tmlpocket.feature.renderers.RendererSelection
 import java.io.File
+import kotlin.math.roundToInt
 
 object GameRuntime {
     const val THREAD_STACK_BYTES = 8L * 1024 * 1024
@@ -75,6 +78,12 @@ object GameRuntime {
         val verticalDpi = if (metrics.heightPixels <= metrics.widthPixels) metrics.ydpi else metrics.xdpi
         val dpi = verticalDpi.takeIf { it.isFinite() && it > 0 } ?: metrics.densityDpi.toFloat()
         setEnvironment("TML_SCREEN_HEIGHT_CM", (landscapeHeight * 2.54f / dpi).toString())
+        val displayRefreshHz = runCatching {
+            val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            val rate = display?.refreshRate ?: 0f
+            if (rate.isFinite() && rate >= 30f && rate <= 240f) rate.roundToInt() else 60
+        }.getOrDefault(60)
+        setEnvironment("TML_DISPLAY_REFRESH_HZ", displayRefreshHz.toString())
         setEnvironment("TML_SERVER_HOST", prepared.assemblyPath)
         setEnvironment("TML_SERVER_CRYPTO", File(prepared.runtimeRoot, runtime.cryptoLibrary).absolutePath)
         val patchRepository = PatchRepository(context)
@@ -83,17 +92,18 @@ object GameRuntime {
         setEnvironment("TML_LOG_PLATFORM_CONFIG", if (builtinOptions.optJSONObject("mobile-base")?.optBoolean("logPlatform", true) == false) "0" else "1")
         setEnvironment("TML_EXTERNAL_PATCH_PLAN", patchRepository.codePlan(prepared.tmlVersion))
         setEnvironment("TML_DISABLED_GAMEPLAY_SYSTEMS", patchRepository.disabledGameplaySystems().joinToString(","))
+        val deviceMemInfo = ActivityManager.MemoryInfo()
+        runCatching { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(deviceMemInfo) }
+        val totalRamMiB = deviceMemInfo.totalMem.coerceAtLeast(0L) / (1024L * 1024L)
+        val recommendedTier = EngineEffectsConfig.recommendTier(
+            soc = EngineEffectsConfig.currentSocName(),
+            gpu = EngineEffectsConfig.readCachedGpuRenderer(context),
+            cpuCores = Runtime.getRuntime().availableProcessors(),
+            totalRamMiB = totalRamMiB,
+            is64Bit = android.os.Process.is64Bit(),
+        )
         val enabledBuiltinPatches = patchRepository.enabledBuiltinIds()
         if ("mobile-perf" in enabledBuiltinPatches) {
-            val memInfo = ActivityManager.MemoryInfo()
-            runCatching { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memInfo) }
-            val recommendedTier = EngineEffectsConfig.recommendTier(
-                soc = EngineEffectsConfig.currentSocName(),
-                gpu = EngineEffectsConfig.readCachedGpuRenderer(context),
-                cpuCores = Runtime.getRuntime().availableProcessors(),
-                totalRamMiB = memInfo.totalMem.coerceAtLeast(0L) / (1024L * 1024L),
-                is64Bit = android.os.Process.is64Bit(),
-            )
             EngineEffectsConfig.ensureDefaultOnLaunch(File(prepared.userDataDirectory), recommendedTier)
         }
         setEnvironment("TML_MOBILE_PATCHES", enabledBuiltinPatches.joinToString(","))
@@ -129,8 +139,9 @@ object GameRuntime {
         setEnvironment("TML_GPU_HIGH_CLOCK", if (preferences.optBoolean("gpuHighClock")) "1" else "0")
         setEnvironment("TML_PERF_ADPF", if (adpfEnabled) "1" else "0")
         setEnvironment("TML_PERF_SWAPPY", if (swappyEnabled) "1" else "0")
-        setEnvironment("TML_FAST_MOD_LOAD", if (preferences.optBoolean("fastModLoad", false)) "1" else "0")
-        setEnvironment("TML_PERF_MOD_LOAD", if (preferences.optBoolean("modLoadFastPath", true)) "1" else "0")
+        val fasterModLoading = preferences.optBoolean("modLoadFastPath", true)
+        setEnvironment("TML_FAST_MOD_LOAD", if (fasterModLoading) "1" else "0")
+        setEnvironment("TML_PERF_MOD_LOAD", if (fasterModLoading) "1" else "0")
         AndroidBridge.setPerformanceProfile(performanceProfile)
         AndroidBridge.setAdpfEnabled(adpfEnabled)
         val managedMemoryMode = preferences.optString("managedMemoryMode", "default")
@@ -154,12 +165,16 @@ object GameRuntime {
         // Recompiling a hooked method on ARMv7 can leave its Thumb entry invalid.
         val tiering = if (android.os.Process.is64Bit()) "1" else "0"
         setEnvironment("DOTNET_TieredCompilation", tiering)
+        setEnvironment("DOTNET_TC_QuickJitForLoops", tiering)
         setEnvironment("DOTNET_TieredPGO", tiering)
         configureXiaomiStartup(context, forStore = false)
+        val frameRateCap = preferences.getInt("gameFrameRateCap")
         val hyperOs = isHyperOs()
+        val useVulkanMailbox = frameRateCap == 0 || hyperOs
         setEnvironment("TML_HYPEROS_VULKAN_MAILBOX", if (hyperOs) "1" else "0")
-        if (hyperOs) {
-            Log.i(TAG, "HyperOS detected (model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT}); enabled Vulkan MAILBOX fallback for uncapped mode")
+        setEnvironment("TML_VULKAN_MAILBOX", if (useVulkanMailbox) "1" else "0")
+        if (useVulkanMailbox) {
+            Log.i(TAG, "Vulkan MAILBOX fallback enabled (frameRateCap=$frameRateCap, hyperOs=$hyperOs, model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT})")
         }
         val renderResolution = preferences.optInt("renderResolutionPercent", 100)
             .coerceIn(LauncherSettings.MIN_RENDER_RESOLUTION_PERCENT, LauncherSettings.MAX_RENDER_RESOLUTION_PERCENT)
@@ -197,7 +212,18 @@ object GameRuntime {
         val glesDiscardTargets = supportsAstc && preferences.optBoolean("glesDiscardTargets", true)
         setEnvironment("TML_GLES_DISCARD_TARGETS", if (glesDiscardTargets) "1" else "0")
         setEnvironment("TML_GLES_DISCARD_DEPTH", if (supportsAstc) "1" else "0")
-        val textureMemorySaving = supportsAstc && preferences.optBoolean("textureMemorySaving")
+        val explicitTextureMemorySaving = if (preferences.has("textureMemorySaving")) {
+            preferences.optBoolean("textureMemorySaving")
+        } else {
+            null
+        }
+        val autoTextureMemorySaving = explicitTextureMemorySaving == null &&
+            supportsAstc &&
+            (recommendedTier == "low" || totalRamMiB in 1L..6144L || !android.os.Process.is64Bit())
+        val textureMemorySaving = supportsAstc && (explicitTextureMemorySaving ?: autoTextureMemorySaving)
+        if (autoTextureMemorySaving) {
+            Log.i(TAG, "Auto-enabled ASTC texture memory saving (tier=$recommendedTier, ram=${totalRamMiB}MiB, 64bit=${android.os.Process.is64Bit()})")
+        }
         setEnvironment("TML_TEXTURE_MEMORY_SAVING", if (textureMemorySaving) "1" else "0")
         setEnvironment("TML_ASTC_ORIGINALS_ON_DISK", if (textureMemorySaving && preferences.optBoolean("textureOriginalsOnDisk", true)) "1" else "0")
         if (textureMemorySaving) {
@@ -295,14 +321,19 @@ object GameRuntime {
             "0x$hex"
         } else "default"
 
-        // Respect explicit managed memory conservation modes ("balanced"/"aggressive") and power-saving
-        // so tight-RAM or battery-focused runs do not raise the GC high-memory threshold or Gen0 floor.
-        var highMemHex = "default"
-        var gen0Hex = "default"
-        if (gcConserveMemory == "0") {
-            highMemHex = "62" // 0x62 = 98%
-            setEnvironment("DOTNET_GCHighMemPercent", highMemHex)
-            val gen0 = when (performanceProfile) {
+        // Android's Linux page-cache/zram reporting makes CoreCLR read ~95% system memory pressure
+        // even with gigabytes available, shrinking Gen0 to ~256-512 KiB and triggering 300-550 Gen0
+        // GCs/sec. Always configure a mode-appropriate high-memory threshold and Gen0 floor so
+        // balanced/aggressive/power-saving modes conserve memory without Gen0 thrashing.
+        val highMemHex = when (gcConserveMemory) {
+            "0" -> "62"  // 0x62 = 98%
+            "7" -> "5a"  // 0x5a = 90%
+            else -> "5f" // 0x5f = 95% (power-saving / balanced)
+        }
+        setEnvironment("DOTNET_GCHighMemPercent", highMemHex)
+
+        val gen0 = when (gcConserveMemory) {
+            "0" -> when (performanceProfile) {
                 "max" -> when {
                     totalMem >= sixGbClass -> "1000000" // 16 MiB Gen0 floor
                     totalMem >= fourGbClass -> "800000"  // 8 MiB Gen0 floor
@@ -319,10 +350,21 @@ object GameRuntime {
                     else -> null
                 }
             }
-            if (gen0 != null) {
-                gen0Hex = gen0
-                setEnvironment("DOTNET_GCgen0size", gen0)
+            "7" -> when {
+                totalMem >= fourGbClass -> "200000" // 2 MiB Gen0 floor (prevents Gen0 thrashing in aggressive mode)
+                else -> null
             }
+            else -> when {
+                totalMem >= sixGbClass -> "400000"  // 4 MiB Gen0 floor (balanced / power-saving)
+                totalMem >= fourGbClass -> "200000" // 2 MiB Gen0 floor
+                else -> null
+            }
+        }
+        val gen0Hex = if (gen0 != null) {
+            setEnvironment("DOTNET_GCgen0size", gen0)
+            gen0
+        } else {
+            "default"
         }
         Log.i(TAG, "CoreCLR GC limits: profile=$performanceProfile conserve=$gcConserveMemory hardLimit=$hardLimit ($hardLimitSource) highMemPct=$highMemHex gen0Size=$gen0Hex")
     }
@@ -387,6 +429,7 @@ object GameRuntime {
         setEnvironment("DOTNET_EnableDiagnostics", "0")
         setEnvironment("DOTNET_gcConcurrent", "0")
         setEnvironment("DOTNET_TieredCompilation", "0")
+        setEnvironment("DOTNET_TC_QuickJitForLoops", "0")
         setEnvironment("DOTNET_Thread_DefaultStackSize", "100000") // 1 MiB for CoreCLR-created threads
         Log.i(TAG, "Xiaomi CoreCLR startup profile enabled (store=$forStore, model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT}, managed thread stack=1 MiB)")
     }

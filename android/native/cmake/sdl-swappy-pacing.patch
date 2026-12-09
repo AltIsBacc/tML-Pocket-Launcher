@@ -111,14 +111,30 @@ index b4fe30f..321b87d 100644
          renderer->vkDestroySwapchainKHR(
              renderer->logicalDevice,
              windowData->swapchain,
-@@ -4749,6 +4837,17 @@ static Uint32 VULKAN_INTERNAL_CreateSwapchain(
+@@ -4749,6 +4837,32 @@ static Uint32 VULKAN_INTERNAL_CreateSwapchain(
  #endif
-     swapchainCreateInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+-    swapchainCreateInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++#ifdef SDL_PLATFORM_ANDROID
++    if (swapchainSupportDetails.capabilities.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) {
++        swapchainCreateInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++    } else if (swapchainSupportDetails.capabilities.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR) {
++        swapchainCreateInfo.compositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
++    } else if (swapchainSupportDetails.capabilities.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR) {
++        swapchainCreateInfo.compositeAlpha = VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR;
++    } else if (swapchainSupportDetails.capabilities.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR) {
++        swapchainCreateInfo.compositeAlpha = VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR;
++    } else {
++        swapchainCreateInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++    }
++#else
++    swapchainCreateInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++#endif
      swapchainCreateInfo.presentMode = SDLToVK_PresentMode[windowData->presentMode];
 +#ifdef SDL_PLATFORM_ANDROID
 +    windowData->swappyActive = false;
 +    bool wantSwappy = false;
-+    if (windowData->presentMode != SDL_GPU_PRESENTMODE_IMMEDIATE) {
++    if (windowData->presentMode != SDL_GPU_PRESENTMODE_IMMEDIATE &&
++        windowData->presentMode != SDL_GPU_PRESENTMODE_MAILBOX) {
 +        const VulkanSwappyBridge *swappy = VULKAN_INTERNAL_GetSwappyBridge();
 +        if (swappy != NULL && swappy->isEnabledConfig()) {
 +            wantSwappy = true;

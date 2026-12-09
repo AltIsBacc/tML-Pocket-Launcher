@@ -385,10 +385,15 @@
  	}
  	MOJOSHADER_deleteEffect(glEffect);
  	SDL_free(effect);
-@@ -5731,6 +5744,161 @@
+@@ -5731,6 +5744,171 @@
  	/* FIXME: Why doesn't this function do anything? */
  	OpenGLEffect *fnaEffect = (OpenGLEffect*) effect;
  	MOJOSHADER_effectSetTechnique(fnaEffect->effect, technique);
++	OpenGLRenderer *glRenderer = (OpenGLRenderer*) renderer;
++	if (glRenderer != NULL && fnaEffect->effect == glRenderer->currentEffect)
++	{
++		glRenderer->lastAppliedEffectValid = 0;
++	}
 +}
 +
 +typedef enum OPENGL_ParamSnapshotResult
@@ -476,6 +481,11 @@
 +			if (val->type.parameter_class == MOJOSHADER_SYMCLASS_OBJECT)
 +			{
 +				continue;
++			}
++			if (val->type.parameter_class == MOJOSHADER_SYMCLASS_STRUCT)
++			{
++				*snapshotSize = 0;
++				return OPENGL_PARAM_SNAPSHOT_UNTRACKABLE;
 +			}
 +			bytes = val->value_count * 4u;
 +			if (bytes == 0)
@@ -661,6 +671,63 @@
  
  static inline SDL_GPUSampleCount XNAToSDL_SampleCount(int32_t sampleCount)
  {
+@@ -1324,6 +1317,48 @@
+ 
+ 	SDL_LockMutex(renderer->copyPassMutex);
+ 	if (acquired && swapchainTexture != NULL) {
++#ifdef SDL_PLATFORM_ANDROID
++		/* Pre-rotated Android swapchains require SDL_BlitGPUTexture so SDL's
++		 * prerotate present pass can transform into the physical swapchain axes. */
++		bool canDirectCopy = !SDL_GetHintBoolean("TML_VULKAN_PREROTATE", true) && (
++#else
++		bool canDirectCopy = (
++#endif
++			sourceRectangle == NULL &&
++			destinationRectangle == NULL &&
++			width == renderer->fauxBackbufferColorTexture->createInfo.width &&
++			height == renderer->fauxBackbufferColorTexture->createInfo.height &&
++			SDL_GetGPUSwapchainTextureFormat(renderer->device, (SDL_Window*) overrideWindowHandle) ==
++				renderer->fauxBackbufferColorTexture->createInfo.format
++		);
++		if (canDirectCopy)
++		{
++			SDL_GPUCopyPass *presentCopyPass = SDL_BeginGPUCopyPass(renderer->renderCommandBuffer);
++			if (presentCopyPass != NULL)
++			{
++				SDL_GPUTextureLocation srcLoc;
++				SDL_GPUTextureLocation dstLoc;
++				SDL_zero(srcLoc);
++				SDL_zero(dstLoc);
++				srcLoc.texture = renderer->fauxBackbufferColorTexture->texture;
++				dstLoc.texture = swapchainTexture;
++				SDL_CopyGPUTextureToTexture(
++					presentCopyPass,
++					&srcLoc,
++					&dstLoc,
++					width,
++					height,
++					1,
++					false
++				);
++				SDL_EndGPUCopyPass(presentCopyPass);
++			}
++			else
++			{
++				canDirectCopy = false;
++			}
++		}
++		if (!canDirectCopy) {
+ 		blitInfo.source.texture = renderer->fauxBackbufferColorTexture->texture;
+ 		blitInfo.source.mip_level = 0;
+ 		blitInfo.source.layer_or_depth_plane = 0;
+@@ -1373,6 +1401,7 @@
+ 			renderer->renderCommandBuffer,
+ 			&blitInfo
+ 		);
++		}
+ 	}
+ 
+ 	if (renderer->diagnostics)
 @@ -1795,6 +1788,7 @@
  	GraphicsPipelineHash hash;
  	FNA3D_BlendState blendStateForHash;
@@ -734,6 +801,49 @@
  		) {
  			if (renderer->bufferUploadCycleCount < MAX_UPLOAD_CYCLE_COUNT)
  			{
+@@ -5192,8 +5222,14 @@
+ 	FNA3D_Effect *effect,
+ 	MOJOSHADER_effectTechnique *technique
+ ) {
++	SDLGPU_Renderer *renderer = (SDLGPU_Renderer*) driverData;
+ 	SDLGPU_Effect *gpuEffect = (SDLGPU_Effect*) effect;
+ 	MOJOSHADER_effectSetTechnique(gpuEffect->effect, technique);
++	if (gpuEffect->effect == renderer->currentEffect)
++	{
++		renderer->lastAppliedEffectValid = 0;
++		renderer->dirtyUniformStages = 0x3;
++	}
+ }
+ 
+ typedef enum SDLGPU_ParamSnapshotResult
+@@ -5233,9 +5269,13 @@
+ 			return false;
+ 		}
+ 		val = &effect->params[p].value;
+ 		if (val->type.parameter_class == MOJOSHADER_SYMCLASS_OBJECT)
+ 		{
+ 			continue;
+ 		}
++		if (val->type.parameter_class == MOJOSHADER_SYMCLASS_STRUCT)
++		{
++			return false;
++		}
+ 		bytes = val->value_count * 4u;
+ 		if (bytes > 0 && val->values == NULL)
+@@ -5260,9 +5300,13 @@
+ 			return false;
+ 		}
+ 		val = &effect->params[p].value;
+ 		if (val->type.parameter_class == MOJOSHADER_SYMCLASS_OBJECT)
+ 		{
+ 			continue;
+ 		}
++		if (val->type.parameter_class == MOJOSHADER_SYMCLASS_STRUCT)
++		{
++			return false;
++		}
+ 		bytes = val->value_count * 4u;
+ 		if (bytes > 0 && val->values == NULL)
 @@ -5938,7 +5937,7 @@
  	}
  
