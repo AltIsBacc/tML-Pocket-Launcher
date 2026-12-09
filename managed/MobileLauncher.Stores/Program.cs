@@ -184,6 +184,9 @@ async Task<JsonObject> DownloadWorkshopAsync(JsonObject data, Action<string, int
             id = item.publishedfileid;
         }
         else id = ulong.Parse(data["id"]!.GetValue<string>());
-        return await WorkshopService.DownloadAsync(connection.Client, appId, id, root, progress, token);
+        var taskId = data["taskId"]!.GetValue<long>();
+        if (taskId <= 0) throw new ArgumentException("无效的下载任务编号");
+        var directory = Path.Combine(Path.GetDirectoryName(endpoint)!, "downloads", $"workshop-{taskId}");
+        return await WorkshopService.DownloadAsync(connection.Client, appId, id, directory, progress, token);
     }, ct);
 }

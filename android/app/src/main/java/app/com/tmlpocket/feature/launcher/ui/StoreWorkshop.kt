@@ -781,6 +781,7 @@ internal fun StoreWorkshopDownload(
     }
     val label =
         when {
+            task?.status == "paused" -> ui.t("已暂停")
             task?.status == "queued" -> ui.t("排队中")
             task?.status == "running" -> {
                 val progress = queue.liveTask(task.id)?.optInt("progress", -1) ?: -1
