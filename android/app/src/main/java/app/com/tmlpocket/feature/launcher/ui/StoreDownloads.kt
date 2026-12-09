@@ -44,12 +44,13 @@ internal data class StoreTask(
     val message: String = "",
     val modId: String = "",
     val downloadedBytes: Long = 0,
+    val savedProgress: Int = -1,
 ) {
     val active
         get() = status == "running" || status == "queued"
 
     val resumable
-        get() = method == "download"
+        get() = method == "download" || method == "workshop.download"
 
     fun save() =
         params(
@@ -63,6 +64,7 @@ internal data class StoreTask(
             "message" to message,
             "installedModId" to modId,
             "downloadedBytes" to downloadedBytes,
+            "savedProgress" to savedProgress,
         )
 }
 
@@ -71,7 +73,11 @@ private val methods =
 private val statuses = setOf("queued", "running", "paused", "cancelled", "failed", "completed")
 private const val TASK_HISTORY_LIMIT = 200
 
-internal class StoreDownloads(private val prefs: SharedPreferences, private val ui: LauncherUi) {
+internal class StoreDownloads(
+    private val prefs: SharedPreferences,
+    private val ui: LauncherUi,
+    private val discardWorkshop: (Long) -> Unit = {},
+) {
     val tasks = mutableStateListOf<StoreTask>()
     var focused by mutableStateOf<Long?>(null)
     val cancelling = mutableStateMapOf<Long, Boolean>()
@@ -123,7 +129,7 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
                 else -> true
             }
         if (!validArgs) return null
-        if (status == "running") status = if (method == "download") "paused" else "cancelled"
+        if (status == "running") status = if (method in setOf("download", "workshop.download")) "paused" else "cancelled"
         return StoreTask(
             id,
             method,
@@ -135,6 +141,7 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
             entry.optString("message"),
             entry.optString("installedModId"),
             entry.optLong("downloadedBytes"),
+            if (entry.has("savedProgress")) entry.optInt("savedProgress").coerceIn(-1, 100) else -1,
         )
     }
 
@@ -157,6 +164,7 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
         val history = tasks.filter { !it.active && it.status != "paused" }
         if (history.size > TASK_HISTORY_LIMIT) {
             val expired = history.take(history.size - TASK_HISTORY_LIMIT).toHashSet()
+            expired.filter { it.method == "workshop.download" }.forEach { discardWorkshop(it.id) }
             tasks.removeAll(expired)
             if (expired.any { it.id == focused }) focused = null
         }
@@ -181,7 +189,7 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
         tasks.find { task ->
             task.method == method &&
                 task.instance == ui.state.optString("activeInstance") &&
-                (task.active || method == "download" && task.status == "paused") &&
+                (task.active || task.resumable && task.status == "paused") &&
                 when (method) {
                     "store.steam.download" -> true
                     "workshop.download" ->
@@ -210,7 +218,7 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
                 ui.notify(ui.t("下载任务列表已满，请先完成或取消任务。"))
                 return null
             }
-            tasks.removeAt(oldest)
+            tasks.removeAt(oldest).takeIf { it.method == "workshop.download" }?.let { discardWorkshop(it.id) }
         }
         val task =
             StoreTask(
@@ -266,11 +274,13 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
     fun remove(task: StoreTask) {
         if (task.active) return
         if (focused == task.id) focused = null
+        if (task.method == "workshop.download") discardWorkshop(task.id)
         tasks.removeAll { it.id == task.id }
         save()
     }
 
     fun clearRecords() {
+        tasks.filter { !it.active && it.method == "workshop.download" }.forEach { discardWorkshop(it.id) }
         tasks.removeAll { !it.active }
         if (tasks.none { it.id == focused }) focused = null
         save()
@@ -316,7 +326,17 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
         }
     }
 
-    private suspend fun runTask(task: StoreTask) {
+    private suspend fun runTask(task: StoreTask) = coroutineScope {
+        val monitor = if (task.method == "workshop.download") launch {
+            snapshotFlow { liveTask(task.id) }.collect { live ->
+                if (live != null && live.optString("message").startsWith("正在下载工坊内容 · ")) {
+                    val current = tasks.firstOrNull { it.id == task.id } ?: return@collect
+                    val percent = live.optInt("progress")
+                    if (current.status == "running" && current.savedProgress != percent)
+                        replace(current.copy(savedProgress = percent))
+                }
+            }
+        } else null
         try {
             val result = ui.request(task.method, JSONObject(task.args.toString()).put("taskId", task.id)) as? JSONObject
             val modId = result?.takeUnless { it.isNull("modId") }?.optString("modId").orEmpty()
@@ -337,12 +357,14 @@ internal class StoreDownloads(private val prefs: SharedPreferences, private val 
                 task.resumable -> "paused"
                 else -> "cancelled"
             }
-            replace(task.copy(status = status, message = error))
+            val current = tasks.firstOrNull { it.id == task.id } ?: task
+            replace(current.copy(status = status, message = if (status == "paused") "" else error))
             if (task.method == "download" && ui.guidedSetupStage == GuidedSetupStage.DownloadingTml && guidedDownloadId == task.id) {
                 ui.guidedSetupStage = GuidedSetupStage.ChooseTml
             }
             if (!cancelled) ui.notify(ui.t(error))
         } finally {
+            monitor?.cancel()
             cancelling.remove(task.id)
         }
     }
@@ -359,6 +381,14 @@ internal fun StoreDownloadHost(ui: LauncherUi, content: @Composable () -> Unit) 
             StoreDownloads(
                 context.getSharedPreferences("native-downloads", Context.MODE_PRIVATE),
                 ui,
+                discardWorkshop = { id ->
+                    val path = java.io.File(context.filesDir, "downloads/workshop-$id")
+                    if (path.exists()) {
+                        val trash = java.io.File(context.cacheDir, "workshop-discard-${java.util.UUID.randomUUID()}")
+                        if (path.renameTo(trash)) Thread { trash.deleteRecursively() }.start()
+                        else path.deleteRecursively()
+                    }
+                },
             )
         }
     LaunchedEffect(queue) {
@@ -583,7 +613,8 @@ private fun TaskContents(ui: LauncherUi, task: StoreTask, compact: Boolean) {
     val scope = rememberCoroutineScope()
     val running = task.status == "running"
     val current = if (running) queue.liveTask(task.id) else null
-    val percent = current?.optInt("progress", -1) ?: -1
+    val percent = current?.optInt("progress", -1)?.takeIf { it >= 0 }
+        ?: if (task.status in setOf("paused", "failed", "running", "queued")) task.savedProgress else -1
     val message = current?.optString("message") ?: task.message
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -630,7 +661,7 @@ private fun TaskContents(ui: LauncherUi, task: StoreTask, compact: Boolean) {
                 "%.2f MB".format(task.downloadedBytes / 1_000_000.0),
                 style = MaterialTheme.typography.bodySmall,
             )
-        if (running) {
+        if (running || percent >= 0) {
             if (percent >= 0)
                 LinearProgressIndicator(
                     progress = { percent.coerceIn(0, 100) / 100f },

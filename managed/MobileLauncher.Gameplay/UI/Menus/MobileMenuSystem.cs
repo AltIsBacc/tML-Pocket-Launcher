@@ -67,8 +67,11 @@ public partial class MobileMenuSystem : MobileSystem
 	private BindingCategory bindingCategory;
 	private int bindingPage;
 	private readonly List<string> selectedModKeys = new();
+	private readonly record struct BindingCell(int Row, int Column, string Key, string Heading);
+	private List<List<BindingCell>> modBindingPages;
+	private const int BindingRows = 8;
 	private int BindingColumns => bindingCategory == BindingCategory.Mod ? 2 : 3;
-	private int BindingsPerPage => BindingColumns * 8;
+	private int BindingsPerPage => BindingColumns * BindingRows;
 	private string selectedControlId;
 	private bool editorDragging, editorSizing, editorGestureChanged;
 	private Vector2 editorGestureStart, editorControlStartCenter;
@@ -2101,9 +2104,40 @@ public partial class MobileMenuSystem : MobileSystem
 		});
 	}
 
+	private static List<List<BindingCell>> GroupBindingPages(IEnumerable<string> keys, Func<string, string> displayName)
+	{
+		var pages = new List<List<BindingCell>> { new() };
+		int row = 0;
+		var groups = keys.Where(key => !string.IsNullOrEmpty(key)).Distinct(StringComparer.Ordinal)
+			.OrderBy(key => key, StringComparer.Ordinal).GroupBy(key => key.Split('/', 2)[0], StringComparer.Ordinal);
+		foreach (var group in groups) {
+			string heading = displayName(group.Key);
+			using var entries = group.GetEnumerator();
+			bool hasKey = entries.MoveNext();
+			while (hasKey) {
+				// Keep the heading and its first row together, including on continuation pages.
+				if (BindingRows - row < 2) { pages.Add(new()); row = 0; }
+				var page = pages[^1];
+				page.Add(new(row++, 0, null, heading));
+				while (hasKey && row < BindingRows) {
+					for (int column = 0; column < 2 && hasKey; column++) {
+						page.Add(new(row, column, entries.Current, null));
+						hasKey = entries.MoveNext();
+					}
+					row++;
+				}
+			}
+		}
+		return pages;
+	}
+
+	private List<List<BindingCell>> ModBindingPages => modBindingPages ??= GroupBindingPages(
+		MobileModKeybinds.Registered.Concat(selectedModKeys), name => ModLoader.TryGetMod(name, out var mod) ? ModDisplayName(mod) : name);
+
 	private void OpenBindingPicker(int radialSlot)
 	{
 		selectedRadialSlot = radialSlot;
+		modBindingPages = null;
 		bindingCategory = BindingCategory.Basic;
 		bindingPage = 0;
 		selectedModKeys.Clear();
@@ -2118,7 +2152,7 @@ public partial class MobileMenuSystem : MobileSystem
 				bindingCategory = BindingCategory.Mod;
 				if (!string.IsNullOrEmpty(key)) selectedModKeys.Add(key);
 				if (selected.AdditionalKeys(radialSlot) is { } additional) selectedModKeys.AddRange(additional);
-				bindingPage = Math.Max(0, Array.IndexOf(MobileModKeybinds.Registered, key)) / BindingsPerPage;
+				bindingPage = Math.Max(0, ModBindingPages.FindIndex(page => page.Any(cell => cell.Key != null && cell.Key == key)));
 			}
 			else bindingPage = Math.Max(0, Array.IndexOf(BindingActions, action)) / BindingsPerPage;
 		}
@@ -2190,13 +2224,10 @@ public partial class MobileMenuSystem : MobileSystem
 		DrawBindingCategory(sb, panel, BindingCategory.Basic, "BasicActions");
 		DrawBindingCategory(sb, panel, BindingCategory.Mod, "ModKeybinds");
 		DrawBindingCategory(sb, panel, BindingCategory.Keyboard, "FullKeyboard");
-		string[] keys = bindingCategory switch {
-			BindingCategory.Mod => MobileModKeybinds.Registered.Concat(selectedModKeys).Distinct(StringComparer.Ordinal).ToArray(),
-			BindingCategory.Keyboard => MobileKeyboardBindings.Names,
-			_ => Array.Empty<string>()
-		};
+		var modPages = bindingCategory == BindingCategory.Mod ? ModBindingPages : null;
+		string[] keys = bindingCategory == BindingCategory.Keyboard ? MobileKeyboardBindings.Names : Array.Empty<string>();
 		int total = bindingCategory == BindingCategory.Basic ? BindingActions.Length : keys.Length;
-		int pages = Math.Max(1, (total + BindingsPerPage - 1) / BindingsPerPage);
+		int pages = modPages?.Count ?? Math.Max(1, (total + BindingsPerPage - 1) / BindingsPerPage);
 		if (released && !consumed && pages > 1 && panel.Contains(clickPressPosition.ToPoint())) {
 			Vector2 swipe = clickReleasePosition - clickPressPosition;
 			if (Math.Abs(swipe.Y) > 32 * layout.Scale && Math.Abs(swipe.Y) > Math.Abs(swipe.X)) {
@@ -2207,7 +2238,8 @@ public partial class MobileMenuSystem : MobileSystem
 		bindingPage = Math.Clamp(bindingPage, 0, pages - 1);
 		const int gridWidth = 566, columnGap = 7;
 		int offset = bindingPage * BindingsPerPage;
-		int count = Math.Min(BindingsPerPage, total - offset);
+		var cells = modPages?[bindingPage];
+		int count = cells?.Count ?? Math.Min(BindingsPerPage, total - offset);
 		if (bindingCategory == BindingCategory.Mod && count == 0) Label(sb, T("NoModKeybindsAreLoaded"), PropertyAt(panel, 10, 110, 570, 60), .75f, true);
 		MobileCustomControl selected = SelectedCustomControl();
 		if (selected == null) return;
@@ -2215,15 +2247,19 @@ public partial class MobileMenuSystem : MobileSystem
 		int columns = BindingColumns;
 		float columnStep = (gridWidth + columnGap) / (float)columns;
 		for (int i = 0; i < count; i++) {
-			int column = i % columns;
-			int row = i / columns;
+			int row = cells?[i].Row ?? i / columns;
+			int column = cells?[i].Column ?? i % columns;
+			if (cells?[i].Heading is string heading) {
+				Label(sb, heading, PropertyAt(panel, 8, 83 + row * 40, gridWidth, 36), .73f, true, Color.Gold);
+				continue;
+			}
 			Rectangle option = PropertyAt(panel, 8 + column * columnStep, 83 + row * 40, columnStep - columnGap, 36);
 			MobileControlAction action = bindingCategory switch {
 				BindingCategory.Mod => MobileControlAction.ModKeybind,
 				BindingCategory.Keyboard => MobileControlAction.KeyboardKey,
 				_ => BindingActions[offset + i]
 			};
-			string key = bindingCategory == BindingCategory.Basic ? string.Empty : keys[offset + i];
+			string key = cells?[i].Key ?? (bindingCategory == BindingCategory.Keyboard ? keys[offset + i] : string.Empty);
 			bool active = action == MobileControlAction.ModKeybind ? selectedModKeys.Contains(key) : selectedAction == action && key == selectedKey;
 			string material = action is MobileControlAction.Grapple or MobileControlAction.QuickMount ? "EditorActionGreen"
 				: action == MobileControlAction.Unbound ? "EditorActionUnbound"
@@ -2237,7 +2273,7 @@ public partial class MobileMenuSystem : MobileSystem
 					int size = Math.Max(17, (int)(27 * layout.Scale));
 					sb.Draw(icon, new Rectangle(option.X + (int)(7 * layout.Scale), option.Center.Y - size / 2, size, size), Color.White);
 				}
-				Label(sb, action == MobileControlAction.ModKeybind ? MobileModKeybinds.Label(key) : ActionLabel(action),
+				Label(sb, action == MobileControlAction.ModKeybind ? MobileModKeybinds.FunctionName(key) : ActionLabel(action),
 					new Rectangle(option.X + (int)(38 * layout.Scale), option.Y, option.Width - (int)(48 * layout.Scale), option.Height), .64f, right: true);
 			}
 			if (Hit(option)) {

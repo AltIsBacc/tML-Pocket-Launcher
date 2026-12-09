@@ -863,7 +863,7 @@ internal class LauncherController(private val context: Context) {
                         downloadInstallLock.unlock()
                     }
                 } finally {
-                    staged.path.deleteRecursively()
+                    if (name != "workshop.download") staged.path.deleteRecursively()
                 }
             }
             main.post {
@@ -936,12 +936,12 @@ internal class LauncherController(private val context: Context) {
             }
         }
         val result = stores.request(name, params, cancelled, progress) as JSONObject
-        val root = File(context.cacheDir, "store-downloads").canonicalFile
+        val expected = File(context.filesDir, "downloads/workshop-${params.getLong("taskId")}")
         val directory = File(result.getString("directory")).canonicalFile
-        require(directory.parentFile == root) { "工坊暂存下载路径无效" }
+        require(directory == expected.canonicalFile) { "工坊暂存下载路径无效" }
         return StagedDownload(directory) {
             val file = File(result.getString("file")).canonicalFile
-            require(file.parentFile == directory && file.isFile) { "工坊暂存下载路径无效" }
+            require(file == File(directory, "payload/content.bin") && file.isFile) { "工坊暂存下载路径无效" }
             val matchesItem = if (params.has("id")) result.getString("id") == params.getString("id")
                 else params.getInt("appId") == 1281930 && params.optString("expectedMod").isNotBlank()
             require(result.getInt("appId") == params.getInt("appId") && matchesItem) { "下载的工坊项目与请求不一致" }
@@ -952,6 +952,7 @@ internal class LauncherController(private val context: Context) {
                 params.optString("expectedMod").ifEmpty { null }, params.optString("expectedVersion").ifEmpty { null },
                 params.optString("minimumVersion").ifEmpty { null },
             )
+            directory.deleteRecursively()
             JSONObject().put("modId", modId ?: JSONObject.NULL).put("downloadedBytes", result.optLong("downloadedBytes", -1))
         }
     }
