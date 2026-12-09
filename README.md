@@ -9,7 +9,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md)
 
 ![Android 9+ · ARM64](https://img.shields.io/badge/Android-9%2B%20ARM64-375b49?style=flat-square&logo=android&logoColor=white)
-![.NET 10](https://img.shields.io/badge/.NET-10-604982?style=flat-square&logo=dotnet&logoColor=white)
+![.NET 10 / 11](https://img.shields.io/badge/.NET-10%20%2F%2011-604982?style=flat-square&logo=dotnet&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-385776?style=flat-square&logo=jetpackcompose&logoColor=white)
 
 [![GitHub Release](https://img.shields.io/github/v/release/FireworkSky/tML-Pocket-Launcher?style=flat-square&color=ac5437)](https://github.com/FireworkSky/tML-Pocket-Launcher/releases/latest)
@@ -24,46 +24,54 @@
 
 ## Status
 
-This experimental community project targets **Android 9 / API 28+ on arm64-v8a**. A physical Android device reached the main menu with Terraria `1.4.4.9` assets and tModLoader `2026.09.3.1`, with the embedded touch patch loaded. Other devices, releases, world play and multiplayer still need separate testing.
+This experimental community project primarily targets **Android 9 / API 28+ on `arm64-v8a`** (with experimental `armeabi-v7a` / Android 7.1.2 API 25 builds using .NET 11). On physical Android devices, it runs tModLoader `2026.09.3.1` and `2026.10.3.1` with Terraria `1.4.4.9`, `1.4.5.x` (PE), and `1.4.6.1` (GOG) assets — including single-player worlds, heavy modded gameplay, touch and keyboard/mouse input, and experimental multiplayer hosting. Device compatibility, custom Vulkan drivers, renderer plugins, and specific mods still vary by hardware and driver stack.
 
 ## Features
 
-![Launcher home screen in English](website/assets/launcher-home-en.webp)
+![Launcher home screen in English](website/assets/2.jpg)
 
-- Import Steam Terraria ZIPs and GOG Linux `.sh` installers, or convert an installed Terraria PE package through the launcher's own interface.
-- Download official tML releases or import complete release ZIPs. Keep multiple versions installed and choose which one to launch.
-- Keep separate characters, worlds, mods, control layouts, and launch settings in game instances.
-- Create, restore, import, and export per-instance save backups, with optional backups before launch.
-- Queue, pause, and resume official tML release downloads.
-- SteamKit2 login, Steam Guard, entitlement verification and Terraria resource transport.
-- Official GOG web authorization, version selection and Linux installer downloads.
-- Read mod metadata without loading the game; search, enable, disable, check dependencies and manage mod packs.
-- Browse tModLoader mods under Mods and Terraria worlds and resource packs under Resources. Filter Workshop items, view details and install supported downloads.
-- Convert resources extracted from the installed Terraria PE APK to PC-sized textures and PC XNB/XACT storage formats.
-- Use dual joysticks with the default control layout. After PE conversion, each instance can also use the imported PE control textures.
-- Built-in Android adapters and experimental multiplayer hosting, with optional 120 FPS rendering and a draggable FPS readout in the touch controls.
-- Landscape and portrait launcher layouts, themes, custom backgrounds, motion settings and launch logs.
+### Game sources & asset management
+- **Steam, GOG, and Terraria PE:** Download Terraria via SteamKit2 (with Steam Guard, ownership verification, and offline launch) or official GOG web authorization, import Steam ZIPs or GOG Linux `.sh` installers, or use an installed international (`com.and.games505.TerrariaPaid`) or Japanese (`jp.co.spikechunsoft.android.terrariajp`) **Terraria PE** package.
+- **Fast, low-RAM Terraria PE converter:** Extracts and converts PE audio, fonts, and textures natively via C++/JNI with atlas-sheet grouping, direct FSB5 → MS-ADPCM streaming, LZX buffer reuse, and an on-device PE texture cache with async warmup to prevent OOM (`std::bad_alloc`) crashes.
+- **Multi-version tModLoader & instances:** Queue, pause, and resume official tML release downloads (GitHub or Gitee in mainland China) or import release ZIPs. Keep multiple tML versions installed and isolate characters, worlds, mods, control layouts, and runtime settings per game instance, with manual, import/export, and optional pre-launch save backups.
+- **Mods & Workshop:** Inspect mod metadata offline, check dependencies with one-tap missing-dependency downloads and update checks, browse/download Steam Workshop mods, worlds, and resource packs, and share multiplayer modpacks via one-tap share codes or offline QR codes.
+
+### Rendering, runtime & performance
+- **SDL3 + FNA3D renderer stack:** Supports native OpenGL ES 3 and Vulkan (SDL GPU), plus installable **Renderer APK Plugins** (`GL4ES`, `ANGLE`, `MobileGL`, `MobileGlues`, and ARM64 `DXVK Native (D3D11)`).
+- **Custom Vulkan drivers:** Includes experimental **Mesa Turnip** for Adreno ARM64 devices and supports importing custom **AdrenoTools Vulkan driver ZIPs**.
+- **GPU & presentation optimizations:** GLES TBDR transient depth and render-target discard (enabled by default), MojoShader bound-program fast-hit and uniform-only `ApplyEffect` attribute skip, GLES texture sampler caching, effect cache invalidation on technique/struct changes, Vulkan `TML_VULKAN_MAILBOX` fallback for uncapped FPS (including HyperOS), pre-rotation safe swapchain presentation, ASTC 6×6 texture memory saving (auto-enabled on low-tier, ≤ 6 GiB, or 32-bit devices with optional on-disk originals), custom render resolution (`1600×720` default when unset), and renderer diagnostics.
+- **CoreCLR & system tuning:** Bundles **.NET 10** on ARM64 with optional per-instance **.NET 11** downloads (and .NET 11 on experimental ARM32 builds), 4-tier performance profiles, inline **Memory Allocation** slider with live RAM bar and low-RAM pre-launch guard, CoreCLR GC high-memory threshold and Gen0 floor tuning across all conserve modes, `TML_DISPLAY_REFRESH_HZ` export, ADPF performance hints, Swappy frame pacing controls, optional 120 FPS / uncapped rendering, and consolidated **Faster Mod Loading**.
+- **Performance patch catalog & diagnostics:** Bundles engine fast-path patches (lighting, tile painting, collision, minimap, and `SpriteBatch.Begin` fast-path gates), **Game Effects & Speed** presets, opt-in **Boss Effects** patches for Calamity, Fargo's Souls, and Wrath of the Gods, and a **Smart Crash Auto-Advisor** with one-tap recovery fixes.
+
+### Controls, input & launcher UI
+- **Touch & keyboard/mouse controls:** Dual-joystick touch layout with live in-game and launcher layout editors, per-instance default or imported PE control textures, aim-only/interaction gestures, precision magnifier, universal mod UI touch scrollbars and hit-testing (Magic Storage, chest rename, container transfers, and Mod Hotkey Wheel), Android IME text input, and full **physical keyboard & mouse** support with auto-hiding touch controls and an input-device HUD.
+- **Extras & multiplayer:** Draggable FPS/performance HUD, optional **Discord Rich Presence** (live biome, boss HP%, and multiplayer status), and experimental multiplayer hosting (`2026.09.3.1` and `2026.10.3.1`).
+- **Liquid Glass Compose UI & website:** Native Jetpack Compose launcher defaulting to the **Liquid Glass** theme (clear/tinted variants, dark/light modes, custom image/video wallpapers, customizable animated WebP loading artwork, interactive tutorial, landscape/portrait layouts, searchable category-rail settings, and localization in English, Simplified Chinese, Russian, Spanish, and Portuguese), paired with a redesigned Liquid Glass GitHub Pages site (`website/`).
 
 Terraria downloaded through the launcher's Steam integration can launch offline. Imported Steam ZIPs require an online ownership check at each launch. Imported GOG resources can launch offline.
 
 ## Quick start
 
-1. **Get a copy of Terraria.** Buy the PC edition on [Steam](https://store.steampowered.com/app/105600/Terraria/) or [GOG](https://www.gog.com/en/game/terraria), or buy and install the Android edition on your phone through [Google Play](https://play.google.com/store/apps/details?id=com.and.games505.TerrariaPaid). If you already own one of these editions, use that copy.
-2. Install the [launcher APK](https://github.com/FireworkSky/tML-Pocket-Launcher/releases/latest) on an arm64 device running Android 9 or later. Open **Games → Add game** and choose the store where you bought Terraria. For the Google Play edition, select the Terraria PE detection option and follow the conversion prompts.
-3. Choose Set Up Game and select a tModLoader version to download and install. Select another installed release if needed, import your mods, and launch the game.
-4. Open Controls from Home to switch, create, import or export layouts. Choose Edit to move controls and change key mappings. You can also edit the layout in-game.
+1. **Get a copy of Terraria.** Buy the PC edition on [Steam](https://store.steampowered.com/app/105600/Terraria/) or [GOG](https://www.gog.com/en/game/terraria), or buy and install the Android edition on your phone through [Google Play](https://play.google.com/store/apps/details?id=com.and.games505.TerrariaPaid) (international or Japanese edition). If you already own one of these editions, use that copy.
+2. Install the [launcher APK](https://github.com/FireworkSky/tML-Pocket-Launcher/releases/latest) on an arm64 device running Android 9 or later. Open **Games → Add game** to sign in or import Steam/GOG assets — or if Terraria PE is already installed, the launcher can detect it automatically and prepare its assets on launch.
+3. Choose **Set Up Game** on Home and select a tModLoader version (`2026.09.3.1` or `2026.10.3.1`) to download and install. Import or download mods, optionally switch renderers/drivers or download .NET 11 under **Settings**, and tap **Launch game**.
+4. Open **Controls** from Home to switch, create, import, or export layouts, choose default or PE control textures, and tap **Edit** to customize positions and key mappings (also editable in-game).
 
-Development builds can download missing dependencies directly from the mod activation prompt and check for launcher updates under Settings → About. For features included in a published APK, see its [release notes](https://github.com/FireworkSky/tML-Pocket-Launcher/releases).
+Development builds can download missing dependencies directly from the mod activation prompt and check for launcher updates under **Settings → About**. For features included in a published APK, see its [release notes](https://github.com/FireworkSky/tML-Pocket-Launcher/releases).
 
 ## Boundaries
 
-Terraria PE conversion is available only in arm64 APKs built with a matching mobile conversion profile. A device run converted 14,468 required resources to about 704 MiB. Actual size depends on the source game version; allow at least 2 GiB of free space while conversion is running.
+Terraria PE conversion is built into arm64 APKs and detects installed international or Japanese Android editions by package name. Allow at least 2 GiB of free space while conversion and texture cache warmup run; subsequent launches verify and reuse the local cache.
 
-After converting Terraria PE on the Games page, open Controls → Control textures to choose the default artwork or the imported PE textures. Each instance remembers its choice across Steam, GOG and PE game sources. The layout preview updates immediately and the game uses the selection at its next launch.
+After preparing Terraria PE, open **Controls → Control textures** to switch between default artwork and imported PE textures. Each instance remembers its choice across Steam, GOG, and PE sources.
+
+On ARM64, **.NET 10** is bundled and used by default; selecting **.NET 11** requires a one-time in-app runtime download (shared across instances). Experimental ARMv7 (`armeabi-v7a`) builds target Android API 25 and bundle .NET 11 only.
+
+External renderer APK plugins and imported AdrenoTools Vulkan drivers run native code inside the game process; SHA-256 checks verify file integrity but do not authenticate third-party publishers.
 
 Game instances share Terraria assets and installed tML release files. Workshop reuses an existing Steam session or attempts anonymous access. Individual item permissions may block downloads, and on-device Workshop transfers still need verification.
 
-GOG imports require a single-file installer. After restarting the launcher, open Downloads to resume an interrupted official tModLoader release download. The experimental hosting patch loads automatically and supports hosting on tModLoader 2026.09.3.1 and 2026.10.3.1. The browser preview uses sample data.
+GOG imports require a single-file installer. Interrupted official tModLoader downloads can be resumed from **Downloads** after restarting the launcher. The experimental hosting patch loads automatically and supports hosting on tModLoader `2026.09.3.1` and `2026.10.3.1`. The browser preview in `ui/launcher/` uses sample data.
 
 ## Build
 
@@ -76,23 +84,26 @@ Set-Location tML-Pocket-Launcher
 .\scripts\checks\verify.ps1 -Android -Assemble
 ```
 
-Use precompiled tML `2026.09.3.1` / Terraria `1.4.4.9` references for the bundled mod and patches. References are staged only in ignored local build output. The debug APK is written to `android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`.
+Use precompiled tML `2026.09.3.1` / Terraria `1.4.4.9` references for the bundled mod and patches. References are staged only in ignored local build output. The debug APK is written to `android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`. For an experimental ARMv7 test APK, run `.\android\gradlew.bat -p android -Parm32 :app:assembleDebug` (see [development](docs/development.md#building-the-armv7-test-apk)).
 
 Android Studio and command-line Debug and Release builds include the Terraria PE converter. Conversion uses the bundled texture dimensions and the locally installed PE assets. The launcher checks the selected tModLoader release for the shaders and textures required by the converted assets.
 
-Android Studio runs the Compose launcher and game tools on a device. For the historical browser preview, run `npm ci` and `npm run dev` in `ui/launcher`, then visit `http://127.0.0.1:8769/preview.html`. Use `npm run check` and `npm run build` to validate types and build the browser demo. See [development](docs/development.md) and [Android behavior and limitations](docs/android-launcher.md).
+Android Studio runs the Compose launcher and game tools on a device. For the historical browser preview, run `npm ci` and `npm run dev` in `ui/launcher`, then visit `http://127.0.0.1:8769/preview.html`. Use `npm run check` and `npm run build` to validate types and build the browser demo. See [development](docs/development.md), [renderer plugins](docs/renderer-plugin.md), and [Android behavior and limitations](docs/android-launcher.md).
 
 ## Layout
 
-| Directory         | Responsibility                                                        |
-| ----------------- | --------------------------------------------------------------------- |
-| `android/`        | Kotlin/Java application, native host and JNI                          |
-| `managed/`        | C# host, compatibility, stores and bundled patches/mod                 |
-| `ui/launcher/`    | Historical React/TypeScript browser preview                                           |
-| `scripts/build/`  | Launcher asset preparation                                            |
-| `scripts/checks/` | Structure, runtime, test and APK checks                               |
-| `external/`       | Native submodules and Android MonoMod assemblies                      |
-| `docs/`           | User, architecture, development and branding documentation            |
+| Directory         | Responsibility                                                                |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `android/`        | Kotlin/Java Jetpack Compose app, native CoreCLR/SDL3/FNA3D host, PE converter |
+| `managed/`        | C# host, compatibility, stores, and bundled MobileJoystick gameplay mod       |
+| `plugins/`        | Opt-in mod optimization patches (Calamity, Fargo's Souls, Wrath of the Gods)  |
+| `website/`        | Redesigned Liquid Glass GitHub Pages site and bilingual announcements         |
+| `ui/launcher/`    | Historical React/TypeScript browser preview                                   |
+| `scripts/build/`  | Launcher asset preparation and renderer manifest packaging                    |
+| `scripts/checks/` | Structure, runtime, test, and APK checks                                      |
+| `scripts/website/`| Static site generator used by `.github/workflows/pages.yml`                   |
+| `external/`       | Native submodules (`SDL`, `FNA3D`, `FAudio`, `tML-Pocket-Patches`)            |
+| `docs/`           | User, architecture, renderer plugin, development, and branding documentation  |
 
 ## Contributing
 
