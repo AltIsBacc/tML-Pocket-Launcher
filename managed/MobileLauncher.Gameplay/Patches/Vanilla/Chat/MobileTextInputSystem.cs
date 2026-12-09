@@ -33,6 +33,9 @@ public sealed class MobileTextInputSystem : MobileSystem
     private static bool readByField, hadWritingReader;
     private static ulong inputFrame, lastReadFrame, lastWritingRead;
     private static bool RecentField => readByField && inputFrame - lastReadFrame <= 3;
+    private static ulong? lastTextReader;
+    internal static bool HasTextReader => Main.hasFocus && (HasNativeTextField || owner != null || PlayerInput.WritingText
+        || lastTextReader is ulong frame && inputFrame - frame <= 1);
     internal static bool AutoInput => AutoImeEnabled && Main.hasFocus && MobileJoystickConfig.Instance?.EnableMobileControls == true && !MobileMenuSystem.DrawingEditorScene;
     internal static readonly bool AutoImeEnabled = ReadAutoImeEnabled();
     private static bool ReadAutoImeEnabled()
@@ -56,6 +59,7 @@ public sealed class MobileTextInputSystem : MobileSystem
 
     private static string ReadText(On_Main.orig_GetInputText orig, string oldString, bool allowMultiLine)
     {
+        if (Main.hasFocus) lastTextReader = inputFrame;
         if (AutoInput) {
             MobileTextFieldClicks.ConfirmTextReader();
             if (PlayerInput.WritingText) {
@@ -112,6 +116,7 @@ public sealed class MobileTextInputSystem : MobileSystem
     // their writing flag before Terraria clears it in PlayerInput.UpdateInput.
     private static void BeforeUpdateInput(On_PlayerInput.orig_UpdateInput orig)
     {
+        if (Main.hasFocus && PlayerInput.WritingText) lastTextReader = inputFrame;
         if (started && AutoInput && PlayerInput.WritingText) ObserveField();
         orig();
     }
@@ -263,6 +268,7 @@ public sealed class MobileTextInputSystem : MobileSystem
         owner = null;
         readByField = fnaField = hadWritingReader = false;
         lastReadFrame = lastWritingRead = 0;
+        lastTextReader = null;
         Stop();
     }
     public override void Unload()

@@ -467,8 +467,8 @@ const settings: Record<string, string> = {
   'OpenGL ES 3、SDL GPU Vulkan 或 MobileGlues 渲染插件':
     'OpenGL ES 3, SDL GPU Vulkan, or MobileGlues renderer plugins',
   'ASTC 纹理压缩以减少显存和内存占用': 'ASTC texture compression to reduce GPU and RAM usage',
-  '独立调节渲染分辨率（原始、2400×1080、75%、60%、自定义）':
-    'Independently adjust render resolution (Original, 2400×1080, 75%, 60%, Custom)',
+  '独立调节渲染分辨率（原始、2400×1080、1600×720、75%、60%、自定义）':
+    'Independently adjust render resolution (Original, 2400×1080, 1600×720, 75%, 60%, Custom)',
   请求屏幕支持的最高刷新率: 'Request the highest display refresh rate supported',
   将纹理备份写入磁盘缓存以节省常驻内存: 'Store texture backups on disk to reduce resident RAM',
   '管理必要适配、120 FPS 渲染、性能优化套件与导入补丁':

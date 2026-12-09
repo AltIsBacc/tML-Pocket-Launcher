@@ -58,8 +58,8 @@ class LauncherSettings(private val context: Context) {
                 result.put("fastModLoad", result.optBoolean("modLoadFastPath", true))
                 if (RESOLUTION_FIELDS.none(result::has)) {
                     result.put("customResolutionEnabled", true)
-                    result.put("customResolutionWidth", 1600)
-                    result.put("customResolutionHeight", 720)
+                    result.put("customResolutionWidth", DEFAULT_CUSTOM_RESOLUTION_WIDTH)
+                    result.put("customResolutionHeight", DEFAULT_CUSTOM_RESOLUTION_HEIGHT)
                 }
                 if (!result.has("glesDiscardTargets")) {
                     result.put("glesDiscardTargets", true)
@@ -243,6 +243,8 @@ class LauncherSettings(private val context: Context) {
     }
 
     companion object {
+        internal const val DEFAULT_CUSTOM_RESOLUTION_WIDTH = 1600
+        internal const val DEFAULT_CUSTOM_RESOLUTION_HEIGHT = 720
         const val MIN_CUSTOM_RESOLUTION_WIDTH = 640
         const val MAX_CUSTOM_RESOLUTION_WIDTH = 3840
         const val MIN_CUSTOM_RESOLUTION_HEIGHT = 480

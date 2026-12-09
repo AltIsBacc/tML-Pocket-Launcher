@@ -889,6 +889,10 @@ UI: {
 	ItemNames: Item names
 	Join: Join
 	Journey: Journey
+	JourneyResearch: "Research"
+	JourneyDuplicate: "Duplicate"
+	JourneyPowers: "Journey powers"
+	JourneyNoCopies: "Research items to unlock copies."
 	Joystick: Joystick
 	JoystickRole: Joystick role
 	Jump: Jump

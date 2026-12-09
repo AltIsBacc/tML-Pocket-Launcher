@@ -106,8 +106,6 @@ internal static class MobileSettingsCatalog
 				Choice("PerformanceHudDetail", () => new[] { Text("HudMinimal"), Text("HudStandard"), Text("HudDetailed") },
 					() => Math.Clamp(c.PerformanceHudDetail, 0, 2), v => c.PerformanceHudDetail = v);
 				items[^1].ModSetting = true;
-				Toggle("KeyboardPanel", () => InputDeviceHud.KeyboardOpen, v => InputDeviceHud.KeyboardOpen = v);
-				Toggle("MousePanel", () => InputDeviceHud.MouseOpen, v => InputDeviceHud.MouseOpen = v);
 				Slider("UIScale", () => MobileUiScale.SliderValue, v => Main.UIScale = MobileUiScale.Preference(MathF.Round(v * 100f) / 100f),
 					MobileUiScale.Minimum, MobileUiScale.Maximum);
 				Slider("ModUIScale", () => c.ModUiScale, v => c.ModUiScale = v, MobileUiScale.Minimum, MobileUiScale.Maximum, true);

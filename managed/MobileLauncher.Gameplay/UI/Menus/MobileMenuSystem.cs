@@ -636,7 +636,7 @@ public partial class MobileMenuSystem : MobileSystem
 					}
 					break;
 				case MobilePauseAction.Journey:
-					if (Save()) Main.LocalPlayer.ToggleCreativeMenu();
+					if (Save()) MobileInventorySystem.OpenJourney();
 					break;
 				case MobilePauseAction.Achievements: ShowFancy(IngameFancyUI.OpenAchievements); break;
 				case MobilePauseAction.Bestiary: ShowFancy(() => { IngameFancyUI.OpenUIState(Main.BestiaryUI); Main.BestiaryUI.OnOpenPage(); }); break;
@@ -980,11 +980,11 @@ public partial class MobileMenuSystem : MobileSystem
 		MobileHotbarLayout hotbar = MobileJoystickLayout.CreateHotbarLayout(config, width, height, true, interfaceEditor.Draft);
 		foreach (var button in controls.Buttons) {
 			if (button.Id == null && button.Action is MobileControlAction.Inventory or MobileControlAction.Settings) continue;
-			DrawControlOverlap(sb, MobileControlAvoidance.Bounds(button), panels, button);
+			DrawControlOverlap(sb, MobileControlGeometry.Bounds(button), panels, button);
 		}
 		foreach (var stick in controls.Sticks) {
 			if (stick.Radius <= 0f || stick.Role == MobileJoystickRole.Grapple) continue;
-			DrawControlOverlap(sb, MobileControlAvoidance.Bounds(stick.Center, new Vector2(stick.Radius)), panels, stick: stick);
+			DrawControlOverlap(sb, MobileControlGeometry.Bounds(stick.Center, new Vector2(stick.Radius)), panels, stick: stick);
 		}
 		for (int i = 0; i < MobileHotbarLayout.SlotCount; i++)
 			DrawControlOverlap(sb, hotbar.GetSlot(i), panels);
@@ -1002,8 +1002,8 @@ public partial class MobileMenuSystem : MobileSystem
 		foreach (var panel in panels) {
 			Rectangle overlap = Rectangle.Intersect(bounds, panel.Bounds);
 			if (overlap.Width <= 0 || overlap.Height <= 0) continue;
-			if (button.HasValue && !MobileControlAvoidance.Overlaps(button.Value, panel.Bounds)) continue;
-			if (stick.HasValue && !MobileControlAvoidance.CircleOverlaps(stick.Value.Center, stick.Value.Radius, panel.Bounds)) continue;
+			if (button.HasValue && !MobileControlGeometry.Overlaps(button.Value, panel.Bounds)) continue;
+			if (stick.HasValue && !MobileControlGeometry.CircleOverlaps(stick.Value.Center, stick.Value.Radius, panel.Bounds)) continue;
 			sb.Draw(pixel, overlap, new Color(255, 111, 88) * .60f);
 		}
 	}

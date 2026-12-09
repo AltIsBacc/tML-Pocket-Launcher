@@ -261,7 +261,6 @@ internal static partial class MobileJoystickInput
 
 	public static bool AttackHeld { get; private set; }
 	internal static bool AttackJustPressed { get; private set; }
-	internal static bool SuppressReleasedAimMouse { get; private set; }
 	internal static bool SmartCursorToolUseHeld => AttackHeld && AimAndUseMode && SmartCursorEnabled && !MobileWorldInteraction.UsesRightTrigger
 		&& Main.LocalPlayer.HeldItem is { IsAir: false } item && (item.pick > 0 || item.axe > 0 || item.hammer > 0);
 
@@ -329,6 +328,7 @@ internal static partial class MobileJoystickInput
 
 	public static void Reset()
 	{
+		InputDeviceHud.KeyboardOpen = InputDeviceHud.MouseOpen = false;
 		ResetLauncherControls();
 		hotbarPress = null;
 		parkedCursor = null;
@@ -354,12 +354,11 @@ internal static partial class MobileJoystickInput
 		externalUiContacts.Clear();
 		buttonOwners.Clear();
 		npcHudContacts.Clear();
-		MobileControlAvoidance.Clear();
 		PressedActions.Clear();
 		joystickFingerId = attackFingerId = int.MinValue;
 		activeMoveStick = activeAimStick = default;
 		JoystickVector = AttackKnobOffset = Vector2.Zero;
-		AttackHeld = AttackJustPressed = HasAnyControlTouch = EnabledThisFrame = SuppressReleasedAimMouse = false;
+		AttackHeld = AttackJustPressed = HasAnyControlTouch = EnabledThisFrame = false;
 		TargetLockEnabled = false;
 		otherSmartCursor = true;
 		aimStickMode = AimStickMode.LeftClick;
@@ -419,7 +418,6 @@ internal static partial class MobileJoystickInput
 		if (MobileKeyboardButton.IsDedicated(button)) return false; // Drawn and captured above menus as well as gameplay.
 		if (ControlsHidden && !IsControlVisibilityToggle(button)) return false;
 		if (InventoryGameplayControls || ShowNpcControls) return ShowOnInventoryOverlay(button);
-		if (MobileControlAvoidance.Obscures(button)) return false;
 		if (MobileChatSystem.BlocksControl(button.Center) && button.Action != MobileControlAction.Chat) return false;
 		if (button.Launcher != null) return button.Launcher.Flag("isVisible", true) && !Main.mapFullscreen && !MobileInventorySystem.BlocksControl(button.Center);
 		if (Main.mapFullscreen) return button.Action is MobileControlAction.Chat or MobileControlAction.Map or MobileControlAction.MapStyle
@@ -430,12 +428,8 @@ internal static partial class MobileJoystickInput
 	internal static bool IsStickAvailable(MobileControlStick stick)
 	{
 		if (ControlsHidden || stick.Radius <= 0f) return false;
-		if (InventoryGameplayControls || ShowNpcControls) return stick.ShowInInventory ?? DefaultInventoryStickVisibility(stick.Id);
-		// A panel opened during an existing drag must not cancel that finger.
-		if (stick.Role == MobileJoystickRole.Move && joystickFingerId != int.MinValue && activeMoveStick == stick
-			|| stick.Role == MobileJoystickRole.Aim && attackFingerId != int.MinValue && activeAimStick == stick) return true;
-		return !MobileControlAvoidance.Obscures(stick)
-			&& (stick.Role is MobileJoystickRole.Move or MobileJoystickRole.Aim || !MobileExternalUiSystem.BlocksInventory(stick.Center));
+		return !(InventoryGameplayControls || ShowNpcControls)
+			|| (stick.ShowInInventory ?? DefaultInventoryStickVisibility(stick.Id));
 	}
 
 	private static bool IsControlVisibilityToggle(MobileControlButton button)
@@ -457,8 +451,6 @@ internal static partial class MobileJoystickInput
 		if (!Main.hasFocus) waitForMouseRelease = true;
 		MobileTouchInput.RefreshInputMode();
 		EnabledThisFrame = ShouldUseControls(config);
-		if (EnabledThisFrame) MobileControlAvoidance.Update();
-		else MobileControlAvoidance.Clear();
 		if (!Main.hasFocus) externalUiContacts.Clear();
 		MobileModKeybinds.BeginFrame();
 		MobileKeyboardBindings.BeginFrame();
@@ -477,11 +469,11 @@ internal static partial class MobileJoystickInput
 		radialContactsThisFrame.Clear();
 
 		if (!EnabledThisFrame) {
+			MobileResourceLayoutSystem.ResetBuffTouch();
 			buttonOwners.Clear();
 			heldWheelDirection = 0;
 			hotbarPress = null;
 			npcHudContacts.Clear();
-			SuppressReleasedAimMouse = false;
 			pendingAimTap = null;
 			InputReset?.Invoke();
 			ResetLauncherControls();
@@ -513,8 +505,9 @@ internal static partial class MobileJoystickInput
 		}
 		Layout = CreateLayout(config);
 		ReadTouchContacts(config);
+		bool buffTouch = MobileResourceLayoutSystem.ReadBuffTouches(Contacts);
 		CaptureButtons();
-		if (MobileInventorySystem.ReadHotbarDetailsContacts(Contacts)) {
+		if (MobileInventorySystem.ReadHotbarDetailsContacts(Contacts) || buffTouch) {
 			HasAnyControlTouch = true;
 			Main.mouseLeft = PlayerInput.Triggers.Current.MouseLeft = false;
 			PlayerInput.Triggers.JustPressed.MouseLeft = false;
@@ -568,17 +561,6 @@ internal static partial class MobileJoystickInput
 		UpdateFingerAssignments();
 		UpdateAnalogControls(config);
 		AttackJustPressed = AttackHeld && (!previousAttackHeld || attackFingerId != previousAttackFinger);
-		// The last aim finger can disappear before SDL releases its mirrored mouse button.
-		SuppressReleasedAimMouse = MobileTrackpad.EmulatesTouchMouse && !MobileTouchInput.UsingKeyboardMouse
-			&& PlayerInput.MouseInfo.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed
-			&& (SuppressReleasedAimMouse || previousAttackHeld && previousAttackFinger >= 0 && previousAttackFinger != attackFingerId);
-		if (SuppressReleasedAimMouse) {
-			Main.mouseLeft = false;
-			if (!MobileJoystickPlayer.KeyboardUseItemHeld()) {
-				PlayerInput.Triggers.Current.MouseLeft = false;
-				PlayerInput.Triggers.JustPressed.MouseLeft = false;
-			}
-		}
 		UpdateButtonActions();
 		if (MobileJoystickSystem.MobileHotbarDrawn && !Main.playerInventory && !Main.mapFullscreen && !Main.hideUI && !ControlsHidden) UpdateHotbarSelection(config);
 		else hotbarPress = null;

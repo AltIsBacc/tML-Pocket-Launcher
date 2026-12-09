@@ -111,7 +111,8 @@ private val settingDescriptions = mapOf(
     "GLES 离屏渲染优化（实验）" to "允许 GPU 跳过读取即将重绘的临时画面。下次启动游戏时生效。",
     "节省纹理内存（实验）" to "支持 ASTC 的设备可压缩游戏和模组纹理。首次启动可能较慢，贴图细节可能略有变化。重启游戏后生效。",
     "Vulkan 性能日志" to "每 120 帧记录上传量、跳过的空提交和等待耗时。下次启动游戏时生效。",
-    "内部渲染分辨率" to "降低分辨率可减轻绘制负担，画面会变软，视野也可能缩小。下次启动生效。",
+    "渲染模式" to RENDERER_GUIDE,
+    "内部渲染分辨率" to RESOLUTION_GUIDE,
     "游戏帧率上限" to "按实例保存，重启游戏后生效。",
     "解锁高刷新率" to "请求屏幕支持的最高刷新率",
     ".NET 内存回收" to "提高内存回收频率，减少游戏和模组的内存占用。回收更频繁时可能出现短暂停顿。",
@@ -728,6 +729,8 @@ private fun RuntimeSettings(ui: LauncherUi) {
     Spacer(Modifier.height(12.dp))
     SettingsPanel {
         SettingsHeading(ui.t("游戏与运行"))
+        Text(ui.t(MEMORY_GUIDE), Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SettingsRow(ui, "设备与内存信息", deviceSummary) {
             LauncherButton(onClick = {
                 val mobilePerfOn = ui.state.optJSONArray("patches").objects()
@@ -866,11 +869,17 @@ private fun RendererSettings(ui: LauncherUi) {
     val renderer = p.optString("rendererPlugin","native").takeIf { it in renderers } ?: "native"
     val isAngle = rendererOptions.any { it.optString("identity") == renderer && it.optString("backend") == "angle" }
     val customEnabled = p.optBoolean("customResolutionEnabled")
-    val savedCustomW = p.optInt("customResolutionWidth", 1920)
-        .takeIf { it in LauncherSettings.MIN_CUSTOM_RESOLUTION_WIDTH..LauncherSettings.MAX_CUSTOM_RESOLUTION_WIDTH } ?: 1920
-    val savedCustomH = p.optInt("customResolutionHeight", 1080)
-        .takeIf { it in LauncherSettings.MIN_CUSTOM_RESOLUTION_HEIGHT..LauncherSettings.MAX_CUSTOM_RESOLUTION_HEIGHT } ?: 1080
+    val savedCustomW = p.optInt("customResolutionWidth")
+        .takeIf { it in LauncherSettings.MIN_CUSTOM_RESOLUTION_WIDTH..LauncherSettings.MAX_CUSTOM_RESOLUTION_WIDTH }
+        ?: LauncherSettings.DEFAULT_CUSTOM_RESOLUTION_WIDTH
+    val savedCustomH = p.optInt("customResolutionHeight")
+        .takeIf { it in LauncherSettings.MIN_CUSTOM_RESOLUTION_HEIGHT..LauncherSettings.MAX_CUSTOM_RESOLUTION_HEIGHT }
+        ?: LauncherSettings.DEFAULT_CUSTOM_RESOLUTION_HEIGHT
+    val defaultWidth = LauncherSettings.DEFAULT_CUSTOM_RESOLUTION_WIDTH
+    val defaultHeight = LauncherSettings.DEFAULT_CUSTOM_RESOLUTION_HEIGHT
     val resolutionMode = when {
+        customEnabled && p.optInt("customResolutionWidth") == defaultWidth &&
+            p.optInt("customResolutionHeight") == defaultHeight -> "1600x720"
         customEnabled -> "custom"
         p.optBoolean("fixed1080p") -> "fixed"
         else -> p.optString("renderResolutionPercent", "100")
@@ -909,19 +918,33 @@ private fun RendererSettings(ui: LauncherUi) {
                 LauncherButton(onClick = { ui.action("renderDiagnostics.share") }) { Text(ui.t("导出报告")) }
             }
         }
-        Choice(ui,"内部渲染分辨率",resolutionMode,
-            linkedMapOf("100" to "原始分辨率（关闭）","fixed" to "2400 × 1080","75" to "75%","60" to "60%（受游戏最低分辨率限制）","custom" to "自定义分辨率")) {
-            if (it == "custom") {
-                draftWidth = savedCustomW.toString()
-                draftHeight = savedCustomH.toString()
-                editCustomResolution = true
-            } else {
-                val patch = params("fixed1080p" to (it == "fixed"), "customResolutionEnabled" to false)
-                if (it != "fixed") patch.put("renderResolutionPercent", it.toInt())
-                ui.action("settings.save", params("preferences" to patch))
+        Choice(ui, "内部渲染分辨率", resolutionMode, linkedMapOf(
+            "100" to "原始分辨率（关闭）",
+            "fixed" to "2400 × 1080",
+            "1600x720" to "$defaultWidth × $defaultHeight",
+            "75" to "75%",
+            "60" to "60%（受游戏最低分辨率限制）",
+            "custom" to "自定义分辨率",
+        )) {
+            when (it) {
+                "custom" -> {
+                    draftWidth = savedCustomW.toString()
+                    draftHeight = savedCustomH.toString()
+                    editCustomResolution = true
+                }
+                "1600x720" -> ui.action("settings.save", params("preferences" to params(
+                    "customResolutionEnabled" to true,
+                    "customResolutionWidth" to defaultWidth,
+                    "customResolutionHeight" to defaultHeight,
+                )))
+                else -> {
+                    val patch = params("fixed1080p" to (it == "fixed"), "customResolutionEnabled" to false)
+                    if (it != "fixed") patch.put("renderResolutionPercent", it.toInt())
+                    ui.action("settings.save", params("preferences" to patch))
+                }
             }
         }
-        if (customEnabled) {
+        if (resolutionMode == "custom") {
             SettingsRow(ui, "自定义分辨率", "${savedCustomW} × ${savedCustomH}") {
                 LauncherButton(onClick = {
                     draftWidth = savedCustomW.toString()

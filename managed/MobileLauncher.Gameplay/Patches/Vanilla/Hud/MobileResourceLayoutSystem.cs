@@ -12,7 +12,7 @@ using Terraria.ModLoader;
 namespace MobileJoystick;
 
 // Reserve space for the toolbar while keeping vanilla resource styles and overlays.
-public class MobileResourceLayoutSystem : MobileSystem
+public partial class MobileResourceLayoutSystem : MobileSystem
 {
 	private const float MeterScale = 1.10f * 1.20f * 1.20f;
 	private const int StarsPerRow = 2, StarColumnPitch = 32, ClassicStarPitch = 28;
@@ -93,7 +93,7 @@ public class MobileResourceLayoutSystem : MobileSystem
 		Rectangle bounds = Rectangle.Empty, topRow = Rectangle.Empty, down = Rectangle.Empty, up = Rectangle.Empty;
 		foreach (var button in MobileJoystickLayout.CreateControlsLayout(config, width, height).Buttons) {
 			if (!MobileJoystickLayout.IsToolbarButton(button) || button.Center.X < width * .5f || button.Center.Y >= height * .25f) continue;
-			var box = MobileControlAvoidance.Bounds(button);
+			var box = MobileControlGeometry.Bounds(button);
 			bounds = bounds.IsEmpty ? box : Rectangle.Union(bounds, box);
 			if (button.Action == MobileControlAction.MapAlphaDown) down = box;
 			else if (button.Action == MobileControlAction.MapAlphaUp) up = box;
@@ -788,7 +788,11 @@ public class MobileResourceLayoutSystem : MobileSystem
 			int width = PlayerInput.RealScreenWidth, height = PlayerInput.RealScreenHeight;
 			currentBuffGrid = BuffGrid(width, height);
 			float scale = RegionPixels(MobileInterfaceRegion.Buffs, width, height) / Main.UIScale;
-			using var _ = new PlacementScope(Place(MobileInterfaceRegion.Buffs, Vector2.Zero, scale));
+			var placement = Place(MobileInterfaceRegion.Buffs, Vector2.Zero, scale);
+			buffPlacement = placement;
+			buffDrawTick = Main.GameUpdateCount;
+			drawnBuffs.Clear();
+			using var _ = new PlacementScope(placement);
 			orig(self);
 		}
 		finally { drawingHudBuffs = false; }
@@ -801,6 +805,13 @@ public class MobileResourceLayoutSystem : MobileSystem
 			var (origin, columns) = currentBuffGrid;
 			x = origin.X + buffSlotOnPlayer % columns * BuffPitchX;
 			y = origin.Y + buffSlotOnPlayer / columns * BuffPitchY;
+			int type = Main.LocalPlayer.buffType[buffSlotOnPlayer];
+			var rect = new Rectangle(x, y, 32, 32);
+			drawnBuffs.Add((type, rect));
+			if (type == inspectedBuff && Environment.TickCount64 < inspectUntil) {
+				Main.spriteBatch.Draw(TextureAssets.MagicPixel.Value, new Rectangle(x, y + 32, 32, 2), Color.Gold);
+				drawBuffText = buffSlotOnPlayer;
+			}
 		}
 		return orig(drawBuffText, buffSlotOnPlayer, x, y);
 	}

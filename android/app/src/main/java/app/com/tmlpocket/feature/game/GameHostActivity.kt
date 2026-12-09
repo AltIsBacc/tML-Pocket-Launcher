@@ -101,8 +101,6 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     protected abstract fun showSdlIme(): Boolean
     protected abstract fun sdlHasFocus(): Boolean
     protected abstract fun clearSdlFocus()
-    protected abstract fun setSdlTouchMouse(enabled: Boolean)
-    protected abstract fun releaseSdlTouchMouse()
     protected abstract fun isSdlJoystick(device: Int): Boolean
     protected open fun sdlOnCreate(savedInstanceState: Bundle?) = super.onCreate(savedInstanceState)
     protected open fun sdlOnPause() = super.onPause()
@@ -382,11 +380,6 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         activityResumed && !startupVisible && !failed && overlay?.interactive != true &&
             (inlineName.active || sdlKeyboardShown() || shouldShowTextInput())
 
-    internal fun setTouchMouseEnabled(enabled: Boolean) {
-        setSdlTouchMouse(enabled)
-        NativeCoreClr.nativeSetTouchMouseEnabled(enabled)
-    }
-
     internal fun requestGameIme(request: Int) {
         if (request == 0) {
             if (gameImeRequested) {
@@ -562,7 +555,6 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         inlineName.close()
         activityResumed = false
         selectHardwareDevice(null)
-        releaseSdlTouchMouse()
         if (!sdlLoadFailed() && sdlHasFocus() && !hasWindowFocus()) {
             clearSdlFocus()
             if (bridgeAttached) AndroidBridge.postFocus(false)
@@ -591,7 +583,6 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         val keepFocusForIme = !hasFocus && shouldKeepFocusForTextInput()
         if (!hasFocus && !keepFocusForIme) {
             selectHardwareDevice(null)
-            releaseSdlTouchMouse()
         }
         sdlOnWindowFocusChanged(hasFocus)
         if (startupVisible) Log.i(TAG, "Startup window focus=$hasFocus alpha=${window.attributes.alpha} flags=0x${window.attributes.flags.toString(16)}")

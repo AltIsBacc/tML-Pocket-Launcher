@@ -889,6 +889,10 @@ UI: {
 	ItemNames: 物品名称
 	Join: 加入
 	Journey: 旅行
+	JourneyResearch: "研究"
+	JourneyDuplicate: "复制"
+	JourneyPowers: "旅途能力"
+	JourneyNoCopies: "完成物品研究后即可在这里复制。"
 	Joystick: 摇杆
 	JoystickRole: 摇杆类型
 	Jump: 跳跃

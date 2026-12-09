@@ -149,7 +149,6 @@ public partial class MobileJoystickSystem : MobileSystem
 	{
 		controlsDrawnInLayer = false;
 		MobileJoystickInput.DrawnCursor = null;
-		InputDeviceHud.BeginDraw();
 		MobileHotbarDrawn = false;
 		if (MobileWorldInteraction.CombatRight) {
 			// NPC chat and interactive projectiles also consume mouse clicks during drawing.
@@ -295,7 +294,6 @@ public partial class MobileJoystickSystem : MobileSystem
 		foreach (MobileControlButton layoutButton in layout.Buttons) {
 			var button = layoutButton;
 			if (inventoryOverlay ? !MobileJoystickInput.ShowOnInventoryOverlay(button) : !MobileJoystickInput.IsButtonAvailable(button)) continue;
-			InputDeviceHud.RecordButton(button);
 			var grapple = MobileJoystickInput.ActiveGrapple;
 			bool aimingHook = button.Action == MobileControlAction.Grapple && grapple.Active
 				&& grapple.Button.Id == button.Id && grapple.Button.Center == button.Center;

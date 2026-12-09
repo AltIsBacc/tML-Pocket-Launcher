@@ -142,10 +142,7 @@ internal static class MobileMouseButtons
 		var selectionPoint = MobileInventorySystem.SelectedRightPointer;
 		if (selectionPoint is { } point) PositionPointer(point);
 		active = heldControlButtons | InputDeviceHud.ApplyMouse() | (middle ? Buttons.Middle : Buttons.None) | (both ? Buttons.Left | Buttons.Right : Buttons.None);
-		// SDL can keep reporting its primary touch as a left click while another HUD finger remains.
-		maskTouchLeft = MobileWorldInteraction.MaskAimTouchMouse || MobileTrackpad.EmulatesTouchMouse && MobileJoystickInput.CanUseWorldItem
-			&& (MobileJoystickInput.HasAnyControlTouch || MobileJoystickInput.SuppressReleasedAimMouse || previous != Buttons.None)
-			&& !PlayerInput.Triggers.Current.MouseLeft;
+		maskTouchLeft = MobileWorldInteraction.MaskAimTouchMouse;
 		// World interaction already publishes the logical right-click edges, including repeats.
 		// Mirror the hold only in the mouse snapshots so those edges are not recomputed.
 		rightSnapshot = MobileWorldInteraction.RightControlHeld || selectionPoint.HasValue;

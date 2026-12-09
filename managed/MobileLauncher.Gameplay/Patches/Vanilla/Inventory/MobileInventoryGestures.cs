@@ -235,6 +235,7 @@ public partial class MobileInventorySystem
 
 	private void CancelInventoryGesture()
 	{
+		pendingOffer = null;
 		lastTappedSlot = null;
 		lastTappedItem = null;
 		selectedShopSlot = selectedShopNpc = -1;
@@ -570,6 +571,7 @@ public partial class MobileInventorySystem
 		Point point = pointer.ToPoint();
 		if (splitSource.HasValue && SplitPanel.Contains(point) || TrashPanelVisible && TrashPanelBounds.Contains(point)
 			|| MobileShop && layout.ShopArea.Contains(point)) return false;
+		if (dragAmount > 0) return SplitFitsTarget(source, slot);
 		return slot.Accepts(source.Item) && (slot.Item.IsAir || slot.Item.type == source.Item.type
 			|| !source.Locked && source.Accepts(slot.Item));
 	}
@@ -668,11 +670,19 @@ public partial class MobileInventorySystem
 		finally { preview.stack = savedStack; }
 	}
 
+	private static bool CanMergeItems(Item destination, Item source) =>
+		destination.type == source.type && destination.prefix == source.prefix && ItemLoader.CanStack(destination, source);
+
+	private static bool SplitFitsTarget(InventoryGestureSlot source, InventoryGestureSlot target) =>
+		!target.Locked && !source.SameSlot(target) && target.Accepts(source.Item)
+		&& (target.Item.IsAir || target.Item.stack < target.Item.maxStack && CanMergeItems(target.Item, source.Item));
+
 	private void CommitInventoryDrag(InventoryGestureSlot target)
 	{
 		var source = dragSource.Value;
 		if (source.SameSlot(target) || !Main.mouseItem.IsAir || Main.LocalPlayer.itemAnimation != 0 || Main.LocalPlayer.itemTime != 0) return;
 		if (!target.Accepts(source.Item)) return;
+		if (dragAmount > 0 && !SplitFitsTarget(source, target)) return;
 		// A swap also needs to fit back into its source equipment/ammo slot.
 		if (!target.Item.IsAir && target.Item.type != source.Item.type
 			&& (source.Locked || !source.Accepts(target.Item))) return;
@@ -683,7 +693,10 @@ public partial class MobileInventorySystem
 			Main.mouseX = Main.mouseY = -1;
 			Main.mouseLeft = Main.mouseLeftRelease = true;
 			Main.cursorOverride = 0;
-			if (dragAmount > 0) Main.mouseItem = ItemLoader.TransferWithLimit(source.Item, dragAmount);
+			if (dragAmount > 0) {
+				int capacity = target.Item.IsAir ? source.Item.maxStack : target.Item.maxStack - target.Item.stack;
+				Main.mouseItem = ItemLoader.TransferWithLimit(source.Item, Math.Min(capacity, dragAmount));
+			}
 			else ItemSlot.LeftClick(source.Items, source.Context, source.Index);
 			if (Main.mouseItem.IsAir) return;
 			ItemSlot.LeftClick(target.Items, target.Context, target.Index);

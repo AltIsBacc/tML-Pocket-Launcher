@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -20,14 +19,9 @@ internal static class InputDeviceHud
 	internal static bool MouseOpen { get; set; }
 	internal static Rectangle KeyboardBounds { get; private set; }
 	internal static Rectangle MouseBounds { get; private set; }
-	private static Rectangle keyboardShortcut, mouseShortcut, drawnKeyboard, drawnMouse;
 	internal static bool MouseVisible => MouseOpen && !MouseBounds.IsEmpty && Available;
-	internal static bool HasTargets => !keyboardShortcut.IsEmpty || !mouseShortcut.IsEmpty || KeyboardOpen || MouseOpen;
+	internal static bool HasTargets => KeyboardOpen || MouseOpen;
 	internal static bool Available => Main.hasFocus && !Main.dedServ && MobileJoystickConfig.Instance?.EnableMobileControls == true;
-	private static bool WorldLayout => !Main.gameMenu && !Main.hideUI && !Main.playerInventory &&
-		!Main.ingameOptionsWindow && !Main.inFancyUI && !Main.mapFullscreen && !Main.drawingPlayerChat &&
-		!Main.editChest && !Main.editSign && !MobileChatSystem.IsOpen && Main.LocalPlayer is { active: true, dead: false, talkNPC: < 0 } &&
-		!Main.hairWindow;
 
 	private readonly record struct Cap(Keys Key, string Label, float Units = 1f);
 	private static Cap K(Keys key, string label = null, float size = 1) => new(key, label ?? key.ToString(), size);
@@ -67,10 +61,6 @@ internal static class InputDeviceHud
 	private static readonly List<int> stale = new();
 	private static readonly HashSet<Keys> pressed = new();
 	private static readonly List<Keys> newKeys = new();
-	private static readonly Action<char> sendText = typeof(TextInputEXT)
-		.GetMethod("OnTextInput", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
-		.CreateDelegate<Action<char>>();
-	private static bool capsLock;
 	private static Vector2 motion;
 	private static Vector2? pointer;
 	private static int scroll;
@@ -92,7 +82,6 @@ internal static class InputDeviceHud
 		scroll = 0; middleClick = false; motion = default; pointer = null;
 		wheelReading = null; wheelFlashUntil = 0; CapturedThisSample = false;
 		KeyboardBounds = MouseBounds = Rectangle.Empty;
-		keyboardShortcut = mouseShortcut = Rectangle.Empty;
 	}
 
 	private static Rectangle Header(Rectangle panel) => new(panel.X, panel.Y, panel.Width, Math.Max(1, panel.Height / 7));
@@ -107,8 +96,7 @@ internal static class InputDeviceHud
 	internal static bool Hit(Vector2 normalized) {
 		if (!Available || !MobileJoystickConfig.Instance.EnableTouchInput) return false;
 		Point point = Pixel(normalized).ToPoint();
-		return keyboardShortcut.Contains(point) || mouseShortcut.Contains(point) ||
-			KeyboardOpen && KeyboardBounds.Contains(point) || MouseOpen && MouseBounds.Contains(point);
+		return KeyboardOpen && KeyboardBounds.Contains(point) || MouseOpen && MouseBounds.Contains(point);
 	}
 
 	internal static bool Consume(int id, TouchLocationState state, Vector2 normalized)
@@ -120,9 +108,7 @@ internal static class InputDeviceHud
 		if (!owned) {
 			contact.Last = p;
 			var point = p.ToPoint();
-			if (keyboardShortcut.Contains(point)) KeyboardOpen = !KeyboardOpen;
-			else if (mouseShortcut.Contains(point)) MouseOpen = !MouseOpen;
-			else if (KeyboardOpen && KeyboardBounds.Contains(point) && !(MouseOpen && MouseBounds.Contains(point))) {
+			if (KeyboardOpen && KeyboardBounds.Contains(point) && !(MouseOpen && MouseBounds.Contains(point))) {
 				if (Close(KeyboardBounds).Contains(point)) KeyboardOpen = false;
 				else if (Header(KeyboardBounds).Contains(point)) StartDrag(ref contact, Part.KeyboardTitle, KeyboardBounds, point);
 				else foreach (var cap in caps) if (cap.Box.Contains(point)) {
@@ -198,7 +184,7 @@ internal static class InputDeviceHud
 	internal static void FinishSample(HashSet<int> present)
 	{
 		pressed.Clear();
-		if (fingers.Count == 0) { newKeys.Clear(); return; }
+		if (fingers.Count == 0 && newKeys.Count == 0) return;
 		stale.Clear();
 		foreach (var (id, finger) in fingers) {
 			if (!present.Contains(id)) stale.Add(id);
@@ -206,29 +192,10 @@ internal static class InputDeviceHud
 		}
 		foreach (int id in stale) fingers.Remove(id);
 		if (newKeys.Count != 0) {
-			var state = MergeKeys(Main.keyState);
-			if (newKeys.Contains(Keys.CapsLock)) capsLock = !capsLock;
-			bool shift = state.IsKeyDown(Keys.LeftShift) || state.IsKeyDown(Keys.RightShift);
-			if (Available && KeyboardOpen && !state.IsKeyDown(Keys.LeftControl) && !state.IsKeyDown(Keys.RightControl)
-				&& !state.IsKeyDown(Keys.LeftAlt) && !state.IsKeyDown(Keys.RightAlt)) {
-				foreach (var key in newKeys) if (Character(key, shift, capsLock) is char ch) sendText(ch);
-			}
+			if (Available && KeyboardOpen)
+				MobileKeyboardBindings.SendTextPresses(newKeys, MergeKeys(Keyboard.GetState()));
 			newKeys.Clear();
 		}
-	}
-
-	private static char? Character(Keys key, bool shift, bool caps)
-	{
-		if (key is >= Keys.A and <= Keys.Z) return (char)((shift ^ caps ? 'A' : 'a') + (key - Keys.A));
-		if (key is >= Keys.D0 and <= Keys.D9) return (shift ? ")!@#$%^&*(" : "0123456789")[key - Keys.D0];
-		return key switch {
-			Keys.Space => ' ', Keys.Back => '\b', Keys.Enter => '\r', Keys.Tab => '\t',
-			Keys.OemTilde => shift ? '~' : (char)96, Keys.OemMinus => shift ? '_' : '-', Keys.OemPlus => shift ? '+' : '=',
-			Keys.OemOpenBrackets => shift ? '{' : '[', Keys.OemCloseBrackets => shift ? '}' : ']',
-			Keys.OemPipe => shift ? '|' : '\\', Keys.OemSemicolon => shift ? ':' : ';', Keys.OemQuotes => shift ? '"' : '\'',
-			Keys.OemComma => shift ? '<' : ',', Keys.OemPeriod => shift ? '>' : '.', Keys.OemQuestion => shift ? '?' : '/',
-			_ => null
-		};
 	}
 
 	internal static KeyboardState MergeKeys(KeyboardState physical)
@@ -292,66 +259,34 @@ internal static class InputDeviceHud
 		}
 	}
 
-	internal static void BeginDraw() => drawnKeyboard = drawnMouse = Rectangle.Empty;
-
-	internal static void RecordButton(MobileControlButton button)
-	{
-		if (button.Action == MobileControlAction.KeyboardPanel || button.Launcher?.String("keycode") == "ACTION_KeyboardPanel")
-			drawnKeyboard = MobileControlAvoidance.Bounds(button);
-		if (button.Action == MobileControlAction.MousePanel || button.Launcher?.String("keycode") == "ACTION_MousePanel")
-			drawnMouse = MobileControlAvoidance.Bounds(button);
-	}
-
 	internal static void Draw(SpriteBatch batch)
 	{
 		bool hadMouse = !MouseBounds.IsEmpty;
-		KeyboardBounds = MouseBounds = keyboardShortcut = mouseShortcut = Rectangle.Empty;
-		if (Available && FontAssets.MouseText?.IsLoaded == true) {
-			var layout = new MobileInventoryLayout(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight);
-			var safe = layout.SafeViewport;
-			viewport = safe;
-			bool world = WorldLayout;
-			if (world && (KeyboardOpen || MouseOpen)) PerformanceHudPlacement.Gather(layout);
-			else PerformanceHudPlacement.Clear();
-			int side = Math.Clamp((int)(Math.Min(safe.Width / 1280f, safe.Height / 610f) * 40), 1, Math.Max(1, safe.Height / 4));
-			int x = Math.Max(0, safe.Right - side - Math.Max(2, side / 6));
-			Rectangle Shortcut(Rectangle drawn, int y) => drawn.IsEmpty || MobileMenuSystem.DrawingEditorHud
-				? new Rectangle(x, y, side, side) : world ? Rectangle.Empty : drawn;
-			keyboardShortcut = Shortcut(drawnKeyboard, safe.Center.Y - side);
-			mouseShortcut = Shortcut(drawnMouse, safe.Center.Y + 2);
-			PerformanceHudPlacement.ReservePanel(keyboardShortcut);
-			PerformanceHudPlacement.ReservePanel(mouseShortcut);
-			batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
-				DepthStencilState.None, RasterizerState.CullCounterClockwise);
-			try {
-				if (KeyboardOpen) {
-					KeyboardBounds = Fit(safe, true);
-					if (!KeyboardBounds.IsEmpty) {
-						PerformanceHudPlacement.ReservePanel(KeyboardBounds);
+		KeyboardBounds = MouseBounds = Rectangle.Empty;
+		if (HasTargets && Available && FontAssets.MouseText?.IsLoaded == true) {
+			viewport = new MobileInventoryLayout(PlayerInput.RealScreenWidth, PlayerInput.RealScreenHeight).SafeViewport;
+			if (viewport.Width > 0 && viewport.Height > 0) {
+				batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp,
+					DepthStencilState.None, RasterizerState.CullCounterClockwise);
+				try {
+					if (KeyboardOpen) {
+						KeyboardBounds = PlacePanel(viewport, true);
 						LayoutKeys(KeyboardBounds);
 						DrawKeyboard(batch);
 					}
-				}
-				if (MouseOpen) {
-					MouseBounds = Fit(safe, false);
-					if (!MouseBounds.IsEmpty) DrawMouse(batch);
-				}
-				if (!keyboardShortcut.IsEmpty) DrawShortcut(batch, keyboardShortcut, MobileControlAction.KeyboardPanel, KeyboardOpen);
-				if (!mouseShortcut.IsEmpty) DrawShortcut(batch, mouseShortcut, MobileControlAction.MousePanel, MouseOpen);
-			} finally { batch.End(); }
+					if (MouseOpen) {
+						MouseBounds = PlacePanel(viewport, false);
+						DrawMouse(batch);
+					}
+				} finally { batch.End(); }
+			}
 		}
 		if (hadMouse != !MouseBounds.IsEmpty) MobileTouchInput.SyncCursorSwitch();
 	}
 
-	private static void DrawShortcut(SpriteBatch batch, Rectangle box, MobileControlAction action, bool open)
-	{
-		NativeControlTheme.DrawKeycap(batch, box, open ? HomeFace : Deck);
-		MobileControlArtwork.DrawActionIcon(batch, action, box.Center.ToVector2(), Math.Min(box.Width, box.Height) * .78f, open ? Accent : Ink);
-	}
-
 	private static float PanelUnit(Rectangle safe) => Math.Min(safe.Width / 1280f, safe.Height / 610f);
 
-	private static Rectangle Fit(Rectangle safe, bool keyboard)
+	private static Rectangle PlacePanel(Rectangle safe, bool keyboard)
 	{
 		float unit = PanelUnit(safe);
 		var title = keyboard ? Part.KeyboardTitle : Part.MouseTitle;
@@ -359,22 +294,13 @@ internal static class InputDeviceHud
 			if (finger.Part == title) return finger.DragBox;
 		var config = MobileJoystickConfig.Instance;
 		var saved = keyboard ? config.KeyboardPanelPlacement : config.MousePanelPlacement;
-		if (saved is { } pos && float.IsFinite(pos.X) && float.IsFinite(pos.Y) && float.IsFinite(pos.Scale)) {
-			float scale = Math.Clamp(pos.Scale, .54f, 1f);
-			int width = Math.Max(1, (int)MathF.Round(unit * (keyboard ? 565 : 119) * scale));
-			int height = Math.Max(1, (int)MathF.Round(unit * (keyboard ? 242 : 171) * scale));
-			return new Rectangle(safe.X + (int)MathF.Round(Math.Clamp(pos.X, 0f, 1f) * (safe.Width - width)),
-				safe.Y + (int)MathF.Round(Math.Clamp(pos.Y, 0f, 1f) * (safe.Height - height)), width, height);
-		}
-		for (int percent = 100; percent >= 55; percent -= 15) {
-			int w = Math.Max(1,(int)((keyboard ? 565 : 119) * unit * percent / 100));
-			int h = Math.Max(1,(int)((keyboard ? 242 : 171) * unit * percent / 100));
-			int x = keyboard ? safe.Center.X - w / 2 : safe.Right - w;
-			var box = new Rectangle(x, safe.Bottom - h, w, h);
-			var placed = PerformanceHudPlacement.Place(box, safe);
-			if (!placed.IsEmpty) return placed;
-		}
-		return Rectangle.Empty;
+		var placement = saved is { } pos && float.IsFinite(pos.X) && float.IsFinite(pos.Y) && float.IsFinite(pos.Scale)
+			? pos : new MobileJoystickConfig.PanelPlacement(keyboard ? .5f : 1f, 1f, 1f);
+		float scale = Math.Clamp(placement.Scale, .54f, 1f);
+		int width = Math.Max(1, (int)MathF.Round(unit * (keyboard ? 565 : 119) * scale));
+		int height = Math.Max(1, (int)MathF.Round(unit * (keyboard ? 242 : 171) * scale));
+		return new Rectangle(safe.X + (int)MathF.Round(Math.Clamp(placement.X, 0f, 1f) * (safe.Width - width)),
+			safe.Y + (int)MathF.Round(Math.Clamp(placement.Y, 0f, 1f) * (safe.Height - height)), width, height);
 	}
 
 	private static void Label(SpriteBatch batch, Rectangle box, string text, Color color, float size = .72f)

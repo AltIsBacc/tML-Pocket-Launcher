@@ -39,7 +39,7 @@ private val hits = listOf(
     SettingHit("性能与运行","启动参数","高级命令行启动参数","launch args arguments"),
     SettingHit("游戏渲染","渲染模式","OpenGL ES 3、SDL GPU Vulkan 或 MobileGlues 渲染插件","renderer fna3d sdl3 vulkan opengl gles mobileglues plugin"),
     SettingHit("游戏渲染","节省纹理内存（实验）","ASTC 纹理压缩以减少显存和内存占用","astc texture compression memory"),
-    SettingHit("游戏渲染","内部渲染分辨率","独立调节渲染分辨率（原始、2400×1080、75%、60%、自定义）","resolution 1080p scale custom"),
+    SettingHit("游戏渲染","内部渲染分辨率","独立调节渲染分辨率（原始、2400×1080、1600×720、75%、60%、自定义）","resolution 1600x720 720p 1080p scale custom"),
     SettingHit("游戏渲染","解锁高刷新率","请求屏幕支持的最高刷新率","refresh rate 90hz 120hz 120fps"),
     SettingHit("游戏渲染","游戏帧率上限","按实例保存，重启游戏后生效。","fps cap frame rate 60 120 unlimited"),
     SettingHit("游戏渲染","纹理备份存到磁盘（实验）","将纹理备份写入磁盘缓存以节省常驻内存","texture originals disk cache"),
@@ -89,7 +89,12 @@ internal fun SettingsWorkspace(ui:LauncherUi, content:@Composable (Boolean) -> U
                 categories.forEach { (name,icon) ->
                     val active=keyword.isEmpty() && ui.settingSection==name
                     val base=if(compact) Modifier else Modifier.fillMaxWidth()
-                    Row(base.then(if (name == "游戏渲染") Modifier.tutorialTarget(TutorialStep.Rendering) else Modifier).height(if(compact) 36.dp else 40.dp)
+                    val target = when (name) {
+                        "性能与运行" -> base.tutorialTarget(TutorialStep.Performance)
+                        "游戏渲染" -> base.tutorialTarget(TutorialStep.Rendering)
+                        else -> base
+                    }
+                    Row(target.height(if(compact) 36.dp else 40.dp)
                         .then(if(active) Modifier.background(colors.primaryContainer,shape).border(2.dp,colors.primary,shape)
                             else if(compact) Modifier.background(colors.surface,shape).border(1.dp,colors.outline,shape) else Modifier)
                         .clickable { query="";ui.settingSection=name }.padding(horizontal=10.dp),
@@ -173,6 +178,7 @@ internal fun PerformanceSettings(ui:LauncherUi) {
     SettingsPanel {
         SettingsHeading(ui.t("性能模式"))
         Column(Modifier.fillMaxWidth().padding(start=18.dp,end=18.dp,top=8.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text(ui.t(PERFORMANCE_GUIDE), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 profiles.chunked(columns).forEach { group ->
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
