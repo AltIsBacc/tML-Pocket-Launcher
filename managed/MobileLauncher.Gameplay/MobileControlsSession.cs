@@ -150,8 +150,8 @@ public sealed class MobileControlsSession : IDisposable
     {
         // PlayerInput has sampled hardware. Publish touch edges before mods poll them in PostUpdateInput.
         if (ready) {
-            Get<MobileAssignedKeybinds>().PostUpdateInput();
             Get<MobileJoystickSystem>().PostUpdateInput();
+            Get<MobileAssignedKeybinds>().PostUpdateInput();
         }
         next();
         if (ready) {
