@@ -63,7 +63,7 @@ bool checkDevice(PFN_vkGetInstanceProcAddr proc, const std::string& path) {
             }
         }
     }
-    destroy(instance, nullptr);
+    if (destroy) destroy(instance, nullptr);
     return found;
 }
 }
