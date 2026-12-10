@@ -100,6 +100,14 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     protected abstract fun hideSdlIme()
     protected abstract fun showSdlIme(): Boolean
     protected abstract fun sdlHasFocus(): Boolean
+    @Volatile private var modLoading = false
+    protected fun isModLoading() = modLoading && !failed && !userRequestedExit
+    protected abstract fun finishBackgroundLoad()
+
+    fun setModLoading(loading: Boolean) {
+        modLoading = loading
+        if (!loading) runOnUiThread { if (!modLoading && !isDestroyed) finishBackgroundLoad() }
+    }
     protected abstract fun clearSdlFocus()
     protected abstract fun isSdlJoystick(device: Int): Boolean
     protected open fun sdlOnCreate(savedInstanceState: Bundle?) = super.onCreate(savedInstanceState)
@@ -643,7 +651,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
                 params.preferredRefreshRate = best.refreshRate
                 window.attributes = params
             }
-            val surface = sdlSurface()?.holder?.surface ?: return
+            val surface = org.libsdl.app.SDLActivity.getNativeSurface() ?: return
             val compatibility = if (GameRuntime.isHyperOs())
                 android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
             else
