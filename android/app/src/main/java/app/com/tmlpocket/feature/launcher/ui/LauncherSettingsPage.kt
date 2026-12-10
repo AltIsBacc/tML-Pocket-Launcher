@@ -52,8 +52,7 @@ import org.json.JSONObject
 internal const val projectSite = "https://github.com/FireworkSky/tML-Pocket-Launcher"
 
 @Composable
-internal fun SettingsPage(page: String, ui: LauncherUi, scrollWithRail: Boolean = false) {
-    val section = ui.settingSection
+internal fun SettingsPage(page: String, ui: LauncherUi, scrollWithRail: Boolean = false, section: String = ui.settingSection) {
     if (page == "settings" && section == "游戏补丁") {
         LibraryPage("patches",ui)
         return
