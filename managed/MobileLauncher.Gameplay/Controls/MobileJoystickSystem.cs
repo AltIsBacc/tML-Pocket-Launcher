@@ -33,6 +33,7 @@ public partial class MobileJoystickSystem : MobileSystem
 		On_Main.DrawCursor += DrawNativeCursor;
 		On_Main.DrawThickCursor += DrawNativeCursorBorder;
 		On_Main.Draw += DrawTitleCursor;
+		On_Main.DrawInterface += ClearSynthesizedMouseBeforeInterface;
 		On_Player.QuickGrapple += MobileJoystickInput.AimNativeGrapple;
 		On_Player.LookForTileInteractions += MobileWorldInteraction.LookForInteractions;
 		IL_Player.ItemCheck_ManageRightClickFeatures += MobileWorldInteraction.AllowCombatAlternateUse;
@@ -56,6 +57,7 @@ public partial class MobileJoystickSystem : MobileSystem
 			On_Main.DrawCursor -= DrawNativeCursor;
 			On_Main.DrawThickCursor -= DrawNativeCursorBorder;
 			On_Main.Draw -= DrawTitleCursor;
+			On_Main.DrawInterface -= ClearSynthesizedMouseBeforeInterface;
 		}
 		if (!Main.dedServ) On_Player.QuickGrapple -= MobileJoystickInput.AimNativeGrapple;
 		if (!Main.dedServ) On_Player.LookForTileInteractions -= MobileWorldInteraction.LookForInteractions;
@@ -97,6 +99,12 @@ public partial class MobileJoystickSystem : MobileSystem
 		MobileModKeybinds.Apply();
 		MobileDashInput.ApplyHorizontalTriggers();
 		if (MobileJoystickInput.EnabledThisFrame) MobileMouseButtons.RememberPointer();
+	}
+
+	private static void ClearSynthesizedMouseBeforeInterface(On_Main.orig_DrawInterface orig, Main self, GameTime gameTime)
+	{
+		MobileJoystickInput.ClearSynthesizedWorldMouseLeft();
+		orig(self, gameTime);
 	}
 
 	private static void ApplyItemCheckInput(On_Player.orig_ItemCheck orig, Player player)
