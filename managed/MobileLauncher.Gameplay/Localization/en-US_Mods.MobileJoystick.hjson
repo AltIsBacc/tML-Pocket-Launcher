@@ -651,7 +651,7 @@ UI: {
 	Advanced: Advanced
 	Aim: Aim
 	AimAndUse: Aim and use
-	AimByCategory: By category
+	AimByCategory: By category (separate place button)
 	MouseLeftClick: Left click
 	MouseRightClick: Right click
 	MouseMiddleClick: Middle mouse button
@@ -740,6 +740,7 @@ UI: {
 	CursorOpacity: Cursor opacity
 	CursorSaturation: Cursor saturation
 	CursorSensitivity: Cursor sensitivity
+	CrosshairSensitivity: Crosshair sensitivity
 	PinchZoom: Pinch to zoom
 	Custom: Custom
 	CustomFirst: Custom 1
@@ -929,6 +930,10 @@ UI: {
 	ModUI: Mod UI
 	HideLayoutToolbar: Hide toolbar
 	ShowLayoutToolbar: Show toolbar
+	OverhaulBrutal: Brutal World
+	OverhaulAsura: Asura
+	OverhaulGodSmith: Godsmith
+	OverhaulQuestBook: Quest Book
 	CalamityDifficulty: Calamity · Difficulty
 	CalamityFlightBar: Calamity · Flight Time
 	CalamitySummon: Calamity · Exo Mech Summoning
@@ -946,6 +951,15 @@ UI: {
 	PerformanceDisplay: Performance display
 	KeyboardPanel: Keyboard panel
 	MousePanel: Mouse panel
+	MousePanelSize: Mouse size
+	KeyboardPanelSize: Keyboard size
+	KeyboardPanelOpacity: Keyboard opacity
+	MousePanelOpacity: Mouse opacity
+	KeyboardPanelColor: Keyboard color
+	MousePanelColor: Mouse color
+	PanelColorBlack: Black
+	PanelColorRgb: RGB
+	PanelColorTransparent: Transparent
 	PerformanceHudDetail: Performance display detail
 	HudMinimal: Minimal
 	HudStandard: Standard
@@ -1166,7 +1180,8 @@ UI: {
 	SmartDoors: Smart doors
 	SmartInteract: Smart Interact
 	Softcore: Softcore
-	Sort: Sort
+	Sort: Sort inventory
+	Stack: Stack
 	SortContainer: Sort container
 	Sound: Sound
 	SplitStack: Split stack

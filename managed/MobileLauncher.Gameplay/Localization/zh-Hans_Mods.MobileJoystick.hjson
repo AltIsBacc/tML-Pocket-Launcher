@@ -651,7 +651,7 @@ UI: {
 	Advanced: 高级
 	Aim: 瞄准
 	AimAndUse: 瞄准并使用
-	AimByCategory: 按类别
+	AimByCategory: 按类别（独立放置键）
 	MouseLeftClick: 左键
 	MouseRightClick: 右键
 	MouseMiddleClick: 鼠标中键
@@ -740,6 +740,7 @@ UI: {
 	CursorOpacity: 光标不透明度
 	CursorSaturation: 光标饱和度
 	CursorSensitivity: 光标灵敏度
+	CrosshairSensitivity: 十字准星灵敏度
 	PinchZoom: 双指缩放
 	Custom: 自定义
 	CustomFirst: 自定义 1
@@ -907,7 +908,7 @@ UI: {
 	Local: 本地
 	Lock: 锁定
 	LockCalamityMeters: 锁定灾厄状态条位置
-	LootAll: 全部取出
+	LootAll: 全部拿走
 	Low: 低
 	Map: 地图
 	MapStyle: 地图样式
@@ -929,6 +930,10 @@ UI: {
 	ModUI: 模组 UI
 	HideLayoutToolbar: 收起工具栏
 	ShowLayoutToolbar: 展开工具栏
+	OverhaulBrutal: 残酷世界
+	OverhaulAsura: 修罗地狱
+	OverhaulGodSmith: 神工开物
+	OverhaulQuestBook: 任务书
 	CalamityDifficulty: 灾厄 · 难度切换
 	CalamityFlightBar: 灾厄 · 剩余飞行
 	CalamitySummon: 灾厄 · 星流巨械召唤
@@ -946,6 +951,15 @@ UI: {
 	PerformanceDisplay: 性能显示
 	KeyboardPanel: 键盘面板
 	MousePanel: 鼠标面板
+	MousePanelSize: 鼠标大小
+	KeyboardPanelSize: 键盘大小
+	KeyboardPanelOpacity: 键盘透明度
+	MousePanelOpacity: 鼠标透明度
+	KeyboardPanelColor: 键盘颜色
+	MousePanelColor: 鼠标颜色
+	PanelColorBlack: 黑色
+	PanelColorRgb: RGB
+	PanelColorTransparent: 透明
 	PerformanceHudDetail: 性能显示详细程度
 	HudMinimal: 精简
 	HudStandard: 标准
@@ -1126,7 +1140,7 @@ UI: {
 	Rename: 重命名
 	ResetRegion: 重置区域
 	ResolutionClickToCycle: 分辨率（点击切换）
-	Restock: 补充物品
+	Restock: 补货
 	Resume: 回到游戏
 	CursorThickness: 光标粗细
 	ReticleSize: 光圈大小
@@ -1166,7 +1180,8 @@ UI: {
 	SmartDoors: 自动开门
 	SmartInteract: 智能交互
 	Softcore: 软核
-	Sort: 排序
+	Sort: 整理背包
+	Stack: 堆叠
 	SortContainer: 整理容器
 	Sound: 音效
 	SplitStack: 拆分物品

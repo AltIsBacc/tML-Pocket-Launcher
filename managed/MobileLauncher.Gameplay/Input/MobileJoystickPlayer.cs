@@ -68,17 +68,17 @@ public class MobileJoystickPlayer
 			player.mouseInterface = false;
 			Main.blockMouse = false;
 		}
-		if (MobileJoystickInput.AttackHeld && canUseWorldItem) {
+		if (MobileJoystickInput.StickAiming && canUseWorldItem) {
 			ApplyTouchAim();
 		}
 
 		if (canUseWorldItem && MobileJoystickInput.ItemUseControlHeld) {
-			// Release the UI latch once per press. ItemCheck owns automatic reuse while held.
+			// An alternate swing can consume the primary press while its animation is still running.
+			// Re-arm a held melee attack when the weapon is ready, without interrupting either animation.
+			player.delayUseItem = false;
 			if (MobileJoystickInput.AttackJustPressed || MobileJoystickInput.WasActionPressed(MobileControlAction.UseItem)
-				|| MobileJoystickInput.WasActionPressed(MobileControlAction.SwapUseInteract)) {
-				player.delayUseItem = false;
-				player.releaseUseItem = true;
-			}
+				|| MobileJoystickInput.WasActionPressed(MobileControlAction.SwapUseInteract)
+				|| ReadyForHeldMelee(player)) player.releaseUseItem = true;
 			ApplyTouchAim();
 			player.controlUseItem = true;
 			player.mouseInterface = false;
@@ -116,6 +116,11 @@ public class MobileJoystickPlayer
 			Main.blockMouse = false;
 		}
 	}
+
+	internal static bool ReadyForHeldMelee(Player player) => !MobileWorldInteraction.UsesRightTrigger
+		&& player.itemAnimation == 0 && player.itemTime == 0 && player.reuseDelay == 0
+		&& player.HeldItem is { IsAir: false, channel: false, consumable: false, damage: > 0 } item
+		&& item.CountsAsClass(DamageClass.Melee);
 
 	private static void ApplyMoveStick(Player player)
 	{
@@ -163,6 +168,7 @@ public class MobileJoystickPlayer
 
 	internal static Vector2 GetTouchAimPointer()
 	{
+		if (MobileJoystickInput.GrappleOwnsCursor) return MobileJoystickInput.GrappleCursor;
 		if (MobileJoystickInput.HasInteractAim) return MobileJoystickInput.InteractAimPosition;
 		if (MobileJoystickInput.AimOnlyWorld) return MobileJoystickInput.AimOnlyCursor;
 		Player player = Main.LocalPlayer;
