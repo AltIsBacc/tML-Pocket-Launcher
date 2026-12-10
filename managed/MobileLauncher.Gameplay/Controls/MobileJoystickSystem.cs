@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Graphics;
 using Terraria;
 using Terraria.GameInput;
 using Terraria.GameContent;
@@ -523,8 +524,15 @@ public partial class MobileJoystickSystem : MobileSystem
 		MobileItemDrawing.DrawIcon(item, ItemSlot.Context.InventoryItem, spriteBatch, center, slot.Width / 52f * .9f, 32f, Color.White);
 
 		if (item.stack > 1) {
-			Terraria.UI.Chat.ChatManager.DrawColorCodedStringWithShadow(spriteBatch, FontAssets.ItemStack.Value, FormatStack(item.stack),
-				new Vector2(slot.X + 3f * scale, slot.Bottom - 15f * scale), Color.White, 0f, Vector2.Zero, new Vector2(.72f * scale));
+			var font = FontAssets.ItemStack.Value;
+			string stackText = FormatStack(item.stack);
+			Vector2 pos = new(slot.X + 3f * scale, slot.Bottom - 15f * scale);
+			Vector2 textScale = new(.72f * scale);
+			Color shadow = Color.Black;
+			Vector2[] dirs = Terraria.UI.Chat.ChatManager.ShadowDirections;
+			for (int i = 0; i < dirs.Length; i++)
+				spriteBatch.DrawString(font, stackText, pos + dirs[i] * 2f, shadow, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
+			spriteBatch.DrawString(font, stackText, pos, Color.White, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
 		}
 	}
 
