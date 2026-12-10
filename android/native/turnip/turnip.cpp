@@ -7,6 +7,8 @@
 #include <SDL3/SDL_hints.h>
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -135,11 +137,40 @@ bool checkDevice(PFN_vkGetInstanceProcAddr proc, const std::string& path) {
     if (destroy) destroy(instance, nullptr);
     return found;
 }
+VKAPI_ATTR VkResult VKAPI_CALL createInstanceWrapper(
+    const VkInstanceCreateInfo* pCreateInfo,
+    const VkAllocationCallbacks* pAllocator,
+    VkInstance* pInstance) {
+    auto realCreate = reinterpret_cast<PFN_vkCreateInstance>(
+        turnipProc ? turnipProc(nullptr, "vkCreateInstance") : nullptr);
+    if (!realCreate) return VK_ERROR_INITIALIZATION_FAILED;
+    if (!pCreateInfo) return realCreate(pCreateInfo, pAllocator, pInstance);
+
+    VkInstanceCreateInfo patchedInfo = *pCreateInfo;
+    VkApplicationInfo patchedApp{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    if (pCreateInfo->pApplicationInfo) {
+        patchedApp = *pCreateInfo->pApplicationInfo;
+    }
+    // SDL3 GPU requests Vulkan 1.0; Android 17 WSI calls Vulkan 1.1 vkGetPhysicalDeviceImageFormatProperties2
+    // without a KHR fallback, which is NULL in a 1.0 instance dispatch table.
+    if (patchedApp.apiVersion < VK_API_VERSION_1_1) {
+        __android_log_print(ANDROID_LOG_INFO, tag,
+            "Upgrading Vulkan instance apiVersion 0x%x -> 1.1 for Android WSI compatibility",
+            patchedApp.apiVersion);
+        patchedApp.apiVersion = VK_API_VERSION_1_1;
+        patchedInfo.pApplicationInfo = &patchedApp;
+        return realCreate(&patchedInfo, pAllocator, pInstance);
+    }
+    return realCreate(pCreateInfo, pAllocator, pInstance);
+}
 }
 
 extern "C" __attribute__((visibility("default"))) VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL
 vkGetInstanceProcAddr(VkInstance instance, const char* name) {
     if (!turnipProc) return nullptr;
+    if (!instance && name && std::strcmp(name, "vkCreateInstance") == 0) {
+        return reinterpret_cast<PFN_vkVoidFunction>(createInstanceWrapper);
+    }
     PFN_vkVoidFunction fn = turnipProc(instance, name);
     if (!fn || !name || !isDxvkActive()) return fn;
     if (std::strcmp(name, "vkGetDeviceProcAddr") == 0) {
@@ -162,7 +193,12 @@ vkGetInstanceProcAddr(VkInstance instance, const char* name) {
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_app_com_tmlpocket_feature_renderers_TurnipDriver_prepare(JNIEnv* env, jobject, jstring nativeDir, jstring driverDir, jstring libraryName) {
+Java_app_com_tmlpocket_feature_renderers_TurnipDriver_prepare(
+    JNIEnv* env,
+    jobject,
+    jstring nativeDir,
+    jstring driverDir,
+    jstring libraryName) {
     const char* libs = env->GetStringUTFChars(nativeDir, nullptr);
     if (!libs) return false;
     const std::string libDirectory(libs);
@@ -171,17 +207,23 @@ Java_app_com_tmlpocket_feature_renderers_TurnipDriver_prepare(JNIEnv* env, jobje
     if (!staged) return false;
     const std::string driverDirectory(staged);
     env->ReleaseStringUTFChars(driverDir, staged);
-    const char* name = env->GetStringUTFChars(libraryName, nullptr);
-    if (!name) return false;
-    const std::string driverName(name);
-    env->ReleaseStringUTFChars(libraryName, name);
+    const char* sonameRaw = env->GetStringUTFChars(libraryName, nullptr);
+    if (!sonameRaw) return false;
+    const std::string soname(sonameRaw);
+    env->ReleaseStringUTFChars(libraryName, sonameRaw);
+    if (soname.empty() || soname.find('/') != std::string::npos || soname.find("..") != std::string::npos) {
+        return false;
+    }
     if (!turnipLoader) {
+        const std::string driverPath = (!driverDirectory.empty() && driverDirectory.back() == '/')
+            ? (driverDirectory + soname)
+            : (driverDirectory + "/" + soname);
         void* handle = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL, ADRENOTOOLS_DRIVER_CUSTOM,
             driverDirectory.c_str(), libDirectory.c_str(), driverDirectory.c_str(),
-            driverName.c_str(), nullptr, nullptr);
+            soname.c_str(), nullptr, nullptr);
         if (!handle) return false;
         auto proc = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(handle, "vkGetInstanceProcAddr"));
-        if (!proc || !checkDevice(proc, driverDirectory + driverName)) {
+        if (!proc || !checkDevice(proc, driverPath)) {
             dlclose(handle);
             return false;
         }
@@ -190,4 +232,18 @@ Java_app_com_tmlpocket_feature_renderers_TurnipDriver_prepare(JNIEnv* env, jobje
     }
     return SDL_SetHintWithPriority(SDL_HINT_VULKAN_LIBRARY,
         (libDirectory + "/libtml_turnip.so").c_str(), SDL_HINT_OVERRIDE);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_app_com_tmlpocket_feature_renderers_TurnipDriver_setTurbo(JNIEnv*, jobject, jboolean enabled) {
+    const bool enable = enabled != JNI_FALSE;
+    const int kgslFd = open("/dev/kgsl-3d0", O_RDWR);
+    if (kgslFd < 0) {
+        __android_log_print(ANDROID_LOG_INFO, tag, "GPU turbo (%s) skipped: /dev/kgsl-3d0 unavailable", enable ? "on" : "off");
+        return JNI_FALSE;
+    }
+    close(kgslFd);
+    adrenotools_set_turbo(enable);
+    __android_log_print(ANDROID_LOG_INFO, tag, "GPU turbo set to %s", enable ? "on" : "off");
+    return JNI_TRUE;
 }

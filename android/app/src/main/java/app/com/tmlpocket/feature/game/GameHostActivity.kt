@@ -574,6 +574,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             AndroidBridge.onActivityPaused(this)
             AndroidBridge.postLifecycle(true)
         }
+        app.com.tmlpocket.feature.renderers.TurnipDriver.onActivityPaused()
         DiscordPresence.hide()
         sdlOnPause()
     }
@@ -583,6 +584,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         sdlOnResume()
         viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         enterImmersiveMode()
+        app.com.tmlpocket.feature.renderers.TurnipDriver.onActivityResumed()
         if (bridgeAttached) {
             AndroidBridge.onActivityResumed(this)
             AndroidBridge.postLifecycle(false)
@@ -774,6 +776,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             AndroidBridge.detach(this)
         }
         viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        app.com.tmlpocket.feature.renderers.TurnipDriver.onActivityDestroyed()
         sdlOnDestroy()
         // CoreCLR and SDL cannot be initialized twice in this process.
         DiscordPresence.stop {
