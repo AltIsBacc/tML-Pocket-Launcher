@@ -387,6 +387,42 @@ object GameRuntime {
         check(NativeCoreClr.nativeSetEnv(name, value) == 0) { "runtime: failed to set $name" }
     }
 
+    private fun unsetEnvironment(name: String) {
+        runCatching { Os.unsetenv(name) }
+    }
+
+    private fun clearTurnipEnvironment() {
+        for (name in listOf(
+            "MESA_SHADER_CACHE_DIR",
+            "MESA_SHADER_CACHE_DISABLE",
+            "MESA_SHADER_CACHE_MAX_SIZE",
+            "MESA_DISK_CACHE_SINGLE_FILE",
+            "MESA_DISK_CACHE_DATABASE",
+            "TU_DEBUG",
+        )) {
+            unsetEnvironment(name)
+        }
+    }
+
+    private fun clearPluginFallbackEnvironment() {
+        clearTurnipEnvironment()
+        for (name in listOf(
+            "DXVK_DXGI_PATH",
+            "DXVK_D3D11_PATH",
+            "TML_VULKAN_GLES_FALLBACK",
+            "SDL_GPU_DRIVER",
+            "FNA3D_OPENGL_DRIVER",
+            "FNA3D_OPENGL_LIBRARY",
+            "FNA3D_OPENGL_FORCE_CORE_PROFILE",
+            "RALCORE_NATIVEDIR",
+            "LIBGL_ES",
+            "MOBILEGL_BACKEND_TYPE",
+            "MG_DIR_PATH",
+        )) {
+            unsetEnvironment(name)
+        }
+    }
+
     private val xiaomiBrands = setOf("xiaomi", "redmi", "poco")
     private fun isXiaomi() = Build.MANUFACTURER.trim().lowercase() in xiaomiBrands ||
         Build.BRAND.trim().lowercase() in xiaomiBrands
@@ -434,13 +470,20 @@ object GameRuntime {
         Log.i(TAG, "Xiaomi CoreCLR startup profile enabled (store=$forStore, model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT}, managed thread stack=1 MiB)")
     }
 
-    private fun enableTurnip(context: Context, preferences: org.json.JSONObject, dxvk: Boolean): Boolean {
+    private fun enableTurnip(
+        context: Context,
+        preferences: org.json.JSONObject,
+        selectedDriver: String,
+        dxvk: Boolean,
+    ): Boolean {
         val options = System.getenv("TU_DEBUG").orEmpty().split(',').filterTo(linkedSetOf()) { it.isNotBlank() }
         // Preserve the Adreno DXVK tiled-frame workaround alongside the sysmem option.
         if (dxvk) options.add("noubwc")
         if (preferences.optBoolean("turnipSysmem")) options.add("sysmem")
         if (options.isNotEmpty()) setEnvironment("TU_DEBUG", options.joinToString(","))
-        return TurnipDriver.enable(context, preferences.getString("vulkanDriver"))
+        val enabled = TurnipDriver.enable(context, selectedDriver)
+        if (!enabled) clearTurnipEnvironment()
+        return enabled
     }
 
     private fun applyRendererSelection(context: Context, preferences: org.json.JSONObject, diagnose: Boolean): Boolean {
@@ -448,13 +491,14 @@ object GameRuntime {
         if (identity == "native") {
             return true
         }
+        val selectedDriver = preferences.optString("vulkanDriver", "system")
         if (identity == RendererSelection.VULKAN) {
-            if (preferences.optString("vulkanDriver", "system") != "system") {
-                if (enableTurnip(context, preferences, dxvk = false)) {
+            if (selectedDriver != "system") {
+                if (enableTurnip(context, preferences, selectedDriver, dxvk = false)) {
                     // Swappy resolves device functions from Android's system Vulkan loader.
                     setEnvironment("TML_PERF_SWAPPY", "0")
-                    Log.i(TAG, "Vulkan driver: ${preferences.optString("vulkanDriver")} (SDL presentation)")
-                } else Log.w(TAG, "Selected Vulkan driver unavailable; requesting system Vulkan")
+                    Log.i(TAG, "Vulkan driver: $selectedDriver (SDL presentation)")
+                } else Log.w(TAG, "Vulkan driver '$selectedDriver' unavailable; requesting system Vulkan")
             }
             setEnvironment("FNA3D_FORCE_DRIVER", "Vulkan")
             setEnvironment("SDL_GPU_DRIVER", "vulkan")
@@ -471,22 +515,30 @@ object GameRuntime {
                 RendererPluginRepository.processAbis(),
             )
             val staged = repository.stage(identity)
+            RendererLaunchEnvironment.forRenderer(staged).forEach { (name, value) ->
+                setEnvironment(name, value)
+            }
             if (staged.backend == RendererBackend.DXVK) {
-                // Load in SONAME dependency order from the verified staging directory.
+                if (selectedDriver != "system") {
+                    if (enableTurnip(context, preferences, selectedDriver, dxvk = true)) {
+                        setEnvironment("TML_PERF_SWAPPY", "0")
+                    }
+                }
+                // Load in SONAME dependency order from the verified staging directory
+                // after renderer environment variables and custom Vulkan loader are configured.
                 for (library in staged.backend.requiredLibraries) {
                     System.load(File(staged.libraryDirectory, library).absolutePath)
                 }
-                if (preferences.optString("vulkanDriver", "system") != "system") {
-                    if (enableTurnip(context, preferences, dxvk = true)) setEnvironment("TML_PERF_SWAPPY", "0")
-                }
-            }
-            RendererLaunchEnvironment.forRenderer(staged).forEach { (name, value) ->
-                setEnvironment(name, value)
             }
             Log.i(TAG, "Using renderer plugin $identity from ${staged.libraryDirectory.absolutePath}")
             return staged.backend == RendererBackend.ANGLE
         } catch (failure: Throwable) {
             Log.e(TAG, "Renderer plugin $identity unavailable; using native OpenGL ES 3", failure)
+            clearPluginFallbackEnvironment()
+            setEnvironment("FNA3D_FORCE_DRIVER", "OpenGL")
+            setEnvironment("FNA3D_OPENGL_FORCE_ES3", "1")
+            setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
+            setEnvironment("TML_PERF_SWAPPY", "1")
             AndroidBridge.setStartupStatus(
                 "使用系统渲染器",
                 "所选渲染器不可用，已回退到 OpenGL ES 3：${failure.message ?: "未知错误"}",
