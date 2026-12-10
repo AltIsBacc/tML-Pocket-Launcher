@@ -1071,6 +1071,23 @@ UI: {
 	NoCompatibleModUI: 无兼容的模组 UI
 	NoMatchingRecipes: 暂无可制作物品
 	NoModKeybindsAreLoaded: 当前没有已加载的模组按键
+	ChooseHostMethod: "选择开服方式"
+	LaunchServer: "开启服务器"
+	DedicatedMethod: "PC 版独立服务器"
+	DedicatedProcess: "手机另开服务进程，单独加载世界和模组，占用更多内存。"
+	DedicatedMods: "使用标准 tModLoader 服务端，适合大型模组整合包。"
+	IntegratedMethod: "移动版轻量开服（实验性）"
+	IntegratedProcess: "房主与服务器共用一个世界，内存占用较低，部分模组可能异常。"
+	IntegratedExit: "房主退出世界就会关服，结束联机时请保存并退出。"
+	IntegratedUnavailable: "当前版本或模组组合无法使用内置轻量开服。"
+	HostClientCompatibility: "两种方式均需兼容的 tModLoader 客户端和联机模组。"
+	AddServer: "添加服务器"
+	ServerAddress: "地址"
+	EnterServerAddress: "输入 IP 地址或主机名"
+	TrustServerMessage: "请只添加你信任的 tModLoader 服务器。"
+	TrustServerQuestion: "要添加这台服务器吗？"
+	Always: "总是允许"
+	CannotResolveServer: "无法解析服务器地址。"
 	NoSavedSessionsTapAdd: 暂无已保存会话，点击“添加”
 	NoValue: 无价值
 	None: 无

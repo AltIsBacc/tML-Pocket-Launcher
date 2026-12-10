@@ -631,8 +631,8 @@ object AndroidBridge {
     fun postImeComposition(text: String) = post(kind = EVENT_IME_COMPOSITION, text = text)
 
     @JvmStatic
-    fun postImeVisibility(visible: Boolean, userDismissal: Boolean) =
-        post(kind = EVENT_IME_VISIBILITY, action = if (userDismissal) 1 else 0, focused = visible)
+    fun postImeVisibility(visible: Boolean, userDismissal: Boolean, coveredFraction: Float) =
+        post(kind = EVENT_IME_VISIBILITY, action = if (userDismissal) 1 else 0, focused = visible, y = coveredFraction)
 
     @JvmStatic
     fun hasPermission(permission: String): Boolean {

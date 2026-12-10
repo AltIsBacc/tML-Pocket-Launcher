@@ -156,6 +156,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     private var gameIme = GameIme.IDLE
     private val gameImeRequested get() = gameIme == GameIme.REQUESTED || gameIme == GameIme.MANUAL
     private var lastGameImeVisible: Boolean? = null
+    private var lastImeCoverage = 0f
     private var highRefreshRateEnabled: Boolean? = null
     private var cachedGameFrameRateCap: Int? = null
     private val editorRejoin = object : BroadcastReceiver() {
@@ -311,8 +312,9 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         queueEditor(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.decorView.setOnApplyWindowInsetsListener { view, insets ->
-                if (canUseGameIme()) observeGameIme(insets.isVisible(WindowInsets.Type.ime()))
-                overlay?.updateKeyboardInset(insets.getInsets(WindowInsets.Type.ime()).bottom)
+                val bottom = insets.getInsets(WindowInsets.Type.ime()).bottom
+                observeGameIme(insets.isVisible(WindowInsets.Type.ime()), keyboardTop = view.rootView.height - bottom)
+                overlay?.updateKeyboardInset(bottom)
                 view.onApplyWindowInsets(insets)
             }
             window.decorView.requestApplyInsets()
@@ -320,10 +322,12 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             val frame = Rect()
             window.decorView.viewTreeObserver.addOnGlobalLayoutListener {
                 val current = overlay
-                if (current != null && current.showingTextPrompt) {
-                    current.getWindowVisibleDisplayFrame(frame)
-                    current.updateKeyboardInset((current.rootView.height - frame.bottom).coerceAtLeast(0))
-                }
+                window.decorView.getWindowVisibleDisplayFrame(frame)
+                val bottom = (window.decorView.rootView.height - frame.bottom).coerceAtLeast(0)
+                if (current?.showingTextPrompt == true) current.updateKeyboardInset(bottom)
+                // Older Android reports the keyboard through the visible window frame.
+                val visible = bottom > 100 * resources.displayMetrics.density
+                if (gameImeRequested || lastGameImeVisible == true) observeGameIme(visible, keyboardTop = frame.bottom)
             }
         }
     }
@@ -405,10 +409,17 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         if (!showSdlIme()) gameIme = GameIme.IDLE
     }
 
-    private fun observeGameIme(visible: Boolean, back: Boolean = false) {
+    private fun observeGameIme(visible: Boolean, back: Boolean = false, keyboardTop: Int = 0) {
+        val surface = sdlSurface()
+        val coverage = if (visible && surface != null && surface.height > 0) {
+            val location = IntArray(2)
+            surface.getLocationInWindow(location)
+            ((surface.height + location[1] - keyboardTop).toFloat() / surface.height).coerceIn(0f, 1f)
+        } else 0f
         val dismissed = !visible && gameImeRequested &&
             (back || (lastGameImeVisible == true && sdlEditorFocused()))
-        if (visible == lastGameImeVisible && !dismissed) return
+        if (visible == lastGameImeVisible && coverage == lastImeCoverage && !dismissed) return
+        lastImeCoverage = coverage
         lastGameImeVisible = visible
         if (dismissed) {
             gameIme = GameIme.DISMISSED
@@ -417,7 +428,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             // Release SDL's dummy editor even if the managed code never sends Disable.
             hideSdlIme()
         }
-        AndroidBridge.postImeVisibility(visible, dismissed)
+        AndroidBridge.postImeVisibility(visible, dismissed, coverage)
     }
 
     fun onGameEditorDone() {
