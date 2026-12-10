@@ -60,6 +60,7 @@ val prepareLauncherAssets by tasks.registering(Exec::class) {
         if (arm32) args("-Arm32")
     } else {
         commandLine("python3", "../scripts/build/prepare-launcher-linux.py", "prepare-launcher")
+        if (arm32) args("--arm32")
     }
 }
 
