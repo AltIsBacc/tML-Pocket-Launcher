@@ -549,6 +549,28 @@ internal class LauncherController(private val context: Context) {
                 emit()
                 return
             }
+            "turnip.delete" -> {
+                reply(runCatching {
+                    check(!busy) { "已有任务正在执行，请等待或取消" }
+                    val key = params.getString("key")
+                    TurnipDriver.clearCrashFallback(context, key)
+                    val deleted = ImportedVulkanDrivers(context).delete(key)
+                    if (deleted && currentPreferences().optString("vulkanDriver") == key) {
+                        preferencesVersion.incrementAndGet()
+                        try {
+                            settings.save(JSONObject().put("vulkanDriver", "system")).also { cachedPreferences = it }
+                        } finally {
+                            preferencesVersion.incrementAndGet()
+                        }
+                    }
+                    data.put("customVulkanDrivers", JSONArray(ImportedVulkanDrivers(context).list().map { driver ->
+                        JSONObject().put("id", driver.id).put("name", driver.name)
+                    }))
+                    deleted
+                })
+                emit()
+                return
+            }
             "retry" -> {
                 val action = retry
                 if (action == null) reply(Result.failure(IllegalStateException("没有可重试的任务")))
@@ -1202,7 +1224,16 @@ internal class LauncherController(private val context: Context) {
                             }
                         }
                         "texture" -> app.com.tmlpocket.feature.mods.DownloadedTextures(gameStorage.userData()).importZip(file)
-                        "vulkan-driver" -> ImportedVulkanDrivers(context).install(file, cancelled)
+                        "vulkan-driver" -> {
+                            val imported = ImportedVulkanDrivers(context).install(file, cancelled)
+                            TurnipDriver.clearCrashFallback(context, imported.id)
+                            preferencesVersion.incrementAndGet()
+                            try {
+                                settings.save(JSONObject().put("vulkanDriver", imported.id)).also { cachedPreferences = it }
+                            } finally {
+                                preferencesVersion.incrementAndGet()
+                            }
+                        }
                         "mod" -> mods.importFile(file)
                         "patch" -> {
                             val filename = if (uri.scheme == "file") File(requireNotNull(uri.path)).name else

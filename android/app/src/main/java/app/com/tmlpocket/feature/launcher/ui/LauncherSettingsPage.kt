@@ -900,14 +900,25 @@ private fun RendererSettings(ui: LauncherUi) {
             if (compatible) ui.state.optJSONArray("customVulkanDrivers").objects().forEach {
                 drivers[it.getString("id")] = it.getString("name")
             }
-            Choice(ui, "Vulkan 驱动", p.optString("vulkanDriver", "system").takeIf { it in drivers } ?: "system", drivers) {
+            val selectedDriver = p.optString("vulkanDriver", "system").takeIf { it in drivers } ?: "system"
+            Choice(ui, "Vulkan 驱动", selectedDriver, drivers) {
                 ui.save("vulkanDriver", it)
             }
+            if (compatible && selectedDriver != "system")
+                SettingToggle(ui, "turnipSysmem", "Turnip 系统内存渲染（实验）")
             if (compatible) SettingsRow(ui, "自定义 Vulkan 驱动") {
-                LibraryImportButton(ui, "vulkan-driver", "导入驱动 ZIP")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LibraryImportButton(ui, "vulkan-driver", "导入驱动 ZIP")
+                    if (selectedDriver != "system" && selectedDriver != "turnip") {
+                        SettingAction(ui, "删除") {
+                            ui.run {
+                                ui.request("turnip.delete", params("key" to selectedDriver))
+                                ui.notify("已删除自定义驱动。")
+                            }
+                        }
+                    }
+                }
             }
-            if (compatible && p.optString("vulkanDriver") == "turnip")
-                SettingToggle(ui,"turnipSysmem","Turnip 系统内存渲染（实验）")
             if (renderer == "vulkan") SettingToggle(ui,"vulkanDiagnostics","Vulkan 性能日志")
         }
         Toggle(ui, "仅诊断下次游戏启动", ui.state.optBoolean("renderDiagnosticsArmed")) {

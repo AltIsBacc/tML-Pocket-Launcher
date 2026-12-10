@@ -139,6 +139,7 @@ object GameRuntime {
         setEnvironment("TML_GPU_HIGH_CLOCK", if (preferences.optBoolean("gpuHighClock")) "1" else "0")
         setEnvironment("TML_PERF_ADPF", if (adpfEnabled) "1" else "0")
         setEnvironment("TML_PERF_SWAPPY", if (swappyEnabled) "1" else "0")
+        setEnvironment("TML_PERF_SWAPPY_VK", "1")
         val fasterModLoading = preferences.optBoolean("modLoadFastPath", true)
         setEnvironment("TML_FAST_MOD_LOAD", if (fasterModLoading) "1" else "0")
         setEnvironment("TML_PERF_MOD_LOAD", if (fasterModLoading) "1" else "0")
@@ -208,7 +209,7 @@ object GameRuntime {
         setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
         // A renderer can fall back to GLES after selection. The driver checks ES3 support.
         setEnvironment("TML_RENDER_DIAGNOSTICS", if (diagnose) "1" else "0")
-        val supportsAstc = applyRendererSelection(context, preferences, diagnose)
+        val supportsAstc = applyRendererSelection(context, preferences, performanceProfile, diagnose)
         val glesDiscardTargets = supportsAstc && preferences.optBoolean("glesDiscardTargets", true)
         setEnvironment("TML_GLES_DISCARD_TARGETS", if (glesDiscardTargets) "1" else "0")
         setEnvironment("TML_GLES_DISCARD_DEPTH", if (supportsAstc) "1" else "0")
@@ -410,13 +411,19 @@ object GameRuntime {
         for (name in listOf(
             "DXVK_DXGI_PATH",
             "DXVK_D3D11_PATH",
+            "DXVK_CONFIG",
+            "DXVK_LOG_LEVEL",
+            "DXVK_LOG_PATH",
             "TML_VULKAN_GLES_FALLBACK",
             "SDL_GPU_DRIVER",
             "FNA3D_OPENGL_DRIVER",
             "FNA3D_OPENGL_LIBRARY",
             "FNA3D_OPENGL_FORCE_CORE_PROFILE",
+            "FNA3D_OPENGL_USE_MAP_BUFFER_RANGE",
             "RALCORE_NATIVEDIR",
             "LIBGL_ES",
+            "LIBGL_NOERROR",
+            "LIBGL_PSA_FOLDER",
             "MOBILEGL_BACKEND_TYPE",
             "MG_DIR_PATH",
         )) {
@@ -471,12 +478,23 @@ object GameRuntime {
         Log.i(TAG, "Xiaomi CoreCLR startup profile enabled (store=$forStore, model=${Build.MODEL}, SDK=${Build.VERSION.SDK_INT}, managed thread stack=1 MiB)")
     }
 
+    private fun configureTurnipEnvironment(context: Context, driverId: String) {
+        val safeId = driverId.ifBlank { "turnip" }.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val shaderCache = File(File(context.cacheDir, "turnip-shader-cache"), safeId)
+        if (shaderCache.isDirectory || shaderCache.mkdirs()) {
+            setEnvironment("MESA_SHADER_CACHE_DIR", shaderCache.absolutePath)
+            setEnvironment("MESA_DISK_CACHE_SINGLE_FILE", "1")
+            setEnvironment("MESA_SHADER_CACHE_MAX_SIZE", "256M")
+        }
+    }
+
     private fun enableTurnip(
         context: Context,
         preferences: org.json.JSONObject,
         selectedDriver: String,
         dxvk: Boolean,
     ): Boolean {
+        configureTurnipEnvironment(context, selectedDriver)
         val options = System.getenv("TU_DEBUG").orEmpty().split(',').filterTo(linkedSetOf()) { it.isNotBlank() }
         // Preserve the Adreno DXVK tiled-frame workaround alongside the sysmem option.
         if (dxvk) options.add("noubwc")
@@ -487,18 +505,28 @@ object GameRuntime {
         return enabled
     }
 
-    private fun applyRendererSelection(context: Context, preferences: org.json.JSONObject, diagnose: Boolean): Boolean {
+    private fun applyRendererSelection(
+        context: Context,
+        preferences: org.json.JSONObject,
+        performanceProfile: String,
+        diagnose: Boolean,
+    ): Boolean {
         val identity = preferences.optString("rendererPlugin", "native")
         if (identity == "native") {
             return true
         }
         val selectedDriver = preferences.optString("vulkanDriver", "system")
+        // adrenotools_set_turbo uses KGSL_PROP_PWRCTRL (distinct from gpu_clock_pin's PWR_CONSTRAINT).
+        val wantTurbo = preferences.optBoolean("gpuHighClock") ||
+            performanceProfile == "high" || performanceProfile == "max"
         if (identity == RendererSelection.VULKAN) {
             if (selectedDriver != "system") {
                 if (enableTurnip(context, preferences, selectedDriver, dxvk = false)) {
-                    // Swappy resolves device functions from Android's system Vulkan loader.
-                    setEnvironment("TML_PERF_SWAPPY", "0")
-                    Log.i(TAG, "Vulkan driver: $selectedDriver (SDL presentation)")
+                    // SwappyVk resolves device functions from Android's system Vulkan loader.
+                    // Disable SwappyVk only so a runtime fallback to GLES3 still preserves SwappyGL.
+                    setEnvironment("TML_PERF_SWAPPY_VK", "0")
+                    if (wantTurbo) TurnipDriver.setGpuTurbo(true)
+                    Log.i(TAG, "Vulkan driver: $selectedDriver (shaderCache=foz, gpuTurbo=$wantTurbo, SDL presentation)")
                 } else Log.w(TAG, "Vulkan driver '$selectedDriver' unavailable; requesting system Vulkan")
             }
             setEnvironment("FNA3D_FORCE_DRIVER", "Vulkan")
@@ -516,14 +544,16 @@ object GameRuntime {
                 RendererPluginRepository.processAbis(),
             )
             val staged = repository.stage(identity)
-            RendererLaunchEnvironment.forRenderer(staged).forEach { (name, value) ->
+            RendererLaunchEnvironment.forRenderer(staged, cacheRoot = context.cacheDir, diagnostics = diagnose).forEach { (name, value) ->
                 setEnvironment(name, value)
             }
             if (staged.backend == RendererBackend.DXVK) {
                 if (selectedDriver != "system") {
                     if (enableTurnip(context, preferences, selectedDriver, dxvk = true)) {
-                        setEnvironment("TML_PERF_SWAPPY", "0")
-                    }
+                        setEnvironment("TML_PERF_SWAPPY_VK", "0")
+                        if (wantTurbo) TurnipDriver.setGpuTurbo(true)
+                        Log.i(TAG, "DXVK Vulkan driver: $selectedDriver (shaderCache=foz, gpuTurbo=$wantTurbo)")
+                    } else Log.w(TAG, "DXVK Vulkan driver '$selectedDriver' unavailable; requesting system Vulkan")
                 }
                 // Load in SONAME dependency order from the verified staging directory
                 // after renderer environment variables and custom Vulkan loader are configured.
@@ -539,7 +569,7 @@ object GameRuntime {
             setEnvironment("FNA3D_FORCE_DRIVER", "OpenGL")
             setEnvironment("FNA3D_OPENGL_FORCE_ES3", "1")
             setEnvironment("FNA3D_MOJOSHADER_PROFILE", "glsles3")
-            setEnvironment("TML_PERF_SWAPPY", "1")
+            setEnvironment("TML_PERF_SWAPPY_VK", "1")
             AndroidBridge.setStartupStatus(
                 "使用系统渲染器",
                 "所选渲染器不可用，已回退到 OpenGL ES 3：${failure.message ?: "未知错误"}",
