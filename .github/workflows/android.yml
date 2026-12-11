@@ -17,6 +17,10 @@ env:
   TML_VERSION: v2026.09.3.1
   TML_SHA256: 5aaed81b245044286c3ade200f8bac9162ef932ee8ff11a31e05da49a186c07b
   CMAKE_VERSION: 3.28.3
+  # CMake reads the launchers from the environment, so the Gradle build needs no changes.
+  SCCACHE_GHA_ENABLED: 'true'
+  CMAKE_C_COMPILER_LAUNCHER: sccache
+  CMAKE_CXX_COMPILER_LAUNCHER: sccache
 
 jobs:
   build:
@@ -38,6 +42,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
+      # Caches the wrapper distribution, dependencies and build cache. Only main writes to it.
+      - uses: gradle/actions/setup-gradle@v6
+
+      - uses: mozilla-actions/sccache-action@v0.0.11
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -73,7 +82,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: .\gradlew.bat :app:assembleDebug --console=plain --no-daemon
+        run: .\gradlew.bat :app:assembleDebug --build-cache --console=plain --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
