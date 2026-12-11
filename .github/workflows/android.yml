@@ -35,9 +35,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Fetch native and patch submodules
-        run: git submodule update --init --recursive external/SDL external/FNA3D external/FAudio external/tML-Pocket-Patches
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -45,6 +42,11 @@ jobs:
 
       # Caches the wrapper distribution, dependencies and build cache. Only main writes to it.
       - uses: gradle/actions/setup-gradle@v6
+
+      # Fetched after setup-gradle: it validates every wrapper JAR in the workspace, and SDL ships
+      # an unrecognized one that this build never runs.
+      - name: Fetch native and patch submodules
+        run: git submodule update --init --recursive external/SDL external/FNA3D external/FAudio external/tML-Pocket-Patches
 
       - uses: mozilla-actions/sccache-action@v0.0.11
 
