@@ -22,20 +22,26 @@ object TurnipDriver {
     @Volatile private var turboRequested = false
     @Volatile private var activeMarker: File? = null
 
-    // The custom loader is currently enabled on 4 KiB page-size devices.
+    // The custom loader is currently enabled on 4 KiB page-size devices. It works with any GPU
+    // vendor, so imported drivers (such as PanVK on Mali) only need this.
     val compatible: Boolean by lazy {
         Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a" &&
-            Os.sysconf(OsConstants._SC_PAGESIZE) == 4096L && runCatching {
-                val knownRenderer = EngineEffectsConfig.cachedGpuRenderer
-                if (knownRenderer.isNotEmpty()) {
-                    knownRenderer.contains("Adreno", ignoreCase = true)
-                } else {
-                    // Leave SDL's render thread and Compose's EGL context untouched.
-                    val probe = FutureTask { isAdreno() }
-                    Thread(probe, "Turnip GPU check").start()
-                    probe.get()
-                }
-            }.getOrDefault(false)
+            Os.sysconf(OsConstants._SC_PAGESIZE) == 4096L
+    }
+
+    // The bundled Turnip driver only drives Adreno GPUs.
+    val bundledSupported: Boolean by lazy {
+        compatible && runCatching {
+            val knownRenderer = EngineEffectsConfig.cachedGpuRenderer
+            if (knownRenderer.isNotEmpty()) {
+                knownRenderer.contains("Adreno", ignoreCase = true)
+            } else {
+                // Leave SDL's render thread and Compose's EGL context untouched.
+                val probe = FutureTask { isAdreno() }
+                Thread(probe, "Turnip GPU check").start()
+                probe.get()
+            }
+        }.getOrDefault(false)
     }
 
     private fun isAdreno(): Boolean {
@@ -107,7 +113,7 @@ object TurnipDriver {
     }
 
     fun enable(context: Context, id: String): Boolean {
-        if (!compatible || id == "system") return false
+        if (!compatible || id == "system" || (id == "turnip" && !bundledSupported)) return false
         val imported = if (id == "turnip") null else ImportedVulkanDrivers(context).find(id) ?: return false
         val dir = imported?.library?.parentFile ?: File(context.codeCacheDir, DRIVER_TAG)
         val pending = pendingMarker(context, id)
@@ -134,6 +140,8 @@ object TurnipDriver {
             Os.setenv("MESA_SHADER_CACHE_DISABLE", "false", false)
             Os.setenv("MESA_DISK_CACHE_SINGLE_FILE", "1", false)
             Os.setenv("MESA_SHADER_CACHE_DIR", cacheDir.absolutePath, false)
+            // PanVK refuses to start on GPUs Mesa has not marked conformant without this.
+            if (imported != null) Os.setenv("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER", "1", false)
             System.loadLibrary("tml_turnip")
             pending.parentFile?.mkdirs()
             runCatching { pending.writeText(token) }

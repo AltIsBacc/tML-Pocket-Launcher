@@ -1458,6 +1458,7 @@ internal class LauncherController(private val context: Context) {
             .put("net11Installed", net11Installed)
             .put("modDevelopmentInstalled", modDevelopment.installed)
             .put("customVulkanSupported", TurnipDriver.compatible)
+            .put("bundledTurnipSupported", TurnipDriver.bundledSupported)
             .put("customVulkanDrivers", JSONArray(ImportedVulkanDrivers(context).list().map { driver ->
                 JSONObject().put("id", driver.id).put("name", driver.name)
             }))

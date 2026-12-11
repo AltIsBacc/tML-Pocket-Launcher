@@ -114,7 +114,7 @@ bool checkDevice(PFN_vkGetInstanceProcAddr proc, const std::string& path) {
     VkInstance instance{};
     const VkResult result = create(&info, nullptr, &instance);
     if (result != VK_SUCCESS) {
-        __android_log_print(ANDROID_LOG_WARN, tag, "Turnip surface instance unavailable (%d)", result);
+        __android_log_print(ANDROID_LOG_WARN, tag, "Custom driver surface instance unavailable (%d)", result);
         return false;
     }
     auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(proc(instance, "vkEnumeratePhysicalDevices"));
@@ -129,8 +129,9 @@ bool checkDevice(PFN_vkGetInstanceProcAddr proc, const std::string& path) {
                 VkPhysicalDeviceProperties gpu{};
                 properties(devices[i], &gpu);
                 __android_log_print(ANDROID_LOG_INFO, tag, "Driver reports %s (vendor %#x)", gpu.deviceName, gpu.vendorID);
-                // The SDK can return the system driver when a custom driver fails.
-                if (gpu.vendorID == 0x5143 && libraryLoaded(path)) found = true;
+                // The loader can return the system driver when a custom driver fails, so
+                // require the requested library to be the one loaded, whatever the GPU vendor.
+                if (libraryLoaded(path)) found = true;
             }
         }
     }

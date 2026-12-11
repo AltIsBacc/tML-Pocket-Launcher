@@ -401,6 +401,7 @@ object GameRuntime {
             "MESA_DISK_CACHE_SINGLE_FILE",
             "MESA_DISK_CACHE_DATABASE",
             "TU_DEBUG",
+            "PAN_I_WANT_A_BROKEN_VULKAN_DRIVER",
         )) {
             unsetEnvironment(name)
         }

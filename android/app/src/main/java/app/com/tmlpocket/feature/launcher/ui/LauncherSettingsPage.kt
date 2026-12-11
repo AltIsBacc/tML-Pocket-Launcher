@@ -894,8 +894,9 @@ private fun RendererSettings(ui: LauncherUi) {
         val dxvk = rendererOptions.any { it.optString("identity") == renderer && it.optString("backend") == "dxvk" }
         if (renderer == "vulkan" || dxvk) {
             val compatible = ui.state.optBoolean("customVulkanSupported")
+            val turnipSupported = ui.state.optBoolean("bundledTurnipSupported")
             val drivers = linkedMapOf("system" to "系统驱动（默认）")
-            if (compatible) drivers["turnip"] = "Turnip（实验性，仅兼容 Adreno）"
+            if (turnipSupported) drivers["turnip"] = "Turnip（实验性，仅兼容 Adreno）"
             if (compatible) ui.state.optJSONArray("customVulkanDrivers").objects().forEach {
                 drivers[it.getString("id")] = it.getString("name")
             }
@@ -903,7 +904,7 @@ private fun RendererSettings(ui: LauncherUi) {
             Choice(ui, "Vulkan 驱动", selectedDriver, drivers) {
                 ui.save("vulkanDriver", it)
             }
-            if (compatible && selectedDriver != "system")
+            if (turnipSupported && selectedDriver != "system")
                 SettingToggle(ui, "turnipSysmem", "Turnip 系统内存渲染（实验）")
             if (compatible) SettingsRow(ui, "自定义 Vulkan 驱动") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
