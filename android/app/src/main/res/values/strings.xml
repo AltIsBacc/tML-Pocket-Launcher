@@ -37,6 +37,7 @@
     <string name="webview_update_detail">Update Android System WebView to use the launcher, then reopen it.</string>
     <string name="share">Share</string>
     <string name="game_tools">Game tools</string>
+    <string name="game_tools_back_hint">Press Back to show or hide the floating button</string>
     <string name="game_tools_tuck">Tuck to screen edge</string>
     <string name="game_tools_restore">Show floating game tools</string>
     <string name="game_tools_keyboard">Open keyboard</string>

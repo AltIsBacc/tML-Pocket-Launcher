@@ -38,6 +38,7 @@
     <string name="mobile_art_unsupported">已安装的 Terraria 缺少受支持的手机版资源。请确认基础 APK 和所需分包均已安装。</string>
     <string name="mobile_art_unavailable">触控资源缺失或不完整。请在“游戏”页重新选择 Android 版。</string>
     <string name="game_tools">游戏工具</string>
+    <string name="game_tools_back_hint">手机返回键切换悬浮球显隐</string>
     <string name="game_tools_tuck">收起到屏幕边缘</string>
     <string name="game_tools_restore">展开悬浮球</string>
     <string name="game_tools_keyboard">弹出键盘</string>

@@ -150,14 +150,6 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     private var pngSelection: CompletableFuture<Uri?>? = null
     private var activityResumed = false
     internal val gameToolsPreferences by lazy { getSharedPreferences("game-tools", Context.MODE_PRIVATE) }
-    private var autoShowGameKeyboard = true
-    internal val isAutoShowGameKeyboardEnabled: Boolean get() = autoShowGameKeyboard
-
-    internal fun setAutoShowGameKeyboardEnabled(enabled: Boolean) {
-        autoShowGameKeyboard = enabled
-        gameToolsPreferences.edit().putBoolean("autoShowKeyboard", enabled).apply()
-        if (!enabled && gameIme == GameIme.REQUESTED) requestGameIme(0)
-    }
 
     // UI-thread state. A managed Disable can be an acknowledgement of a user dismissal.
     private enum class GameIme { IDLE, REQUESTED, MANUAL, DISMISSED }
@@ -232,7 +224,8 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             })
             requestHighRefresh()
         }
-        autoShowGameKeyboard = gameToolsPreferences.getBoolean("autoShowKeyboard", true)
+        // Existing installations can still have the two retired switches.
+        gameToolsPreferences.edit().remove("autoShowKeyboard").remove("hideFpsInInventory").apply()
         toolsOverlay = GameToolsOverlay(this).also { addContentView(it, ViewGroup.LayoutParams(-1, -1)) }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val density = resources.displayMetrics.density
@@ -405,7 +398,6 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         // field click or the dedicated keyboard command may present the soft IME.
         val manual = request == IME_REQUEST_MANUAL
         if (!manual && request != IME_REQUEST_FIELD_CLICK) return
-        if (!manual && !autoShowGameKeyboard) return
         if (!canUseGameIme(manual)) return
         if (gameImeRequested) {
             if (manual) gameIme = GameIme.MANUAL
@@ -445,11 +437,11 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         if (gameImeRequested) requestGameIme(0)
     }
 
-    fun onSoftKeyboardBack() {
-        // On Android 9 and 10 the fullscreen SDL window has no IME visibility insets.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && shouldShowTextInput()) {
-            observeGameIme(false, back = true)
-        }
+    fun onSoftKeyboardBack(): Boolean {
+        // Fullscreen SDL has no IME visibility insets on Android 9 and 10.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || !shouldShowTextInput()) return false
+        observeGameIme(false, back = true)
+        return true
     }
 
     fun updateStartupStatus(detail: String, progressPercent: Int) {
@@ -703,8 +695,12 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     private fun handleGameBack() {
         if (inlineName.active) { inlineName.close(); return }
         if (overlay?.handleBack() == true) return
-        if (toolsOverlay?.closeMenu() == true) return
-        if (bridgeAttached && !startupVisible) AndroidBridge.postBack()
+        if (!bridgeAttached || startupVisible || failed) return
+        if (gameImeRequested) {
+            observeGameIme(false, back = true)
+            return
+        }
+        toolsOverlay?.toggleVisibility()
     }
 
     override fun onRequestPermissionsResult(
