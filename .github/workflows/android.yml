@@ -18,7 +18,7 @@ env:
   TML_SHA256: 5aaed81b245044286c3ade200f8bac9162ef932ee8ff11a31e05da49a186c07b
   CMAKE_VERSION: 3.28.3
   # CMake reads the launchers from the environment, so the Gradle build needs no changes.
-  SCCACHE_GHA_ENABLED: 'true'
+  SCCACHE_CACHE_SIZE: 2G
   CMAKE_C_COMPILER_LAUNCHER: sccache
   CMAKE_CXX_COMPILER_LAUNCHER: sccache
 
@@ -49,6 +49,16 @@ jobs:
         run: git submodule update --init --recursive external/SDL external/FNA3D external/FAudio external/tML-Pocket-Patches
 
       - uses: mozilla-actions/sccache-action@v0.0.11
+
+      # One archive for all objects: uploading each object separately drops many of the writes.
+      - name: Set the sccache directory
+        run: '"SCCACHE_DIR=$env:RUNNER_TEMP\sccache" >> $env:GITHUB_ENV'
+
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: sccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: sccache-${{ runner.os }}-
 
       - uses: actions/setup-dotnet@v4
         with:
