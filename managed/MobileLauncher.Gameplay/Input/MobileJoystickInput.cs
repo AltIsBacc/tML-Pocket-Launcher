@@ -319,10 +319,17 @@ internal static partial class MobileJoystickInput
 
 	public static bool IsActionDown(MobileControlAction action) => CurrentActions.Contains(action);
 	internal static bool ItemUseControlHeld => MobileWorldInteraction.LeftControlHeld;
+	internal static bool HasHeldOnlyMouseItem => !Main.mouseItem.IsAir
+		&& !Main.playerInventory
+		&& Main.myPlayer >= 0 && Main.myPlayer < Main.maxPlayers
+		&& Main.LocalPlayer is { selectedItem: 58 } p
+		&& ReferenceEquals(Main.mouseItem, p.inventory[58])
+		&& Main.mouseItem.ModItem != null;
+	internal static bool MouseItemBlocksWorld => !Main.mouseItem.IsAir && !HasHeldOnlyMouseItem;
 	internal static bool CanUseWorldItem => EnabledThisFrame && !Main.mapFullscreen && !Main.ingameOptionsWindow
 		&& !Main.inFancyUI && !MobileChatSystem.IsOpen && !Main.drawingPlayerChat
-		&& (!ShowNpcControls || Main.mouseItem.IsAir)
-		&& (Main.playerInventory ? (InventoryGameplayControls || ShowNpcControls) && MobileInventorySystem.AllowsWorldItem : Main.mouseItem.IsAir);
+		&& (!ShowNpcControls || !MouseItemBlocksWorld)
+		&& (Main.playerInventory ? (InventoryGameplayControls || ShowNpcControls) && MobileInventorySystem.AllowsWorldItem : !MouseItemBlocksWorld);
 
 	public static bool WasActionPressed(MobileControlAction action) => PressedActions.Contains(action);
 
@@ -339,6 +346,7 @@ internal static partial class MobileJoystickInput
 		lastStickAimDirection = Vector2.Zero;
 		precisionAimFinger = gridFinger = int.MinValue;
 		gameplayUseWasDown = false;
+		synthesizedWorldMouseLeft = false;
 		heldWheelDirection = 0;
 		MobileMouseButtons.Reset();
 		MobileDashInput.Reset();
@@ -1213,20 +1221,46 @@ internal static partial class MobileJoystickInput
 		return false;
 	}
 
+    private static bool synthesizedWorldMouseLeft;
+
+    internal static void ClearSynthesizedWorldMouseLeft()
+    {
+        if (!synthesizedWorldMouseLeft) return;
+        synthesizedWorldMouseLeft = false;
+        Main.mouseLeft = false;
+        Main.mouseLeftRelease = false;
+    }
+
     internal static void ApplyGameplayTriggers()
     {
-        // Held projectiles (including InnoVault ranged weapons) read the native
-        // trigger directly, after SetControls. Keep it down for the entire drag
-        // without synthesizing Main.mouseLeft, which would also click UI.
+        // Held projectiles (including InnoVault and Calamity holdout weapons) read
+        // PlayerInput.Triggers or Main.mouseLeft during Player/Projectile updates.
+        // Mirror Main.mouseLeft strictly during non-UI world use and clear it before UI passes.
         bool use = CanUseWorldItem && (!MobileWorldInteraction.UsesRightTrigger || MobileWorldInteraction.ControlMouseChord)
             && (MobileWorldInteraction.DirectUseHeld || MobileInventorySystem.WorldLeftUseHeld || ItemUseControlHeld);
+        bool canMirrorMouseLeft = !Main.playerInventory && !Main.gameMenu && !Main.inFancyUI && !Main.mapFullscreen
+            && !Main.drawingPlayerChat && !MobileChatSystem.IsOpen && !HasExternalUiTouch
+            && !MobileExternalUiSystem.BlocksInventory(new Vector2(Main.mouseX, Main.mouseY));
         if (use) {
             PlayerInput.Triggers.Current.MouseLeft = true;
             PlayerInput.Triggers.JustPressed.MouseLeft |= !gameplayUseWasDown;
             PlayerInput.Triggers.JustReleased.MouseLeft = false;
+            if (canMirrorMouseLeft) {
+                Main.mouseLeft = true;
+                Main.mouseLeftRelease = !gameplayUseWasDown;
+                synthesizedWorldMouseLeft = true;
+            }
         }
         else if (gameplayUseWasDown && !PlayerInput.Triggers.Current.MouseLeft) {
             PlayerInput.Triggers.JustReleased.MouseLeft = true;
+            if (synthesizedWorldMouseLeft) {
+                Main.mouseLeft = false;
+                Main.mouseLeftRelease = true;
+                synthesizedWorldMouseLeft = false;
+            }
+        }
+        else if (synthesizedWorldMouseLeft) {
+            ClearSynthesizedWorldMouseLeft();
         }
         gameplayUseWasDown = use;
         if (!EnabledThisFrame || Main.mapFullscreen) return;
@@ -1243,6 +1277,7 @@ internal static partial class MobileJoystickInput
         }
         ApplyHeldTrigger("QuickHeal", IsActionDown(MobileControlAction.Heal));
         ApplyHeldTrigger("QuickMana", IsActionDown(MobileControlAction.Mana));
+        ApplyHeldTrigger("QuickBuff", IsActionDown(MobileControlAction.Buff));
         bool mount = IsActionDown(MobileControlAction.Mount) || IsActionDown(MobileControlAction.QuickMount);
         PlayerInput.Triggers.Current.QuickMount |= mount;
         if (mount) {

@@ -100,6 +100,14 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
     protected abstract fun hideSdlIme()
     protected abstract fun showSdlIme(): Boolean
     protected abstract fun sdlHasFocus(): Boolean
+    @Volatile private var modLoading = false
+    protected fun isModLoading() = modLoading && !failed && !userRequestedExit
+    protected abstract fun finishBackgroundLoad()
+
+    fun setModLoading(loading: Boolean) {
+        modLoading = loading
+        if (!loading) runOnUiThread { if (!modLoading && !isDestroyed) finishBackgroundLoad() }
+    }
     protected abstract fun clearSdlFocus()
     protected abstract fun isSdlJoystick(device: Int): Boolean
     protected open fun sdlOnCreate(savedInstanceState: Bundle?) = super.onCreate(savedInstanceState)
@@ -566,6 +574,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             AndroidBridge.onActivityPaused(this)
             AndroidBridge.postLifecycle(true)
         }
+        app.com.tmlpocket.feature.renderers.TurnipDriver.onActivityPaused()
         DiscordPresence.hide()
         sdlOnPause()
     }
@@ -575,6 +584,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
         sdlOnResume()
         viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         enterImmersiveMode()
+        app.com.tmlpocket.feature.renderers.TurnipDriver.onActivityResumed()
         if (bridgeAttached) {
             AndroidBridge.onActivityResumed(this)
             AndroidBridge.postLifecycle(false)
@@ -633,7 +643,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
                 params.preferredRefreshRate = best.refreshRate
                 window.attributes = params
             }
-            val surface = sdlSurface()?.holder?.surface ?: return
+            val surface = org.libsdl.app.SDLActivity.getNativeSurface() ?: return
             val compatibility = if (GameRuntime.isHyperOs())
                 android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
             else
@@ -770,6 +780,7 @@ abstract class GameHostActivity : Activity(), InputManager.InputDeviceListener {
             AndroidBridge.detach(this)
         }
         viewOwners.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        app.com.tmlpocket.feature.renderers.TurnipDriver.onActivityDestroyed()
         sdlOnDestroy()
         // CoreCLR and SDL cannot be initialized twice in this process.
         DiscordPresence.stop {

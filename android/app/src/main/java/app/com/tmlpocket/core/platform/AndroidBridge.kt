@@ -24,6 +24,8 @@ import java.io.BufferedReader
 import java.io.FileReader
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /** Android implementation used by the CoreCLR-side JniAndroidBridge. */
 object AndroidBridge {
@@ -83,6 +85,8 @@ object AndroidBridge {
     @JvmStatic external fun isInventoryOpen(): Boolean
 
     private fun readProcessRssKiB(): Int {
+        // Read VmRSS from /proc/self/status instead of Debug.getMemoryInfo (/proc/self/smaps)
+        // to avoid periodic kernel mmap_lock stalls on modded tML's large VMA table.
         return try {
             BufferedReader(FileReader("/proc/self/status"), 1024).use { reader ->
                 while (true) {
@@ -146,6 +150,7 @@ object AndroidBridge {
     private val gameStateLock = Any()
     private var startupLoading = false
     private var managedLoading = false
+    private var modLoading = false
     private var currentGameMode = GAME_STATE_GAMEPLAY_INTERRUPTIBLE
     private var lastAppliedLoading: Boolean? = null
     private var lastAppliedMode: Int? = null
@@ -162,20 +167,18 @@ object AndroidBridge {
     }
 
     private val thermalLock = Any()
+    private val thermalExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "tMLPocketThermal").apply { isDaemon = true }
+    }
+    private var thermalPollFuture: ScheduledFuture<*>? = null
     private var thermalPollingActive = false
     private var lastThermalPollElapsedMs = 0L
     private var lastThermalPressure = THERMAL_PRESSURE_NORMAL
-    private val thermalPollRunnable = object : Runnable {
-        override fun run() {
-            val active = synchronized(thermalLock) { thermalPollingActive }
-            if (!active) return
-            val activity = currentActivity() ?: return
-            pollThermalState(activity)
-            val stillActive = synchronized(thermalLock) { thermalPollingActive }
-            if (stillActive) {
-                mainHandler.postDelayed(this, THERMAL_POLL_INTERVAL_MS)
-            }
-        }
+    private val thermalPollRunnable = Runnable {
+        val active = synchronized(thermalLock) { thermalPollingActive }
+        if (!active) return@Runnable
+        val activity = currentActivity() ?: return@Runnable
+        pollThermalState(activity)
     }
 
     private val javaHintLock = Any()
@@ -190,6 +193,7 @@ object AndroidBridge {
         synchronized(gameStateLock) {
             startupLoading = false
             managedLoading = false
+            modLoading = false
             currentGameMode = GAME_STATE_GAMEPLAY_INTERRUPTIBLE
             lastAppliedLoading = null
             lastAppliedMode = null
@@ -213,6 +217,7 @@ object AndroidBridge {
             synchronized(gameStateLock) {
                 startupLoading = false
                 managedLoading = false
+                modLoading = false
                 lastAppliedLoading = null
                 lastAppliedMode = null
             }
@@ -225,14 +230,19 @@ object AndroidBridge {
         if (activityReference?.get() !== activity) return
         NativeCoreClr.nativeSetAdpfPaused(false)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        val delayMs = synchronized(thermalLock) {
+        synchronized(thermalLock) {
             thermalPollingActive = true
             val now = SystemClock.elapsedRealtime()
             val elapsed = if (lastThermalPollElapsedMs == 0L) THERMAL_POLL_INTERVAL_MS else now - lastThermalPollElapsedMs
-            (THERMAL_POLL_INTERVAL_MS - elapsed).coerceAtLeast(0L)
+            val delayMs = (THERMAL_POLL_INTERVAL_MS - elapsed).coerceAtLeast(0L)
+            thermalPollFuture?.cancel(false)
+            thermalPollFuture = thermalExecutor.scheduleWithFixedDelay(
+                thermalPollRunnable,
+                delayMs,
+                THERMAL_POLL_INTERVAL_MS,
+                TimeUnit.MILLISECONDS,
+            )
         }
-        mainHandler.removeCallbacks(thermalPollRunnable)
-        mainHandler.postDelayed(thermalPollRunnable, delayMs)
     }
 
     fun onActivityPaused(activity: Activity) {
@@ -251,11 +261,15 @@ object AndroidBridge {
 
     @JvmStatic
     fun setGameState(isLoading: Int, mode: Int): Int {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return 0
         val activity = currentActivity() ?: return -1
         synchronized(gameStateLock) {
-            managedLoading = isLoading != 0
-            currentGameMode = mode
+            if (mode == GAME_STATE_CONTENT) {
+                modLoading = isLoading != 0
+                (activity as? GameHostActivity)?.setModLoading(modLoading)
+            } else {
+                managedLoading = isLoading != 0
+                currentGameMode = mode
+            }
             applyGameStateLocked(activity)
         }
         return 0
@@ -353,7 +367,7 @@ object AndroidBridge {
 
     private fun applyGameStateLocked(activity: Activity) {
         if (!adpfEnabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val loading = startupLoading || managedLoading
+        val loading = startupLoading || managedLoading || modLoading
         val platformMode =
             when (currentGameMode) {
                 GAME_STATE_NONE -> GameState.MODE_NONE
@@ -406,8 +420,9 @@ object AndroidBridge {
     private fun stopThermalPolling() {
         synchronized(thermalLock) {
             thermalPollingActive = false
+            thermalPollFuture?.cancel(false)
+            thermalPollFuture = null
         }
-        mainHandler.removeCallbacks(thermalPollRunnable)
     }
 
     private fun closeJavaHintSession() {

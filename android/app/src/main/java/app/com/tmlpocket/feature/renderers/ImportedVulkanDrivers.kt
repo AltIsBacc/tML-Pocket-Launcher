@@ -38,6 +38,12 @@ internal class ImportedVulkanDrivers(context: Context) {
 
     fun list(): List<Driver> = root.list().orEmpty().mapNotNull(::find).sortedBy { it.name }
 
+    fun delete(id: String): Boolean {
+        if (!idPattern.matches(id)) return false
+        val directory = File(root, id)
+        return directory.isDirectory && directory.deleteRecursively()
+    }
+
     fun install(archive: File, cancelled: () -> Boolean): Driver {
         require(archive.length() in 1..MAX_BYTES) { "驱动包过大或为空" }
         val hash = MessageDigest.getInstance("SHA-256")
